@@ -216,6 +216,32 @@ namespace ClassicUO.Game.UI.Gumps
             _scrollBarBase?.InvokeMouseWheel(delta);
         }
 
+        // Middle click: the entries shown (in this tab) go to the clipboard.
+        protected override void OnMouseUp(int x, int y, MouseButtonType button)
+        {
+            if (button == MouseButtonType.Middle)
+            {
+                CopyToClipboard(World, _journalArea.ShownText());
+
+                return;
+            }
+
+            base.OnMouseUp(x, y, button);
+        }
+
+        /// <summary>Puts a journal's shown text on the clipboard and says how many lines went.</summary>
+        internal static void CopyToClipboard(World world, string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return;
+            }
+
+            SDL3.SDL.SDL_SetClipboardText(text);
+            int lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
+            GameActions.Print(world, $"Journal copied to the clipboard ({lines} lines).");
+        }
+
         public override void OnButtonClick(int buttonID)
         {
             if (_tab.Count > buttonID)
@@ -437,6 +463,22 @@ namespace ClassicUO.Game.UI.Gumps
                     _scrollBar.Value = _scrollBar.MaxValue;
                 }
                 CalculateScrollBarMaxValue();
+            }
+
+            /// <summary>The entries this tab shows, one per line, each after its time.</summary>
+            public string ShownText()
+            {
+                var text = new System.Text.StringBuilder();
+
+                foreach (JournalData entry in journalDatas)
+                {
+                    if (entry != null && !string.IsNullOrEmpty(entry.EntryText.Text) && CanBeDrawn(entry.TextType, entry.MessageType))
+                    {
+                        text.Append(entry.TimeStamp.Text).Append(' ').Append(entry.EntryText.Text).Append('\n');
+                    }
+                }
+
+                return text.ToString();
             }
 
             private bool CanBeDrawn(TextType type, MessageType messageType)

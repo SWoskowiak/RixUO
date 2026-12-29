@@ -1,0 +1,47 @@
+{
+  "description": "On every Paralyze Field item (0x3967, 0x3979) while it stands: ice crystals winking and frost drifting down.",
+  "duration": -1,
+  "light": {
+    "radius": 1.6,
+    "color": "#a0d8ff",
+    "intensity": 0.35,
+    "flicker": 0.1,
+    "flickerSpeed": 2,
+    "fadeIn": 0.3,
+    "fadeOut": 0.4,
+    "z": 6
+  },
+  "emitters": [
+    {
+      "name": "crystals",
+      "texture": "diamond5",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 5,
+      "life": [0.6, 1],
+      "spawn": { "radius": [0, 0.35], "z": [2, 18] },
+      "sizeOverLife": [[0, 0], [0.2, 1], [1, 0.6]],
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 1, "c": "#80c0ff" }
+      ],
+      "alphaOverLife": [[0, 1], [0.6, 1], [1, 0]]
+    },
+    {
+      "name": "frost",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 10,
+      "life": [0.8, 1.4],
+      "spawn": { "radius": [0, 0.4], "z": [8, 20] },
+      "velocity": { "up": [-5, -2] },
+      "turbulence": 0.6,
+      "color": [
+        { "t": 0, "c": "#e8f8ff" },
+        { "t": 1, "c": "#80c0ff00" }
+      ],
+      "collision": { "onGround": "die", "walls": false }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "description": "Follows an arrow or crossbow bolt in flight: a thin white streak in the air behind it that is gone a moment later. It starts at the feathers (spawn.behind), and depthBias keeps rising ground from cutting it, as it does not cut the arrow. An arrow crosses a tile in about a sixtieth of a second, so the streak is laid by distance (one particle a pixel) and life alone sets how long it hangs.",
+  "emitters": [
+    {
+      "name": "streak",
+      "texture": "px2",
+      "blend": "alpha",
+      "fade": "smooth",
+      "ratePerTile": 31,
+      "life": [0.1, 0.13],
+      "spawn": { "behind": 12 },
+      "sizeOverLife": [[0, 1], [1, 0.5]],
+      "color": [
+        { "t": 0, "c": "#ffffffa0" },
+        { "t": 0.4, "c": "#ffffff50" },
+        { "t": 1, "c": "#ffffff00" }
+      ],
+      "depthBias": 1
+    }
+  ]
+}

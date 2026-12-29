@@ -1,0 +1,65 @@
+{
+  "description": "Reactive Armor (0x376A with sound 0x1E9 or 0x1ED): amber shards whirl round the body, settle and drop, shedding chips.",
+  "duration": 0.5,
+  "light": {
+    "radius": 2.4,
+    "color": "#ffb040",
+    "intensity": 0.9,
+    "life": 1.2,
+    "intensityOverLife": [[0, 0], [0.15, 1], [0.6, 0.5], [1, 0]],
+    "z": 6
+  },
+  "emitters": [
+    {
+      "name": "shards",
+      "texture": "diamond5",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [14, 18],
+      "life": [1, 1.4],
+      "spawn": { "radius": [0.55, 0.65], "z": [4, 12] },
+      "velocity": { "up": [0, 2], "orbit": [260, 320] },
+      "gravity": 14,
+      "size": [0.6, 0.9],
+      "spin": [-360, 360],
+      "color": [
+        { "t": 0, "c": "#fff0c0" },
+        { "t": 0.4, "c": "#ffb030" },
+        { "t": 1, "c": "#a05a0000" }
+      ],
+      "colorSteps": 4,
+      "alphaOverLife": [[0, 0], [0.15, 1], [0.75, 1], [1, 0]],
+      "collision": { "onGround": "die", "walls": false }
+    },
+    {
+      "name": "chips",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [20, 26],
+      "delay": 0.3,
+      "life": [0.5, 0.9],
+      "spawn": { "radius": [0.5, 0.65], "z": [3, 12] },
+      "velocity": { "speed": [0.5, 1.5], "up": [5, 15], "radial": true },
+      "gravity": 70,
+      "color": [
+        { "t": 0, "c": "#ffe0a0" },
+        { "t": 1, "c": "#c0701000" }
+      ],
+      "collision": { "bounce": 0.3, "friction": 0.5 }
+    },
+    {
+      "name": "flash",
+      "texture": "soft16",
+      "blend": "additive",
+      "burst": [1],
+      "life": [0.35, 0.4],
+      "spawn": { "z": [7, 7] },
+      "size": [1.6, 1.8],
+      "color": [
+        { "t": 0, "c": "#ffc06060" },
+        { "t": 1, "c": "#a0500000" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "description": "Smoke out of the top of a chimney (fireplaces, hearths and ovens), in the style of your small forge's smoke lines. Item bindings marked \"chimney\" put it on the chimney's opening, and only while the chimney top shows: not when a floor above cuts the chimney off.",
+  "duration": -1,
+  "emitters": [
+    {
+      "name": "smoke",
+      "texture": "px1",
+      "blend": "alpha",
+      "fade": "smooth",
+      "rate": 30,
+      "life": [1.4, 5],
+      "spawn": { "radius": [0, 0.5], "z": [0, 0.5] },
+      "velocity": { "speed": [0.5, 0.6], "angle": [300, 320], "up": [1, 3] },
+      "turbulence": 0.3,
+      "color": [
+        { "t": 0, "c": "#2f2924f0" },
+        { "t": 1, "c": "#9a948c00" }
+      ],
+      "alphaOverLife": [[0, 0], [0.15, 1], [0.6, 0.7], [1, 0]],
+      "size": [5, 10],
+      "sizeOverLife": [[0, 0.008], [1, 1.395]]
+    },
+    {
+      "name": "haze",
+      "texture": "soft8",
+      "blend": "alpha",
+      "fade": "smooth",
+      "rate": 1.2,
+      "life": [1.8, 2.6],
+      "spawn": { "radius": [0, 0.1], "z": [1, 3] },
+      "velocity": { "speed": [0.06, 0.12], "angle": [300, 320], "up": [6, 9] },
+      "size": [0.6, 0.8],
+      "sizeOverLife": [[0, 0.6], [1, 1.6]],
+      "color": [
+        { "t": 0, "c": "#a0989070" },
+        { "t": 1, "c": "#807a7200" }
+      ],
+      "alphaOverLife": [[0, 0], [0.3, 1], [1, 0]],
+      "depthBias": -0.05
+    }
+  ]
+}

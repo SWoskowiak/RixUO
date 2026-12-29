@@ -1,0 +1,59 @@
+{
+  "description": "Magic Lock (0x376A with sound 0x1FA, on the container): blue sparks rush in, then a turning ring seals it with a click of light.",
+  "duration": 0.4,
+  "light": {
+    "radius": 2,
+    "color": "#7aa0ff",
+    "intensity": 0.9,
+    "life": 0.8,
+    "intensityOverLife": [[0, 0.3], [0.45, 1], [1, 0]],
+    "z": 4
+  },
+  "emitters": [
+    {
+      "name": "converge",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [20, 26],
+      "life": [0.35, 0.45],
+      "spawn": { "radius": [0.6, 0.8], "z": [0, 8] },
+      "velocity": { "speed": [-2, -1.6], "radial": true },
+      "color": [
+        { "t": 0, "c": "#c0d8ff" },
+        { "t": 1, "c": "#3a6aff" }
+      ]
+    },
+    {
+      "name": "ring",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [14, 18],
+      "delay": 0.35,
+      "life": [0.45, 0.6],
+      "spawn": { "radius": [0.3, 0.35], "z": [4, 4] },
+      "velocity": { "orbit": [400, 440] },
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.4, "c": "#80a8ff" },
+        { "t": 1, "c": "#2040c000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.15, 1], [0.75, 1], [1, 0]]
+    },
+    {
+      "name": "click",
+      "texture": "plus5",
+      "blend": "additive",
+      "burst": [1],
+      "delay": 0.35,
+      "life": [0.3, 0.35],
+      "spawn": { "z": [4, 4] },
+      "sizeOverLife": [[0, 0.5], [0.3, 1.4], [1, 0.8]],
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 1, "c": "#80a8ff00" }
+      ]
+    }
+  ]
+}

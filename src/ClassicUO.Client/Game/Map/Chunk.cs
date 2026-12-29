@@ -166,6 +166,12 @@ namespace ClassicUO.Game.Map
             Mesh.MarkDirtyIfNeeded(obj);
             obj.RemoveFromTile();
 
+            // Walls and doors stop light: the light grid reads this tile again.
+            if (obj is not Mobile)
+            {
+                _world.Tiles?.Touch(X * 8 + x, Y * 8 + y);
+            }
+
             short priorityZ = obj.Z;
             sbyte state = -1;
 

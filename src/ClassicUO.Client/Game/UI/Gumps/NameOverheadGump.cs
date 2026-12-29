@@ -16,16 +16,47 @@ using System;
 
 namespace ClassicUO.Game.UI.Gumps
 {
+    /// <summary>
+    /// A name floating over a mobile or item, drawn the way the name a single click brings up is, with the
+    /// dragged out health bar's bar under it. Nothing is drawn behind either. What can be sheared, skinned or cut
+    /// into leather also gets a button for it, see <see cref="NameplateTools"/>.
+    /// </summary>
     internal class NameOverheadGump : Gump
     {
-        private AlphaBlendControl _background;
+        // The bar of the dragged out health bar. Each picture carries the gold outline: the empty one goes
+        // down whole and the filled one over it, as far as the health goes.
+        private const ushort BAR_EMPTY = 0x0805;
+        private const ushort BAR_BLUE = 0x0806;
+        private const ushort BAR_POISONED = 0x0808;
+        private const ushort BAR_YELLOW = 0x0809;
+
+        // What a single click's name is written in, and the grey an item's is.
+        private const byte NAME_FONT = 3;
+        private const ushort ITEM_HUE = 0x03B2;
+        private const ushort HOVER_HUE = 0x0035;
+        private const int NAME_MAX_WIDTH = 200;
+
+        // The dagger and the scissors are ten to fifteen pixels across, too little to aim at, so they are drawn at
+        // twice that.
+        private const ushort WOOL = 0x0DF8;
+        private const ushort DAGGER = 0x0F52;
+        private const ushort SCISSORS = 0x0F9F;
+        private const int BUTTON_MARGIN = 3;
+        private const ushort OUT_OF_REACH_HUE = 0x03B2;
+        private const float OUT_OF_REACH_ALPHA = 0.65f;
+
         private Point _lockedPosition,
             _lastLeftMousePositionDown;
         private bool _positionLocked,
             _leftMouseIsDown;
-        private readonly RenderedText _renderedText;
-        private Texture2D _borderColor = SolidColorTextureCache.GetTexture(Color.Black);
+        private RenderedText _renderedText;
         private bool _showHpBar;
+
+        // Where the button is within the gump, empty while there is none.
+        private Rectangle _button;
+        private ushort _buttonArt;
+        private int _buttonScale;
+        private bool _buttonPressed;
 
         public NameOverheadGump(World world, uint serial) : base(world, serial, 0)
         {
@@ -42,21 +73,7 @@ namespace ClassicUO.Game.UI.Gumps
                 return;
             }
 
-            _renderedText = RenderedText.Create(
-                string.Empty,
-                entity is Mobile m ? Notoriety.GetHue(m.NotorietyFlag) : (ushort)0x0481,
-                0xFF,
-                true,
-                FontStyle.BlackBorder,
-                TEXT_ALIGN_TYPE.TS_CENTER,
-                100,
-                30,
-                true
-            );
-
             SetTooltip(entity);
-
-            BuildGump();
         }
 
         public bool SetName()
@@ -68,124 +85,130 @@ namespace ClassicUO.Game.UI.Gumps
                 return false;
             }
 
-            if (entity is Item item)
+            string name = entity is Item item ? ItemName(item) : entity.Name;
+
+            if (string.IsNullOrEmpty(name))
             {
-                if (!World.OPL.TryGetNameAndData(item, out string t, out _))
-                {
-                    if (!item.IsCorpse && item.Amount > 1)
-                    {
-                        t = item.Amount.ToString() + ' ';
-                    }
-
-                    if (string.IsNullOrEmpty(item.ItemData.Name))
-                    {
-                        t += Client.Game.UO.FileManager.Clilocs.GetString(1020000 + item.Graphic, true, t);
-                    }
-                    else
-                    {
-                        t += StringHelper.CapitalizeAllWords(
-                            StringHelper.GetPluralAdjustedString(
-                                item.ItemData.Name,
-                                item.Amount > 1
-                            )
-                        );
-                    }
-                }
-
-                if (string.IsNullOrEmpty(t))
-                {
-                    return false;
-                }
-
-                Client.Game.UO.FileManager.Fonts.SetUseHTML(true);
-                Client.Game.UO.FileManager.Fonts.RecalculateWidthByInfo = true;
-
-                int width = Client.Game.UO.FileManager.Fonts.GetWidthUnicode(_renderedText.Font, t);
-
-                if (width > Constants.OBJECT_HANDLES_GUMP_WIDTH)
-                {
-                    t = Client.Game.UO.FileManager.Fonts.GetTextByWidthUnicode(
-                        _renderedText.Font,
-                        t.AsSpan(),
-                        Constants.OBJECT_HANDLES_GUMP_WIDTH,
-                        true,
-                        TEXT_ALIGN_TYPE.TS_CENTER,
-                        (ushort)FontStyle.BlackBorder
-                    );
-
-                    width = Constants.OBJECT_HANDLES_GUMP_WIDTH;
-                }
-
-                _renderedText.MaxWidth = width;
-                _renderedText.Text = t;
-
-                Client.Game.UO.FileManager.Fonts.RecalculateWidthByInfo = false;
-                Client.Game.UO.FileManager.Fonts.SetUseHTML(false);
-
-                Width = _background.Width = Constants.OBJECT_HANDLES_GUMP_WIDTH + 4;
-                _showHpBar = false;
-                Height = _background.Height = Constants.OBJECT_HANDLES_GUMP_HEIGHT + 4;
-
-                WantUpdateSize = false;
-
-                return true;
+                return false;
             }
 
-            if (!string.IsNullOrEmpty(entity.Name))
+            SetText(name, entity is Item, HueOf(entity));
+
+            _showHpBar = entity is Mobile && ProfileManager.CurrentProfile.NameOverheadShowHpBar;
+
+            Width = _renderedText.Width;
+            Height = _renderedText.Height;
+
+            if (_showHpBar)
             {
-                string t = entity.Name;
+                ref readonly var bar = ref Client.Game.UO.Gumps.GetGump(BAR_EMPTY);
 
-                int width = Client.Game.UO.FileManager.Fonts.GetWidthUnicode(_renderedText.Font, t);
-
-                if (width > Constants.OBJECT_HANDLES_GUMP_WIDTH)
-                {
-                    t = Client.Game.UO.FileManager.Fonts.GetTextByWidthUnicode(
-                        _renderedText.Font,
-                        t.AsSpan(),
-                        Constants.OBJECT_HANDLES_GUMP_WIDTH,
-                        true,
-                        TEXT_ALIGN_TYPE.TS_CENTER,
-                        (ushort)FontStyle.BlackBorder
-                    );
-
-                    width = Constants.OBJECT_HANDLES_GUMP_WIDTH;
-                }
-
-                _renderedText.MaxWidth = width;
-
-                _renderedText.Text = t;
-
-                Width = _background.Width = Constants.OBJECT_HANDLES_GUMP_WIDTH + 4;
-                _showHpBar = entity is Mobile && ProfileManager.CurrentProfile.NameOverheadShowHpBar;
-                int hpBarExtra = _showHpBar ? Constants.OBJECT_HANDLES_HP_BAR_HEIGHT + 1 : 0;
-                Height = _background.Height = Constants.OBJECT_HANDLES_GUMP_HEIGHT + 4 + hpBarExtra;
-
-                WantUpdateSize = false;
-
-                return true;
+                Width = Math.Max(Width, bar.UV.Width);
+                Height += bar.UV.Height;
             }
 
-            return false;
+            (_buttonArt, _buttonScale) = NameplateTools.For(entity) switch
+            {
+                NameplateTool.Shear => (WOOL, 1),
+                NameplateTool.Skin => (DAGGER, 2),
+                NameplateTool.CutHides => (SCISSORS, 2),
+                _ => ((ushort)0, 0)
+            };
+            _button = Rectangle.Empty;
+
+            if (_buttonArt != 0)
+            {
+                Rectangle art = Client.Game.UO.Arts.GetRealArtBounds(_buttonArt);
+                int width = art.Width * _buttonScale + BUTTON_MARGIN * 2;
+                int height = art.Height * _buttonScale + BUTTON_MARGIN * 2;
+
+                Width = Math.Max(Width, width);
+                _button = new Rectangle((Width - width) >> 1, Height, width, height);
+                Height += height;
+            }
+
+            WantUpdateSize = false;
+
+            return true;
         }
 
-        private void BuildGump()
+        private string ItemName(Item item)
         {
-            Entity entity = World.Get(LocalSerial);
-
-            if (entity == null)
+            if (World.OPL.TryGetNameAndData(item, out string name, out _))
             {
-                Dispose();
+                return name;
+            }
+
+            if (!item.IsCorpse && item.Amount > 1)
+            {
+                name = item.Amount.ToString() + ' ';
+            }
+
+            if (string.IsNullOrEmpty(item.ItemData.Name))
+            {
+                return name + Client.Game.UO.FileManager.Clilocs.GetString(1020000 + item.Graphic, true, name);
+            }
+
+            return name + StringHelper.CapitalizeAllWords(
+                StringHelper.GetPluralAdjustedString(item.ItemData.Name, item.Amount > 1)
+            );
+        }
+
+        private static ushort HueOf(Entity entity)
+        {
+            return entity is Mobile m ? Notoriety.GetHue(m.NotorietyFlag) : ITEM_HUE;
+        }
+
+        /// <summary>
+        /// Lays the name out in the font a click's name comes in: the plain one for mobiles and the unicode one
+        /// for items, or the player's own when they have chosen one for everything.
+        /// </summary>
+        private void SetText(string name, bool isItem, ushort hue)
+        {
+            Profile profile = ProfileManager.CurrentProfile;
+            byte font = profile.OverrideAllFonts ? profile.ChatFont : NAME_FONT;
+            bool unicode = profile.OverrideAllFonts ? profile.OverrideAllFontsIsUnicode : isItem;
+
+            if (
+                _renderedText != null
+                && _renderedText.Font == font
+                && _renderedText.IsUnicode == unicode
+                && _renderedText.Text == name
+            )
+            {
+                _renderedText.Hue = hue;
 
                 return;
             }
 
-            Add(
-                _background = new AlphaBlendControl(.7f)
-                {
-                    WantUpdateSize = false,
-                    Hue = entity is Mobile m ? Notoriety.GetHue(m.NotorietyFlag) : (ushort)0x0481
-                }
+            _renderedText?.Destroy();
+
+            var fonts = Client.Game.UO.FileManager.Fonts;
+
+            if (isItem)
+            {
+                // an item's name can come from the server with colour tags in it
+                fonts.SetUseHTML(true);
+                fonts.RecalculateWidthByInfo = true;
+            }
+
+            int width = unicode ? fonts.GetWidthUnicode(font, name) : fonts.GetWidthASCII(font, name);
+
+            _renderedText = RenderedText.Create(
+                name,
+                hue,
+                font,
+                unicode,
+                FontStyle.BlackBorder,
+                TEXT_ALIGN_TYPE.TS_CENTER,
+                width > NAME_MAX_WIDTH ? NAME_MAX_WIDTH : 0
             );
+
+            if (isItem)
+            {
+                fonts.RecalculateWidthByInfo = false;
+                fonts.SetUseHTML(false);
+            }
         }
 
         protected override void CloseWithRightClick()
@@ -198,6 +221,12 @@ namespace ClassicUO.Game.UI.Gumps
             }
 
             base.CloseWithRightClick();
+        }
+
+        // Either side of the button there is nothing to click on but the world behind.
+        public override bool Contains(int x, int y)
+        {
+            return base.Contains(x, y) && (_button.IsEmpty || y < _button.Y || _button.Contains(x, y));
         }
 
         private void DoDrag()
@@ -279,6 +308,11 @@ namespace ClassicUO.Game.UI.Gumps
         {
             if (button == MouseButtonType.Left)
             {
+                if (_button.Contains(x, y))
+                {
+                    return true;
+                }
+
                 if (SerialHelper.IsMobile(LocalSerial))
                 {
                     if (World.Player.InWarMode)
@@ -309,7 +343,8 @@ namespace ClassicUO.Game.UI.Gumps
             if (button == MouseButtonType.Left)
             {
                 _lastLeftMousePositionDown = Mouse.Position;
-                _leftMouseIsDown = true;
+                _buttonPressed = _button.Contains(x, y);
+                _leftMouseIsDown = !_buttonPressed;
             }
 
             base.OnMouseDown(x, y, button);
@@ -320,6 +355,19 @@ namespace ClassicUO.Game.UI.Gumps
             if (button == MouseButtonType.Left)
             {
                 _leftMouseIsDown = false;
+
+                bool buttonPressed = _buttonPressed;
+                _buttonPressed = false;
+
+                if (buttonPressed && !World.TargetManager.IsTargeting && !Client.Game.UO.GameCursor.ItemHold.Enabled)
+                {
+                    if (_button.Contains(x, y))
+                    {
+                        NameplateTools.Use(World, LocalSerial);
+                    }
+
+                    return;
+                }
 
                 if (!Client.Game.UO.GameCursor.ItemHold.Enabled)
                 {
@@ -492,12 +540,12 @@ namespace ClassicUO.Game.UI.Gumps
                     out int height
                 );
 
-                _lockedPosition.X = (int)(m.RealScreenPosition.X + m.Offset.X + 22 + 5);
+                _lockedPosition.X = (int)(m.RealScreenPosition.X + m.Offset.X + 22);
 
                 _lockedPosition.Y = (int)(
                     m.RealScreenPosition.Y
                     + (m.Offset.Y - m.Offset.Z)
-                    - (height + centerY + 8 + 10)
+                    - (height + centerY + 8)
                     + (
                         m.IsGargoyle && m.IsFlying
                             ? -22
@@ -532,27 +580,18 @@ namespace ClassicUO.Game.UI.Gumps
             {
                 Dispose();
             }
-            else
-            {
-                if (entity == World.TargetManager.LastTargetInfo.Serial)
-                {
-                    _borderColor = SolidColorTextureCache.GetTexture(Color.Red);
-                    _background.Hue = _renderedText.Hue = entity is Mobile m
-                        ? Notoriety.GetHue(m.NotorietyFlag)
-                        : (ushort)0x0481;
-                }
-                else
-                {
-                    _borderColor = SolidColorTextureCache.GetTexture(Color.Black);
-                    _background.Hue = _renderedText.Hue = entity is Mobile m
-                        ? Notoriety.GetHue(m.NotorietyFlag)
-                        : (ushort)0x0481;
-                }
-            }
         }
 
         public override bool AddToRenderLists(RenderLists renderLists, int x, int y, ref float layerDepthRef)
         {
+            Entity entity = World.Get(LocalSerial);
+
+            if (entity != null)
+            {
+                entity.NameplateHeight = 0;
+                entity.NameplateText = null;
+            }
+
             if (IsDisposed || !SetName())
             {
                 return false;
@@ -592,11 +631,11 @@ namespace ClassicUO.Game.UI.Gumps
                         out int height
                     );
 
-                    x = (int)(m.RealScreenPosition.X + m.Offset.X + 22 + 5);
+                    x = (int)(m.RealScreenPosition.X + m.Offset.X + 22);
                     y = (int)(
                         m.RealScreenPosition.Y
                         + (m.Offset.Y - m.Offset.Z)
-                        - (height + centerY + 8 + 10)
+                        - (height + centerY + 8)
                         + (
                             m.IsGargoyle && m.IsFlying
                                 ? -22
@@ -620,94 +659,143 @@ namespace ClassicUO.Game.UI.Gumps
 
                 var bounds = Client.Game.UO.Arts.GetRealArtBounds(item.Graphic);
 
-                x = item.RealScreenPosition.X + (int)item.Offset.X + 22 + 5;
+                x = item.RealScreenPosition.X + (int)item.Offset.X + 22;
                 y =
                     item.RealScreenPosition.Y
                     + (int)(item.Offset.Y - item.Offset.Z)
-                    + (bounds.Height >> 1);
+                    + 22
+                    - (bounds.Height >> 1);
             }
 
-            Vector3 hueVector = ShaderHueTranslator.GetHueVector(0);
-
+            // It stands on the spot a click's name does, whose text ends where the head begins.
             Point p = Client.Game.Scene.Camera.WorldToScreen(new Point(x, y));
             x = p.X - (Width >> 1);
-            y = p.Y - (Height >> 1);
+            y = p.Y - Height;
 
             var camera = Client.Game.Scene.Camera;
             x += camera.Bounds.X;
             y += camera.Bounds.Y;
 
-            if (x < camera.Bounds.X || x + Width > camera.Bounds.Right)
+            if (
+                x < camera.Bounds.X
+                || x + Width > camera.Bounds.Right
+                || y < camera.Bounds.Y
+                || y + Height > camera.Bounds.Bottom
+            )
             {
                 return false;
             }
-
-            if (y < camera.Bounds.Y || y + Height > camera.Bounds.Bottom)
-            {
-                return false;
-            }
-            float layerDepth = layerDepthRef;
 
             X = x;
             Y = y;
-            renderLists.AddGumpNoAtlas(
-                batcher =>
-                {
-                    batcher.DrawRectangle(_borderColor, x - 1, y - 1, Width + 1, Height + 1, hueVector, layerDepth);
-                    return true;
-                }
-            );
+            entity.NameplateHeight = Height;
+            entity.NameplateText = _renderedText.Text;
+
+            float layerDepth = layerDepthRef;
 
             base.AddToRenderLists(renderLists, x, y, ref layerDepthRef);
 
-            int renderedTextOffset = Math.Max(0, Width - _renderedText.Width - 4) >> 1;
-            renderLists.AddGumpNoAtlas(batcher =>
-                {
-                    return _renderedText.Draw(
-                        batcher,
-                        Width,
-                        Height,
-                        x + 2 + renderedTextOffset,
-                        y + 2,
-                        Width,
-                        Height,
-                        0,
-                        0,
-                        layerDepth + CHILD_LAYER_INCREMENT * 2
-                    );
-                }
+            RenderedText text = _renderedText;
+            int textX = x + ((Width - text.Width) >> 1);
+            bool overButton = MouseIsOver && _button.Contains(Mouse.Position.X - x, Mouse.Position.Y - y);
+            ushort hover = MouseIsOver && !overButton ? HOVER_HUE : (ushort)0;
+
+            renderLists.AddGumpNoAtlas(
+                batcher => text.Draw(batcher, textX, y, layerDepth + CHILD_LAYER_INCREMENT, 1f, hover)
             );
 
-            if (_showHpBar && World.Get(LocalSerial) is Mobile mob)
+            // Until the server has said how much health there is, an empty bar would only look like none.
+            if (_showHpBar && entity is Mobile mobile && mobile.HitsMax > 0)
             {
-                int barX = x;
-                int barY = y + Height - Constants.OBJECT_HANDLES_HP_BAR_HEIGHT;
-                int barWidth = Width;
-                int barHeight = Constants.OBJECT_HANDLES_HP_BAR_HEIGHT;
-                int filledWidth = barWidth * mob.HitsPercentage / 100;
-                Color hpColor = mob.HitsPercentage >= 80 ? Color.Green
-                              : mob.HitsPercentage >= 50 ? Color.YellowGreen
-                              : mob.HitsPercentage >= 30 ? Color.Yellow
-                              : Color.Red;
-                float barDepth = layerDepth + CHILD_LAYER_INCREMENT * 3;
+                AddBar(renderLists, mobile, y + text.Height, layerDepth + CHILD_LAYER_INCREMENT);
+            }
 
-                renderLists.AddGumpNoAtlas(batcher =>
-                {
-                    batcher.Draw(SolidColorTextureCache.GetTexture(Color.Black),
-                        new Rectangle(barX, barY, barWidth, barHeight), hueVector, barDepth);
-                    if (filledWidth > 0)
-                        batcher.Draw(SolidColorTextureCache.GetTexture(hpColor),
-                            new Rectangle(barX, barY, filledWidth, barHeight), hueVector, barDepth + CHILD_LAYER_INCREMENT);
-                    return true;
-                });
+            if (!_button.IsEmpty)
+            {
+                AddButton(renderLists, NameplateTools.InReach(entity), overButton, layerDepth + CHILD_LAYER_INCREMENT);
             }
 
             return true;
         }
 
+        private void AddButton(RenderLists renderLists, bool inReach, bool hovered, float layerDepth)
+        {
+            ref readonly var art = ref Client.Game.UO.Arts.GetArt(_buttonArt);
+
+            if (art.Texture == null)
+            {
+                return;
+            }
+
+            Texture2D texture = art.Texture;
+            Rectangle bounds = Client.Game.UO.Arts.GetRealArtBounds(_buttonArt);
+            Rectangle uv = new Rectangle(art.UV.X + bounds.X, art.UV.Y + bounds.Y, bounds.Width, bounds.Height);
+            Rectangle place = new Rectangle(
+                X + _button.X + BUTTON_MARGIN,
+                Y + _button.Y + BUTTON_MARGIN,
+                bounds.Width * _buttonScale,
+                bounds.Height * _buttonScale
+            );
+            Vector3 hueVector = !inReach
+                ? ShaderHueTranslator.GetHueVector(OUT_OF_REACH_HUE, false, OUT_OF_REACH_ALPHA)
+                : ShaderHueTranslator.GetHueVector(hovered ? HOVER_HUE : 0);
+
+            renderLists.AddGumpWithAtlas(
+                batcher =>
+                {
+                    batcher.Draw(texture, place, uv, hueVector, layerDepth);
+
+                    return true;
+                }
+            );
+        }
+
+        private void AddBar(RenderLists renderLists, Mobile mobile, int y, float layerDepth)
+        {
+            ref readonly var empty = ref Client.Game.UO.Gumps.GetGump(BAR_EMPTY);
+            ref readonly var filled = ref Client.Game.UO.Gumps.GetGump(
+                mobile.IsPoisoned ? BAR_POISONED : mobile.IsYellowHits ? BAR_YELLOW : BAR_BLUE
+            );
+
+            if (empty.Texture == null || filled.Texture == null)
+            {
+                return;
+            }
+
+            Texture2D emptyTexture = empty.Texture, filledTexture = filled.Texture;
+            Rectangle emptyUV = empty.UV, filledUV = filled.UV;
+            int x = X + ((Width - emptyUV.Width) >> 1);
+            Vector3 hueVector = ShaderHueTranslator.GetHueVector(0);
+
+            filledUV.Width = filledUV.Width * mobile.HitsPercentage / 100;
+
+            renderLists.AddGumpWithAtlas(
+                batcher =>
+                {
+                    batcher.Draw(emptyTexture, new Vector2(x, y), emptyUV, hueVector, layerDepth);
+
+                    if (filledUV.Width > 0)
+                    {
+                        batcher.Draw(filledTexture, new Vector2(x, y), filledUV, hueVector, layerDepth + CHILD_LAYER_INCREMENT);
+                    }
+
+                    return true;
+                }
+            );
+        }
+
         public override void Dispose()
         {
             _renderedText?.Destroy();
+
+            Entity entity = World.Get(LocalSerial);
+
+            if (entity != null)
+            {
+                entity.NameplateHeight = 0;
+                entity.NameplateText = null;
+            }
+
             base.Dispose();
         }
     }

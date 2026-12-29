@@ -157,6 +157,10 @@ namespace ClassicUO.Game.UI.Controls
             Span<Layer> layers = stackalloc Layer[PaperdollOrder.N];
             int layerCount = PaperdollOrder.Filter(order, includeBackpack: false, layers);
 
+            Span<byte> natural = stackalloc byte[PaperdollOrder.N];
+            PaperdollOrder.NaturalLayersFromEntity(mobile, natural);
+            PaperdollOrder.PlaceByNaturalLayer(layers, layerCount, natural);
+
             Item equipItem;
 
             for (int i = 0; i < layerCount; i++)

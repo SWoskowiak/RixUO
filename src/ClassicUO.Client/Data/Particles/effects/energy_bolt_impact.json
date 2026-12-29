@@ -1,0 +1,99 @@
+{
+  "description": "Where an Energy Bolt lands: a ring of force spreading over the ground, a strobing blue-white flash, a few sparks and arcs crackling.",
+  "duration": 0.1,
+  "light": {
+    "radius": 4,
+    "color": "#b4c8ff",
+    "intensity": 1.8,
+    "life": 0.5,
+    "intensityOverLife": [[0, 1], [0.1, 0.3], [0.2, 1], [0.4, 0.4], [1, 0]],
+    "flicker": 0.3,
+    "flickerSpeed": 30
+  },
+  "emitters": [
+    {
+      "name": "sparks",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [6, 9],
+      "life": [0.3, 0.8],
+      "spawn": { "radius": [0, 0.1], "z": [0, 4] },
+      "velocity": { "speed": [1, 3.5], "up": [15, 45], "radial": true },
+      "gravity": 130,
+      "drag": 0.5,
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.3, "c": "#c8d8ff" },
+        { "t": 0.7, "c": "#6080ff" },
+        { "t": 1, "c": "#2030c000" }
+      ],
+      "colorSteps": 5,
+      "collision": { "bounce": 0.7, "friction": 0.4 },
+      "light": { "chance": 0.3, "radius": 0.6, "intensity": 0.5 }
+    },
+    {
+      "name": "shockwave",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [40, 44],
+      "life": [0.4, 0.45],
+      "spawn": { "radius": [0.1, 0.12], "z": [0, 1] },
+      "velocity": { "speed": [5, 5.4], "radial": true },
+      "drag": 3,
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.3, "c": "#90b8ff" },
+        { "t": 1, "c": "#2040ff00" }
+      ],
+      "colorSteps": 4,
+      "alphaOverLife": [[0, 1], [0.6, 0.8], [1, 0]]
+    },
+    {
+      "name": "second wave",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [28, 32],
+      "delay": 0.08,
+      "life": [0.35, 0.4],
+      "spawn": { "radius": [0.08, 0.1], "z": [0, 1] },
+      "velocity": { "speed": [3.6, 4], "radial": true },
+      "drag": 3,
+      "color": [
+        { "t": 0, "c": "#c8dcff" },
+        { "t": 1, "c": "#2040ff00" }
+      ]
+    },
+    {
+      "name": "crackle",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [16, 22],
+      "life": [0.15, 0.35],
+      "spawn": { "radius": [0.1, 0.6], "z": [0, 1] },
+      "velocity": { "speed": [2, 4], "radial": true },
+      "drag": 3,
+      "turbulence": 25,
+      "color": [
+        { "t": 0, "c": "#e8f0ff" },
+        { "t": 1, "c": "#6080ff00" }
+      ]
+    },
+    {
+      "name": "flash",
+      "texture": "soft16",
+      "blend": "additive",
+      "burst": [1],
+      "life": [0.2, 0.25],
+      "spawn": { "z": [2, 2] },
+      "size": [1.6, 1.8],
+      "color": [
+        { "t": 0, "c": "#e0ecff" },
+        { "t": 1, "c": "#4060ff00" }
+      ]
+    }
+  ]
+}

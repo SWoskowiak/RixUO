@@ -57,7 +57,7 @@ namespace ClassicUO.Game.UI.Gumps
         private Checkbox _enableDragSelect, _dragSelectHumanoidsOnly, _dragSelectHostileOnly;
 
         // sounds
-        private Checkbox _enableSounds, _enableMusic, _footStepsSound, _combatMusic, _musicInBackground, _loginMusic;
+        private Checkbox _enableSounds, _enableMusic, _footStepsSound, _combatMusic, _musicInBackground, _loginMusic, _rainAmbience;
 
         // fonts
         private FontSelector _fontSelectorChat;
@@ -109,6 +109,10 @@ namespace ClassicUO.Game.UI.Gumps
         // combat & spells
         private ClickableColorBox _innocentColorPickerBox, _friendColorPickerBox, _crimialColorPickerBox, _canAttackColorPickerBox, _enemyColorPickerBox, _murdererColorPickerBox, _neutralColorPickerBox, _beneficColorPickerBox, _harmfulColorPickerBox;
         private HSliderBar _lightBar;
+        private Checkbox _timeOfDayEnabled;
+        private HSliderBar _timeOfDaySlider;
+        private Label _timeOfDayLabel;
+        private Combobox _weatherPreview;
         private Checkbox _buffBarTime, _uiButtonsSingleClick, _queryBeforAttackCheckbox, _queryBeforeBeneficialCheckbox, _spellColoringCheckbox, _spellFormatCheckbox, _enableFastSpellsAssign;
         private Checkbox _newTargetSystem, _showDPSCheckbox;
 
@@ -134,7 +138,7 @@ namespace ClassicUO.Game.UI.Gumps
         private HSliderBar _sliderSpeechDelay;
         private HSliderBar _sliderScreenZoom;
         private HSliderBar _sliderZoom;
-        private HSliderBar _soundsVolume, _musicVolume, _loginMusicVolume;
+        private HSliderBar _soundsVolume, _musicVolume, _loginMusicVolume, _weatherVolume;
         private ClickableColorBox _speechColorPickerBox, _emoteColorPickerBox, _yellColorPickerBox, _whisperColorPickerBox, _partyMessageColorPickerBox, _guildMessageColorPickerBox, _allyMessageColorPickerBox, _chatMessageColorPickerBox, _partyAuraColorPickerBox;
         private InputField _spellFormatBox;
         private ClickableColorBox _tooltip_font_hue;
@@ -1555,6 +1559,21 @@ namespace ClassicUO.Game.UI.Gumps
 
             startY += _musicInBackground.Height + 2;
 
+            _rainAmbience = AddCheckBox
+            (
+                rightArea,
+                "Rain ambience (muffled indoors)",
+                _currentProfile.RainAmbience,
+                startX,
+                startY
+            );
+
+            startY += _rainAmbience.Height + 2;
+
+            Label weatherLabel = AddLabel(rightArea, "Weather volume", startX, startY);
+            _weatherVolume = AddHSlider(rightArea, 0, 100, _currentProfile.WeatherVolume, 120, startY, VOLUME_WIDTH);
+            startY += Math.Max(weatherLabel.Height, _weatherVolume.Height) + 2;
+
             Add(rightArea, PAGE);
         }
 
@@ -1843,6 +1862,60 @@ namespace ClassicUO.Game.UI.Gumps
                     150
                 )
             );
+
+            // Time-of-day preview: applies live while dragging, overriding the server's light.
+            section3.Add
+            (
+                _timeOfDayEnabled = AddCheckBox
+                (
+                    null,
+                    "Preview time of day",
+                    _currentProfile.UseTimeOfDay,
+                    startX,
+                    startY
+                )
+            );
+
+            section3.AddRight
+            (
+                _timeOfDaySlider = new HSliderBar
+                (
+                    startX,
+                    startY,
+                    250,
+                    0,
+                    TimeOfDayLight.MAX_STEP,
+                    TimeOfDayLight.StepFromHours(_currentProfile.TimeOfDay),
+                    HSliderBarStyle.MetalWidgetRecessedBar
+                )
+            );
+
+            section3.AddRight
+            (
+                _timeOfDayLabel = AddLabel(null, TimeOfDayLight.Format(_currentProfile.TimeOfDay), startX, startY),
+                8
+            );
+
+            _timeOfDayEnabled.ValueChanged += (s, e) => ApplyTimeOfDayPreview();
+            _timeOfDaySlider.ValueChanged += (s, e) => ApplyTimeOfDayPreview();
+
+            // Weather preview: applies on selection, replacing the server's weather locally.
+            section3.Add(AddLabel(null, "Weather preview", startX, startY));
+
+            section3.AddRight
+            (
+                _weatherPreview = AddCombobox
+                (
+                    null,
+                    new[] { "Server weather", "No weather", "Light rain", "Heavy rain", "Light snow", "Heavy snow" },
+                    Math.Clamp(_currentProfile.WeatherPreview, 0, 5),
+                    startX,
+                    startY,
+                    150
+                )
+            );
+
+            _weatherPreview.OnOptionSelected += (s, index) => _currentProfile.WeatherPreview = index;
 
             section3.Add
             (
@@ -3568,6 +3641,21 @@ namespace ClassicUO.Game.UI.Gumps
             Add(rightArea, PAGE);
         }
 
+        /// <summary>
+        /// Applies the time-of-day preview immediately (not on Apply) so the slider can be
+        /// dragged while watching the world, lights and particles change.
+        /// </summary>
+        private void ApplyTimeOfDayPreview()
+        {
+            float hours = TimeOfDayLight.HoursFromStep(_timeOfDaySlider.Value);
+
+            _currentProfile.UseTimeOfDay = _timeOfDayEnabled.IsChecked;
+            _currentProfile.TimeOfDay = hours;
+
+            _timeOfDayLabel.Text = TimeOfDayLight.Format(hours);
+            TimeOfDayLight.Apply(World, _currentProfile);
+        }
+
 
         public override void OnButtonClick(int buttonID)
         {
@@ -3700,6 +3788,8 @@ namespace ClassicUO.Game.UI.Gumps
                     _musicVolume.Value = 100;
                     _musicInBackground.IsChecked = false;
                     _footStepsSound.IsChecked = true;
+                    _rainAmbience.IsChecked = true;
+                    _weatherVolume.Value = 100;
                     _loginMusicVolume.Value = 100;
                     _loginMusic.IsChecked = true;
                     _soundsVolume.IsVisible = _enableSounds.IsChecked;
@@ -3725,6 +3815,10 @@ namespace ClassicUO.Game.UI.Gumps
                     _lightBar.Value = 0;
                     _enableLight.IsChecked = false;
                     _lightLevelType.SelectedIndex = 0;
+                    _timeOfDayEnabled.IsChecked = false;
+                    _timeOfDaySlider.Value = TimeOfDayLight.StepFromHours(12f);
+                    _weatherPreview.SelectedIndex = 0;
+                    _currentProfile.WeatherPreview = 0;
                     _useColoredLights.IsChecked = false;
                     _darkNights.IsChecked = false;
                     _enableShadows.IsChecked = true;
@@ -3973,6 +4067,8 @@ namespace ClassicUO.Game.UI.Gumps
             _currentProfile.EnableFootstepsSound = _footStepsSound.IsChecked;
             _currentProfile.EnableCombatMusic = _combatMusic.IsChecked;
             _currentProfile.ReproduceSoundsInBackground = _musicInBackground.IsChecked;
+            _currentProfile.RainAmbience = _rainAmbience.IsChecked;
+            _currentProfile.WeatherVolume = _weatherVolume.Value;
             _currentProfile.SoundVolume = _soundsVolume.Value;
             _currentProfile.MusicVolume = _musicVolume.Value;
             Settings.GlobalSettings.LoginMusicVolume = _loginMusicVolume.Value;

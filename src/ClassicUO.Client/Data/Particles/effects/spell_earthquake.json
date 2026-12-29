@@ -1,0 +1,75 @@
+{
+  "description": "Your Earthquake (sound 0x220 from you): dust and stones thrown up across the whole square the spell hits, and a glowing line along its edge so you can see its true reach. The 'earthquake' binding's area sizes the square from your Magery: 1 + Magery / 15 tiles each way.",
+  "duration": 2.2,
+  "emitters": [
+    {
+      "name": "dust",
+      "texture": "soft16",
+      "blend": "alpha",
+      "fade": "dither",
+      "rate": 0.9,
+      "duration": 1.2,
+      "life": [1, 1.6],
+      "spawn": { "shape": "area", "radius": [0, 0.2], "z": [0, 2] },
+      "velocity": { "speed": [0, 0.2], "up": [3, 7] },
+      "drag": 0.5,
+      "size": [0.8, 1.3],
+      "sizeOverLife": [[0, 0.5], [1, 1.5]],
+      "color": [
+        { "t": 0, "c": "#9a8a70a0" },
+        { "t": 1, "c": "#5a4a3800" }
+      ],
+      "alphaOverLife": [[0, 0], [0.2, 1], [1, 0]],
+      "depthBias": -0.05
+    },
+    {
+      "name": "stones",
+      "texture": "px2",
+      "blend": "alpha",
+      "fade": "dither",
+      "rate": 1.6,
+      "duration": 1.2,
+      "life": [0.4, 0.8],
+      "spawn": { "shape": "area", "z": [0, 1] },
+      "velocity": { "speed": [0, 0.4], "up": [10, 22] },
+      "gravity": 90,
+      "color": [
+        { "t": 0, "c": "#b0a080" },
+        { "t": 1, "c": "#6a5a40" }
+      ],
+      "collision": { "bounce": 0.2, "friction": 0.6 }
+    },
+    {
+      "name": "edge",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 16,
+      "life": [0.5, 0.9],
+      "spawn": { "shape": "edge", "radius": [0, 0.05], "z": [0, 1] },
+      "velocity": { "up": [1, 3] },
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.3, "c": "#ffc060" },
+        { "t": 1, "c": "#ff602000" }
+      ],
+      "colorSteps": 4
+    },
+    {
+      "name": "edge glow",
+      "texture": "soft8",
+      "blend": "additive",
+      "fade": "smooth",
+      "rate": 2,
+      "life": [0.6, 0.9],
+      "spawn": { "shape": "edge", "z": [0, 1] },
+      "size": [0.8, 1],
+      "color": [
+        { "t": 0, "c": "#ff903050" },
+        { "t": 1, "c": "#ff602000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.3, 1], [1, 0]],
+      "depthBias": -0.05
+    }
+  ]
+}

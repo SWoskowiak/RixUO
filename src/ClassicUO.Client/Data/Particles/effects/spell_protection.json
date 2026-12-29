@@ -1,0 +1,81 @@
+{
+  "description": "Protection and Arch Protection (0x375A with sound 0x1ED or 0x1F7): a blue shield of two counter-turning rings round the body.",
+  "duration": 0.5,
+  "light": {
+    "radius": 2.4,
+    "color": "#7ab0ff",
+    "intensity": 0.9,
+    "life": 1.1,
+    "intensityOverLife": [[0, 0], [0.15, 1], [0.6, 0.6], [1, 0]],
+    "z": 6
+  },
+  "emitters": [
+    {
+      "name": "ring",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [32, 38],
+      "life": [0.8, 1.1],
+      "spawn": { "radius": [0.6, 0.66], "z": [6, 8] },
+      "velocity": { "up": [-0.5, 0.5], "orbit": [330, 380] },
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.3, "c": "#5a9aff" },
+        { "t": 1, "c": "#1a3aa000" }
+      ],
+      "colorSteps": 4,
+      "alphaOverLife": [[0, 0], [0.15, 1], [0.75, 1], [1, 0]]
+    },
+    {
+      "name": "low ring",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [24, 30],
+      "delay": 0.1,
+      "life": [0.7, 1],
+      "spawn": { "radius": [0.66, 0.72], "z": [1, 2] },
+      "velocity": { "up": [0, 1], "orbit": [-380, -330] },
+      "color": [
+        { "t": 0, "c": "#d8e8ff" },
+        { "t": 1, "c": "#5a9aff00" }
+      ],
+      "alphaOverLife": [[0, 0], [0.15, 1], [0.75, 1], [1, 0]]
+    },
+    {
+      "name": "shimmer",
+      "texture": "soft8",
+      "blend": "additive",
+      "fade": "smooth",
+      "burst": [6, 8],
+      "life": [0.5, 0.8],
+      "spawn": { "radius": [0.45, 0.6], "z": [2, 12] },
+      "velocity": { "orbit": [180, 220] },
+      "size": [0.8, 1.1],
+      "color": [
+        { "t": 0, "c": "#5a9aff50" },
+        { "t": 1, "c": "#1a3aa000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.3, 1], [1, 0]]
+    },
+    {
+      "name": "glints",
+      "texture": "plus3",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [6, 9],
+      "delay": 0.15,
+      "life": [0.25, 0.45],
+      "spawn": { "radius": [0.55, 0.7], "z": [2, 13] },
+      "velocity": { "orbit": [300, 360] },
+      "sizeOverLife": [[0, 0.4], [0.3, 1.2], [1, 0.6]],
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 1, "c": "#d8e8ff" }
+      ],
+      "alphaOverLife": [[0, 1], [0.6, 1], [1, 0]],
+      "brightness": 1.5
+    }
+  ]
+}

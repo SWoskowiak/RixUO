@@ -3,6 +3,7 @@ using ClassicUO.Game;
 using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.Map;
 using ClassicUO.Renderer;
+using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -182,8 +183,9 @@ namespace ClassicUO.Game.Scenes
         {
             int result = DrawRenderList(batcher, _tiles, maxGroundZ) +
                    DrawRenderList(batcher, _stretchedTiles, maxGroundZ) +
-                   DrawRenderList(batcher, _statics, maxGroundZ) +
-                   DrawRenderList(batcher, _animations, maxGroundZ) +
+                   DrawRenderList(batcher, _statics, maxGroundZ);
+            DrawCharacterShadows(batcher, maxGroundZ);
+            result += DrawRenderList(batcher, _animations, maxGroundZ) +
                    DrawRenderList(batcher, _effects, maxGroundZ);
 
             if (_transparentObjects.Count > 0 || _gumpSprites.Count > 0 || _gumpTexts.Count > 0)
@@ -227,8 +229,9 @@ namespace ClassicUO.Game.Scenes
             batcher.ResetWorldOffset();
 
             // Draw excluded statics + animations + effects
-            result += DrawRenderList(batcher, _statics, maxGroundZ) +
-                   DrawRenderList(batcher, _animations, maxGroundZ) +
+            result += DrawRenderList(batcher, _statics, maxGroundZ);
+            DrawCharacterShadows(batcher, maxGroundZ);
+            result += DrawRenderList(batcher, _animations, maxGroundZ) +
                    DrawRenderList(batcher, _effects, maxGroundZ);
 
             if (_transparentObjects.Count > 0 || _gumpSprites.Count > 0 || _gumpTexts.Count > 0)
@@ -265,6 +268,32 @@ namespace ClassicUO.Game.Scenes
             return layer.VisibleSpriteCount;
         }
 
+        /// <summary>
+        /// The shadows of all characters, on what is drawn already. They leave no depth behind: a shadow
+        /// lying over several rows of ground would else hide its owner's feet.
+        /// </summary>
+        private void DrawCharacterShadows(UltimaBatcher2D batcher, sbyte maxGroundZ)
+        {
+            batcher.SetStencil(DepthStencilState.DepthRead);
+            Mobile.ShadowPass = true;
+
+            foreach (List<GameObject> list in (ReadOnlySpan<List<GameObject>>)[_animations, _transparentObjects])
+            {
+                foreach (GameObject obj in list)
+                {
+                    if (obj is Mobile && obj.Z <= maxGroundZ)
+                    {
+                        batcher.SetWorldAnchor(WorldAnchors.For(obj, obj.RealScreenPosition.X + 22, obj.RealScreenPosition.Y + 22));
+                        obj.Draw(batcher, obj.RealScreenPosition.X, obj.RealScreenPosition.Y, obj.CalculateDepthZ());
+                    }
+                }
+            }
+
+            Mobile.ShadowPass = false;
+            batcher.ClearWorldAnchor();
+            batcher.SetStencil(DepthStencilState.Default);
+        }
+
         private static int DrawRenderList(UltimaBatcher2D batcher, List<GameObject> renderList, sbyte maxGroundZ)
         {
             int done = 0;
@@ -275,12 +304,17 @@ namespace ClassicUO.Game.Scenes
                 {
                     float depth = obj.CalculateDepthZ();
 
+                    // Where its pixels are in the world, for lights stopped by walls (see WorldAnchors).
+                    batcher.SetWorldAnchor(WorldAnchors.For(obj, obj.RealScreenPosition.X + 22, obj.RealScreenPosition.Y + 22));
+
                     if (obj.Draw(batcher, obj.RealScreenPosition.X, obj.RealScreenPosition.Y, depth))
                     {
                         done++;
                     }
                 }
             }
+
+            batcher.ClearWorldAnchor();
 
             return done;
         }

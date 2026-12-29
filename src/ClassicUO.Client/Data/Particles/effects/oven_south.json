@@ -1,0 +1,46 @@
+{
+  "description": "Lit ovens with the fire grate opening to the south (stone and sandstone): the coals glowing behind the grate, tiny sparks that flick up and die inside it, and a warm light that replaces the classic one. The bindings sit on the chimney piece and put the anchor on the grate.",
+  "duration": -1,
+  "light": {
+    "radius": 2.2,
+    "color": "#ffa050",
+    "intensity": 0.8,
+    "flicker": 0.08,
+    "flickerSpeed": 3,
+    "fadeIn": 0.5,
+    "fadeOut": 0.5,
+    "z": 0
+  },
+  "emitters": [
+    {
+      "name": "coals",
+      "texture": "soft16",
+      "blend": "additive",
+      "fade": "smooth",
+      "rate": 2,
+      "life": [1, 1.4],
+      "spawn": { "radius": [0, 0.03], "z": [-0.5, 0.5] },
+      "size": [0.55, 0.7],
+      "color": [
+        { "t": 0, "c": "#ff702048" },
+        { "t": 1, "c": "#a0300000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.5, 1], [1, 0]]
+    },
+    {
+      "name": "sparks",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 1.5,
+      "life": [0.1, 0.25],
+      "spawn": { "radius": [0, 0.05], "z": [-1, 0] },
+      "velocity": { "up": [2, 4] },
+      "turbulence": 1,
+      "color": [
+        { "t": 0, "c": "#ffe0a0" },
+        { "t": 1, "c": "#ff602000" }
+      ]
+    }
+  ]
+}

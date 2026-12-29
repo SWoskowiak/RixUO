@@ -219,7 +219,98 @@ namespace ClassicUO.Game.Data
             Build(gfx, altTorsoTable, order);
 
             int count = Filter(order, includeBackpack: false, dest);
+
+            Span<byte> natural = stackalloc byte[N];
+            NaturalLayersFromEntity(entity, natural);
+            PlaceByNaturalLayer(dest, count, natural);
+
             return ApplyDirectionCloak(dest, count, direction);
+        }
+
+        /// <summary>
+        /// Clothing layers whose draw position follows the item's own tiledata layer when a
+        /// server equips it on another of them, see <see cref="PlaceByNaturalLayer"/>.
+        /// </summary>
+        private static bool IsClothing(Layer layer)
+        {
+            switch (layer)
+            {
+                case Layer.Shirt:
+                case Layer.Pants:
+                case Layer.Shoes:
+                case Layer.Legs:
+                case Layer.Torso:
+                case Layer.Tunic:
+                case Layer.Skirt:
+                case Layer.Robe:
+                case Layer.Arms:
+                case Layer.Gloves:
+                case Layer.Waist:
+                    return true;
+
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Fill <paramref name="natural"/> (length >= N) with the tiledata layer of the item
+        /// worn on each layer; empty layers are left at 0.
+        /// </summary>
+        public static void NaturalLayersFromEntity(Entity entity, Span<byte> natural)
+        {
+            natural.Slice(0, N).Clear();
+
+            for (int layer = (int)Layer.OneHanded; layer <= (int)Layer.Legs; layer++)
+            {
+                Item item = entity.FindItemByLayer((Layer)layer);
+
+                if (item != null)
+                {
+                    natural[layer] = item.ItemData.Layer;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Moves clothing a server equipped on another clothing layer to just after the
+        /// layer it belongs on (its tiledata layer). Shard-made NPCs can wear a skirt on the
+        /// pants layer, for instance: drawn in the pants' place it went under the shoes.
+        /// <paramref name="natural"/> is indexed by worn layer, 0 for none.
+        /// </summary>
+        public static void PlaceByNaturalLayer(Span<Layer> layers, int count, ReadOnlySpan<byte> natural)
+        {
+            Span<Layer> worn = layers.Slice(0, count);
+
+            for (int layer = 0; layer < N && layer < natural.Length; layer++)
+            {
+                Layer own = (Layer)natural[layer];
+
+                if (own == (Layer)layer || !IsClothing((Layer)layer) || !IsClothing(own))
+                {
+                    continue;
+                }
+
+                int from = worn.IndexOf((Layer)layer);
+                int to = worn.IndexOf(own);
+
+                if (from < 0 || to < 0)
+                {
+                    continue;
+                }
+
+                if (from < to)
+                {
+                    // Shift the layers in between back one, landing just after own.
+                    worn.Slice(from + 1, to - from).CopyTo(worn.Slice(from));
+                    worn[to] = (Layer)layer;
+                }
+                else
+                {
+                    worn.Slice(to + 1, from - to - 1).CopyTo(worn.Slice(to + 2));
+                    worn[to + 1] = (Layer)layer;
+                }
+            }
         }
 
         /// <summary>

@@ -1,0 +1,41 @@
+{
+  "description": "Someone else's Earthquake (sound 0x220 not from you): dust and stones thrown up round the caster. Their Magery is not known, so the true area is not shown.",
+  "duration": 1.2,
+  "emitters": [
+    {
+      "name": "dust",
+      "texture": "soft16",
+      "blend": "alpha",
+      "fade": "dither",
+      "rate": 40,
+      "life": [1, 1.6],
+      "spawn": { "radius": [0.5, 3.5], "z": [0, 2] },
+      "velocity": { "speed": [0, 0.2], "up": [3, 7] },
+      "drag": 0.5,
+      "size": [0.8, 1.3],
+      "sizeOverLife": [[0, 0.5], [1, 1.5]],
+      "color": [
+        { "t": 0, "c": "#8a7a6070" },
+        { "t": 1, "c": "#5a4a3800" }
+      ],
+      "alphaOverLife": [[0, 0], [0.2, 1], [1, 0]],
+      "depthBias": -0.05
+    },
+    {
+      "name": "stones",
+      "texture": "px2",
+      "blend": "alpha",
+      "fade": "dither",
+      "rate": 90,
+      "life": [0.4, 0.8],
+      "spawn": { "radius": [0.3, 3.5], "z": [0, 1] },
+      "velocity": { "speed": [0, 0.4], "up": [10, 22] },
+      "gravity": 90,
+      "color": [
+        { "t": 0, "c": "#b0a080" },
+        { "t": 1, "c": "#6a5a40" }
+      ],
+      "collision": { "bounce": 0.2, "friction": 0.6 }
+    }
+  ]
+}

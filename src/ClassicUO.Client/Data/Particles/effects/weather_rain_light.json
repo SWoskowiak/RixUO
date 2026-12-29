@@ -1,0 +1,34 @@
+{
+  "description": "Light rain over the whole view (spawn shape \"view\"). Drops fall from 45-75 z above the player, die on whatever they land on and sometimes leave a ripple.",
+  "duration": -1,
+  "emitters": [
+    {
+      "name": "drops",
+      "texture": "streak6",
+      "blend": "alpha",
+      "rate": 400,
+      "life": [1.2],
+      "spawn": { "shape": "view", "z": [45, 75] },
+      "velocity": { "speed": [3.5, 4.5], "angle": [175, 185], "up": [-175, -150] },
+      "color": [
+        { "t": 0, "c": "#aac4e699" },
+        { "t": 1, "c": "#aac4e699" }
+      ],
+      "collision": { "onGround": "die", "walls": false },
+      "onHit": { "emitter": "ripple", "chance": 0.45 }
+    },
+    {
+      "name": "ripple",
+      "texture": "ripple",
+      "frames": 3,
+      "blend": "alpha",
+      "burst": [1],
+      "life": [0.22, 0.32],
+      "color": [
+        { "t": 0, "c": "#c4d6f0b0" },
+        { "t": 1, "c": "#c4d6f0b0" }
+      ],
+      "alphaOverLife": [[0, 1], [0.7, 1], [1, 0]]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "maxParticles": 65536,
+  "maxLights": 2048,
+  "daylightIntensity": 0.35,
+  "pixelSnap": true,
+  "lightBands": 0,
+  "logStats": false
+}

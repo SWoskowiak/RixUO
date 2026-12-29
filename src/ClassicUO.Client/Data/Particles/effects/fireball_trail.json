@@ -1,0 +1,78 @@
+{
+  "description": "Follows the fireball sprite while it flies (see bindings.json). The light sits at z -8 so its pool lands on the ground under the sprite, which flies at height 8.",
+  "light": {
+    "radius": 3.5,
+    "color": "#ff9a40",
+    "intensity": 1,
+    "flicker": 0.2,
+    "flickerSpeed": 14,
+    "fadeIn": 0.08,
+    "fadeOut": 0.25,
+    "z": -8
+  },
+  "emitters": [
+    {
+      "name": "flames",
+      "texture": "flame5",
+      "frames": 4,
+      "frameMode": "life",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 20,
+      "ratePerTile": 14,
+      "life": [0.18, 0.4],
+      "spawn": { "radius": [0, 0.12], "z": [-1, 1] },
+      "velocity": { "speed": [0, 0.3], "up": [4, 12], "inherit": 0.15 },
+      "gravity": -25,
+      "drag": 2,
+      "turbulence": 1.5,
+      "size": [0.8, 1.2],
+      "sizeOverLife": [[0, 1], [1, 0.4]],
+      "color": [
+        { "t": 0, "c": "#fff6c8" },
+        { "t": 0.25, "c": "#ffc040" },
+        { "t": 0.6, "c": "#ff5a10" },
+        { "t": 1, "c": "#7a1a08" }
+      ],
+      "colorSteps": 6,
+      "alphaOverLife": [[0, 1], [0.7, 0.9], [1, 0]]
+    },
+    {
+      "name": "sparks",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "ratePerTile": 4,
+      "life": [0.3, 0.6],
+      "spawn": { "radius": [0, 0.1] },
+      "velocity": { "speed": [0.3, 1.2], "up": [5, 25], "inherit": 0.05 },
+      "gravity": 60,
+      "drag": 1,
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.5, "c": "#ffb030" },
+        { "t": 1, "c": "#ff400000" }
+      ],
+      "colorSteps": 4,
+      "collision": { "bounce": 0.3, "friction": 0.5 }
+    },
+    {
+      "name": "smoke",
+      "texture": "soft8",
+      "blend": "alpha",
+      "fade": "smooth",
+      "ratePerTile": 5,
+      "life": [0.7, 1.1],
+      "spawn": { "radius": [0, 0.1], "z": [0, 2] },
+      "velocity": { "speed": [0, 0.15], "up": [6, 12] },
+      "drag": 1.5,
+      "size": [0.8, 1.2],
+      "sizeOverLife": [[0, 0.6], [1, 1.4]],
+      "color": [
+        { "t": 0, "c": "#6a6058d0" },
+        { "t": 1, "c": "#9a948c00" }
+      ],
+      "depthBias": -0.05
+    }
+  ]
+}

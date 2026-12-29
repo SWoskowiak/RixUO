@@ -1,0 +1,46 @@
+{
+  "description": "Telekinesis (0x376A with sound 0x1F5, on the item): faint blue-violet motes lift from the item and turn about it.",
+  "duration": 0.5,
+  "light": {
+    "radius": 1.8,
+    "color": "#a090ff",
+    "intensity": 0.7,
+    "life": 0.9,
+    "intensityOverLife": [[0, 0], [0.2, 1], [1, 0]],
+    "z": 4
+  },
+  "emitters": [
+    {
+      "name": "lift",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [18, 24],
+      "life": [0.7, 1],
+      "spawn": { "radius": [0.2, 0.4], "z": [0, 3] },
+      "velocity": { "up": [8, 14], "orbit": [200, 240] },
+      "drag": 0.5,
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.4, "c": "#b0a0ff" },
+        { "t": 1, "c": "#5040c000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.15, 1], [0.75, 1], [1, 0]]
+    },
+    {
+      "name": "glints",
+      "texture": "plus3",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [4, 6],
+      "delay": 0.15,
+      "life": [0.25, 0.4],
+      "spawn": { "radius": [0.1, 0.4], "z": [2, 10] },
+      "sizeOverLife": [[0, 0.4], [0.3, 1.2], [1, 0.6]],
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 1, "c": "#c0b0ff" }
+      ]
+    }
+  ]
+}

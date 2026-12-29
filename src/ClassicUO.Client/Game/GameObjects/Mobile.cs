@@ -524,6 +524,17 @@ namespace ClassicUO.Game.GameObjects
                 || (LastStepTime > Time.Ticks - Constants.WALKING_DELAY && Steps.Count == 0);
         }
 
+        /// <summary>
+        /// Milliseconds from one footstep sound to the next. Running on foot gets a quicker run cadence
+        /// than walking (tuned by ear: 320 gives 416 ms, against 520 ms walking).
+        /// </summary>
+        internal static int FootstepDelay(bool mounted, bool run)
+        {
+            int delay = mounted ? (run ? 150 : 350) : (run ? 320 : 400);
+
+            return delay * 13 / 10;
+        }
+
         private void ProcessFootstepsSound()
         {
             if (
@@ -540,23 +551,19 @@ namespace ClassicUO.Game.GameObjects
 
                     int incID = StepSoundOffset;
                     int soundID = 0x012B;
-                    int delaySound = 400;
+                    int delaySound = FootstepDelay(IsMounted, step.Run);
 
                     if (IsMounted)
                     {
                         if (step.Run)
                         {
                             soundID = 0x0129;
-                            delaySound = 150;
                         }
                         else
                         {
                             incID = 0;
-                            delaySound = 350;
                         }
                     }
-
-                    delaySound = delaySound * 13 / 10;
 
                     soundID += incID;
 
@@ -969,9 +976,7 @@ namespace ClassicUO.Game.GameObjects
 
             if (ObjectHandlesStatus == ObjectHandlesStatus.DISPLAYING)
             {
-                p.Y -= Constants.OBJECT_HANDLES_GUMP_HEIGHT
-                    + (ProfileManager.CurrentProfile.NameOverheadShowHpBar
-                        ? Constants.OBJECT_HANDLES_HP_BAR_HEIGHT + 1 : 0);
+                p.Y -= NameplateHeight;
             }
 
             if (

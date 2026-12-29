@@ -98,7 +98,7 @@ namespace ClassicUO.Game.GameObjects
             posX += (int)Offset.X;
             posY += (int)(Offset.Y + Offset.Z);
 
-            DrawStaticAnimated(batcher, graphic, posX, posY, hueVec, false, depth);
+            DrawStaticAnimated(batcher, graphic, posX, posY, hueVec, false, depth, cropFor: this);
 
             if (ItemData.IsLight && !InChunkMesh)
             {

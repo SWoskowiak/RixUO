@@ -22,10 +22,13 @@ namespace ClassicUO.Renderer.Arts
         {
             _artLoader = artLoader;
             _huesLoader = huesLoader;
-            _atlas = new TextureAtlas(device, 4096, 4096, SurfaceFormat.Color);
+            _atlas = new TextureAtlas(device, 4096, 4096, SurfaceFormat.Color, relief: true);
             _spriteInfos = new SpriteInfo[_artLoader.File.Entries.Length];
             _realArtBounds = new Rectangle[_spriteInfos.Length];
         }
+
+        /// <summary>How each static graphic is shaped, for its relief; null for all from their art (set before any is loaded).</summary>
+        public Lighting.SpriteRelief.Source ReliefOf { get; set; }
 
         public void Reload()
         {
@@ -66,7 +69,9 @@ namespace ClassicUO.Renderer.Arts
                     artInfo.Pixels,
                     artInfo.Width,
                     artInfo.Height,
-                    out spriteInfo.UV
+                    out spriteInfo.UV,
+                    idx >= 0x4000 ? idx - 0x4000 : 0,
+                    idx >= 0x4000 ? ReliefOf : null
                 );
 
                 if (idx > 0x4000)

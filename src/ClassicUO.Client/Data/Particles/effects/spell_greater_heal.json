@@ -1,0 +1,102 @@
+{
+  "description": "Greater Heal (0x376A with sound 0x202): a bigger, brighter Heal with a spiral of green-white light climbing the body.",
+  "duration": 0.6,
+  "light": {
+    "radius": 3.2,
+    "color": "#a8ffbc",
+    "intensity": 1.3,
+    "life": 1.1,
+    "intensityOverLife": [[0, 0], [0.12, 1], [0.5, 0.6], [1, 0]],
+    "z": 4
+  },
+  "emitters": [
+    {
+      "name": "rise",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [33, 45],
+      "life": [0.7, 1.2],
+      "spawn": { "radius": [0.35, 0.7], "z": [0, 5] },
+      "velocity": { "speed": [0, 0.1], "up": [10, 18] },
+      "drag": 0.7,
+      "turbulence": 0.6,
+      "color": [
+        { "t": 0, "c": "#f8fff4" },
+        { "t": 0.25, "c": "#8affa4" },
+        { "t": 1, "c": "#1f8a3a00" }
+      ],
+      "colorSteps": 4,
+      "alphaOverLife": [[0, 1], [0.7, 0.9], [1, 0]]
+    },
+    {
+      "name": "motes",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 60,
+      "duration": 0.6,
+      "life": [0.5, 0.9],
+      "spawn": { "radius": [0.2, 0.65], "z": [0, 14] },
+      "velocity": { "up": [3, 7] },
+      "drag": 0.8,
+      "turbulence": 0.8,
+      "color": [
+        { "t": 0, "c": "#f8fff4" },
+        { "t": 1, "c": "#8affa400" }
+      ],
+      "colorSteps": 3
+    },
+    {
+      "name": "glints",
+      "texture": "plus3",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [8, 12],
+      "delay": 0.08,
+      "life": [0.25, 0.5],
+      "spawn": { "radius": [0.3, 0.7], "z": [3, 16] },
+      "velocity": { "up": [0, 3] },
+      "sizeOverLife": [[0, 0.4], [0.3, 1.2], [1, 0.6]],
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 1, "c": "#e0ffe4" }
+      ],
+      "alphaOverLife": [[0, 1], [0.6, 1], [1, 0]],
+      "brightness": 1.4
+    },
+    {
+      "name": "glow",
+      "texture": "soft16",
+      "blend": "additive",
+      "fade": "smooth",
+      "burst": [2],
+      "life": [0.8, 1.1],
+      "spawn": { "radius": [0, 0.05], "z": [0, 0.5] },
+      "size": [1.8, 2.2],
+      "color": [
+        { "t": 0, "c": "#8affa450" },
+        { "t": 1, "c": "#1f8a3a00" }
+      ],
+      "alphaOverLife": [[0, 0], [0.2, 1], [1, 0]],
+      "depthBias": -0.05
+    },
+    {
+      "name": "spiral",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [26, 32],
+      "life": [0.8, 1.1],
+      "spawn": { "radius": [0.55, 0.62], "z": [0, 2] },
+      "velocity": { "up": [13, 17], "orbit": [260, 300] },
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.5, "c": "#a0ffb4" },
+        { "t": 1, "c": "#2a9a4800" }
+      ],
+      "colorSteps": 4,
+      "alphaOverLife": [[0, 0], [0.15, 1], [0.75, 1], [1, 0]]
+    }
+  ]
+}

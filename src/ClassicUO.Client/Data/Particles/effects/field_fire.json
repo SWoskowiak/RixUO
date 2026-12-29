@@ -1,0 +1,34 @@
+{
+  "description": "On every Fire Field item (0x398C, 0x3996) while it burns: licks of flame, a few embers and a flickering light.",
+  "duration": -1,
+  "light": {
+    "radius": 4,
+    "color": "#ff8a30",
+    "intensity": 0.6,
+    "flicker": 0.4,
+    "flickerSpeed": 10,
+    "fadeIn": 0.3,
+    "fadeOut": 0.4,
+    "z": 4
+  },
+  "emitters": [
+    {
+      "name": "embers",
+      "texture": "ember3",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 20,
+      "life": [0.6, 1.2],
+      "spawn": { "radius": [0, 0.35], "z": [4, 12] },
+      "velocity": { "speed": [0.2, 0.5], "up": [30, 40], "angle": [0, 0], "orbit": [50, 360] },
+      "gravity": 5,
+      "color": [
+        { "t": 0, "c": "#ffde5b" },
+        { "t": 0.279, "c": "#ffd060" },
+        { "t": 0.6, "c": "#d26f00" },
+        { "t": 1, "c": "#40100400" }
+      ],
+      "colorSteps": 8
+    }
+  ]
+}

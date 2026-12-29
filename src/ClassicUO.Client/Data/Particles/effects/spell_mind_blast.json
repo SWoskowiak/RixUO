@@ -1,0 +1,78 @@
+{
+  "description": "Mind Blast (0x374A with sound 0x213): a violet burst at the head, a spinning halo and a strong flash.",
+  "duration": 0.3,
+  "light": {
+    "radius": 2.9393876913398134,
+    "color": "#b070ff",
+    "intensity": 1.4,
+    "life": 0.6,
+    "intensityOverLife": [[0, 0.2], [0.3, 1], [1, 0]],
+    "z": 12
+  },
+  "emitters": [
+    {
+      "name": "implode",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [24, 30],
+      "life": [0.35, 0.45],
+      "spawn": { "radius": [0.8, 1], "z": [12, 16] },
+      "velocity": { "speed": [-2.5, -1.8], "radial": true },
+      "color": [
+        { "t": 0, "c": "#e0b0ff" },
+        { "t": 1, "c": "#8030ff00" }
+      ]
+    },
+    {
+      "name": "burst",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [36, 48],
+      "delay": 0.15,
+      "life": [0.35, 0.7],
+      "spawn": { "radius": [0, 0.1], "z": [12, 16] },
+      "velocity": { "speed": [1.5, 3.5], "radial": true },
+      "drag": 3,
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.3, "c": "#c070ff" },
+        { "t": 1, "c": "#5010a000" }
+      ],
+      "colorSteps": 4
+    },
+    {
+      "name": "flash",
+      "texture": "soft16",
+      "blend": "additive",
+      "burst": [1],
+      "delay": 0.15,
+      "life": [0.3, 0.35],
+      "spawn": { "z": [14, 14] },
+      "size": [1.9595917942265424, 2.2045407685048604],
+      "sizeOverLife": [[0, 0.6], [1, 1.3]],
+      "color": [
+        { "t": 0, "c": "#b060ff80" },
+        { "t": 1, "c": "#5010a000" }
+      ]
+    },
+    {
+      "name": "halo",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [20, 24],
+      "delay": 0.15,
+      "life": [0.5, 0.7],
+      "spawn": { "radius": [0.38, 0.42], "z": [14, 15] },
+      "velocity": { "orbit": [400, 460] },
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.4, "c": "#d090ff" },
+        { "t": 1, "c": "#6020c000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.15, 1], [0.75, 1], [1, 0]]
+    }
+  ]
+}

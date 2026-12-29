@@ -1,0 +1,32 @@
+{
+  "description": "Lit candles and wall sconces: lights the room in place of the classic candle light, with a slow, shallow flicker, and a soft shimmer round the flame. The bindings lift the anchor to the flame.",
+  "duration": -1,
+  "light": {
+    "radius": 3.5,
+    "color": "#ffc080",
+    "intensity": 0.9,
+    "flicker": 0.05,
+    "flickerSpeed": 2.5,
+    "fadeIn": 0.3,
+    "fadeOut": 0.3,
+    "z": 0,
+    "interior": { "intensity": 0.3, "radius": 7 }
+  },
+  "emitters": [
+    {
+      "name": "glow",
+      "texture": "soft16",
+      "blend": "additive",
+      "fade": "smooth",
+      "rate": 3,
+      "life": [1, 1.4],
+      "spawn": { "radius": [0, 0.01], "z": [0, 0.5] },
+      "size": [0.6, 0.8],
+      "color": [
+        { "t": 0, "c": "#ffc87020" },
+        { "t": 1, "c": "#ff802000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.5, 1], [1, 0]]
+    }
+  ]
+}

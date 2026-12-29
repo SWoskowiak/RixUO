@@ -62,10 +62,40 @@ namespace ClassicUO.Game.GameObjects
 
         public float IsometricLevel { get; private set; }
 
+        /// <summary>The part of <see cref="IsometricLevel"/> that is the hour's light, and the part the character sees by (night sight).</summary>
+        public float SkyLevel => (32 - (HasTimeOfDayOverride ? _timeOfDayLevel : Overall)) * 0.03125f;
+        public float PersonalLevel => HasTimeOfDayOverride ? 0f : Personal * 0.03125f;
+
         public Vector3 IsometricDirection { get; } = new Vector3(-1.0f, -1.0f, .5f);
+
+        private int _timeOfDayLevel = -1;
+
+        /// <summary>
+        /// Overall light level forced by the time-of-day preview, or -1 when the preview is off.
+        /// Server light packets keep updating <see cref="Overall"/> and <see cref="Personal"/>
+        /// underneath, so turning the preview off restores them immediately.
+        /// </summary>
+        public int TimeOfDayLevel
+        {
+            get => _timeOfDayLevel;
+            set
+            {
+                _timeOfDayLevel = value < 0 ? -1 : value > 0x1E ? 0x1E : value;
+                Recalculate();
+            }
+        }
+
+        public bool HasTimeOfDayOverride => _timeOfDayLevel >= 0;
 
         private void Recalculate()
         {
+            if (HasTimeOfDayOverride)
+            {
+                IsometricLevel = (32 - _timeOfDayLevel) * 0.03125f;
+
+                return;
+            }
+
             int reverted = 32 - Overall; //if overall is 0, we have MAXIMUM light, if 30, we have the MINIMUM light, so 30 is the max, but we must have some remainder for visibility
 
             float current = Personal > reverted ? Personal : reverted;

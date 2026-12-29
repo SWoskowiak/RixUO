@@ -1,0 +1,15 @@
+{
+  "description": "Lamp posts: a wide, steady light in place of the classic one, barely flickering. No halo: the flame is behind glass. The bindings lift the anchor to the lamp.",
+  "duration": -1,
+  "light": {
+    "color": "#ffd090",
+    "intensity": 1,
+    "flicker": 0.03,
+    "flickerSpeed": 2,
+    "fadeIn": 0.3,
+    "fadeOut": 0.3,
+    "z": 0,
+    "radius": 6
+  },
+  "emitters": []
+}

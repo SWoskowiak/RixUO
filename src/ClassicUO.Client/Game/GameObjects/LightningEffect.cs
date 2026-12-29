@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: BSD-2-Clause
 
 using ClassicUO.Game.Managers;
+using Microsoft.Xna.Framework;
 
 namespace ClassicUO.Game.GameObjects
 {
@@ -22,6 +23,15 @@ namespace ClassicUO.Game.GameObjects
             {
                 SetSource(x, y, z);
             }
+        }
+
+        /// <summary>
+        /// The bolt is gump art standing on the struck tile (see LightningEffectView), not rotated
+        /// item art, so particles anchor where it strikes: the tile, raised by the binding's height.
+        /// </summary>
+        protected override Vector3 GetParticleAnchor()
+        {
+            return new Vector3(X, Y, Z + (ParticleBinding?.Height ?? 0f));
         }
 
         public override void Update()

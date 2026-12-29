@@ -1193,6 +1193,27 @@ namespace ClassicUO.Game.Scenes
             return false;
         }
 
+        /// <summary>
+        /// Offset that turns absolute screen coordinates ((x - y) * 22, (x + y) * 22 - z * 4) into
+        /// draw coordinates for this frame. Depends only on the player and camera, so it can be
+        /// computed before <see cref="GetViewPort"/> runs (the light pass needs it first).
+        /// </summary>
+        private Point ComputeDrawOffset()
+        {
+            int winGameCenterX = Camera.Bounds.Width >> 1;
+            int winGameCenterY = (Camera.Bounds.Height >> 1) + (_world.Player.Z << 2);
+            winGameCenterX -= (int)_world.Player.Offset.X;
+            winGameCenterY -= (int)(_world.Player.Offset.Y - _world.Player.Offset.Z);
+
+            int tileOffX = _world.Player.X;
+            int tileOffY = _world.Player.Y;
+
+            return new Point(
+                (tileOffX - tileOffY) * 22 - winGameCenterX,
+                (tileOffX + tileOffY) * 22 - winGameCenterY
+            );
+        }
+
         private void GetViewPort()
         {
             int oldDrawOffsetX = _offset.X;
@@ -1205,16 +1226,13 @@ namespace ClassicUO.Game.Scenes
             int winGamePosY = 0;
             int winGameWidth = Camera.Bounds.Width;
             int winGameHeight = Camera.Bounds.Height;
-            int winGameCenterX = winGamePosX + (winGameWidth >> 1);
-            int winGameCenterY = winGamePosY + (winGameHeight >> 1) + (_world.Player.Z << 2);
-            winGameCenterX -= (int)_world.Player.Offset.X;
-            winGameCenterY -= (int)(_world.Player.Offset.Y - _world.Player.Offset.Z);
 
             int tileOffX = _world.Player.X;
             int tileOffY = _world.Player.Y;
 
-            int winDrawOffsetX = (tileOffX - tileOffY) * 22 - winGameCenterX;
-            int winDrawOffsetY = (tileOffX + tileOffY) * 22 - winGameCenterY;
+            Point winDrawOffset = ComputeDrawOffset();
+            int winDrawOffsetX = winDrawOffset.X;
+            int winDrawOffsetY = winDrawOffset.Y;
 
             int winGameScaledOffsetX;
             int winGameScaledOffsetY;

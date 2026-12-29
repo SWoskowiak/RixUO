@@ -67,6 +67,12 @@ namespace ClassicUO.Configuration
         public bool EnableCombatMusic { get; set; } = true;
         public bool ReproduceSoundsInBackground { get; set; }
 
+        /// <summary>Play the rain ambience (Data/Sounds) while it rains, at the sound volume.</summary>
+        public bool RainAmbience { get; set; } = true;
+
+        /// <summary>Volume of the weather's sounds (rain ambience, thunder, wind), 0..100, on top of the sound volume.</summary>
+        public int WeatherVolume { get; set; } = 100;
+
         // fonts and speech
         public byte ChatFont { get; set; } = 1;
         public int SpeechDelay { get; set; } = 100;
@@ -171,6 +177,19 @@ namespace ClassicUO.Configuration
         public int LightLevelType { get; set; } // 0 = absolute, 1 = minimum
         public bool UseColoredLights { get; set; } = true;
         public bool UseDarkNights { get; set; }
+
+        /// <summary>Preview a time of day locally, overriding the server's light level.</summary>
+        public bool UseTimeOfDay { get; set; }
+
+        /// <summary>Hour of the day (0-24) used when <see cref="UseTimeOfDay"/> is on.</summary>
+        public float TimeOfDay { get; set; } = 12f;
+
+        /// <summary>
+        /// Weather shown locally: 0 = the server's, 1 = none, 2/3 = light/heavy rain, 4/5 = light/heavy snow
+        /// (see ClassicUO.Game.Particles.WeatherPreview).
+        /// </summary>
+        public int WeatherPreview { get; set; }
+
         public int CloseHealthBarType { get; set; } // 0 = none, 1 == not exists, 2 == is dead
         public bool ActivateChatAfterEnter { get; set; }
         public bool ActivateChatAdditionalButtons { get; set; } = true;

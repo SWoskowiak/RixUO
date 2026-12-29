@@ -1,0 +1,63 @@
+{
+  "description": "On every blue moongate (item 0xF6C), public or cast: a blue-white swirl turning about the gate with motes drawn in, and a soft light.",
+  "duration": -1,
+  "light": {
+    "radius": 3.2,
+    "color": "#80a8ff",
+    "intensity": 0.8,
+    "flicker": 0.15,
+    "flickerSpeed": 3,
+    "fadeIn": 0.5,
+    "fadeOut": 0.5,
+    "z": 10
+  },
+  "emitters": [
+    {
+      "name": "swirl",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 75,
+      "life": [0.6, 1.1],
+      "spawn": { "radius": [0.45, 0.6], "z": [2, 20] },
+      "velocity": { "up": [-1, 1], "orbit": [160, 220] },
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.35, "c": "#90c0ff" },
+        { "t": 1, "c": "#2050ff00" }
+      ],
+      "colorSteps": 4,
+      "alphaOverLife": [[0, 0], [0.15, 1], [0.75, 1], [1, 0]]
+    },
+    {
+      "name": "inward",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 40,
+      "life": [0.6, 0.9],
+      "spawn": { "radius": [0.9, 1.2], "z": [0, 22] },
+      "velocity": { "speed": [-1, -0.6], "radial": true, "orbit": [100, 140] },
+      "color": [
+        { "t": 0, "c": "#d0e4ff" },
+        { "t": 1, "c": "#2050ff00" }
+      ],
+      "alphaOverLife": [[0, 0], [0.3, 1], [1, 0]]
+    },
+    {
+      "name": "core",
+      "texture": "soft16",
+      "blend": "additive",
+      "fade": "smooth",
+      "rate": 3,
+      "life": [1, 1.4],
+      "spawn": { "radius": [0, 0.05], "z": [8, 12] },
+      "size": [1.4, 1.8],
+      "color": [
+        { "t": 0, "c": "#90c0ff30" },
+        { "t": 1, "c": "#2050ff00" }
+      ],
+      "alphaOverLife": [[0, 0], [0.4, 1], [1, 0]]
+    }
+  ]
+}

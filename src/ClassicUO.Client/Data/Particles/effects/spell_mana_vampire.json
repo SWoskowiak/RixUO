@@ -1,0 +1,78 @@
+{
+  "description": "Mana Vampire (0x374A with sound 0x1F9): a heavier Mana Drain round a dark hollow at the head.",
+  "duration": 0.7,
+  "light": {
+    "radius": 2.694438717061496,
+    "color": "#3a5aff",
+    "intensity": 0.8,
+    "life": 0.9,
+    "intensityOverLife": [[0, 0], [0.2, 1], [1, 0]],
+    "z": 8
+  },
+  "emitters": [
+    {
+      "name": "drain",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [39, 51],
+      "life": [0.8, 1.2],
+      "spawn": { "radius": [0.3, 0.5], "z": [4, 12] },
+      "velocity": { "speed": [0.3, 0.7], "up": [10, 16], "radial": true, "orbit": [220, 280] },
+      "drag": 0.5,
+      "color": [
+        { "t": 0, "c": "#c0d8ff" },
+        { "t": 0.4, "c": "#2a50ff" },
+        { "t": 1, "c": "#0a106000" }
+      ],
+      "colorSteps": 4,
+      "alphaOverLife": [[0, 0], [0.15, 1], [0.75, 1], [1, 0]]
+    },
+    {
+      "name": "motes",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 45,
+      "duration": 0.7,
+      "life": [0.6, 0.9],
+      "spawn": { "radius": [0.1, 0.4], "z": [6, 14] },
+      "velocity": { "up": [8, 14], "orbit": [280, 320] },
+      "color": [
+        { "t": 0, "c": "#8aa8ff" },
+        { "t": 1, "c": "#1a30c000" }
+      ]
+    },
+    {
+      "name": "glow",
+      "texture": "soft16",
+      "blend": "additive",
+      "fade": "smooth",
+      "burst": [1],
+      "life": [0.7, 0.9],
+      "spawn": { "z": [10, 10] },
+      "size": [1.4, 1.6],
+      "color": [
+        { "t": 0, "c": "#1a3aff40" },
+        { "t": 1, "c": "#0a106000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.3, 1], [1, 0]]
+    },
+    {
+      "name": "hollow",
+      "texture": "soft16",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [2],
+      "life": [0.8, 1],
+      "spawn": { "z": [12, 13] },
+      "size": [1.2, 1.4],
+      "sizeOverLife": [[0, 1.2], [1, 0.4]],
+      "color": [
+        { "t": 0, "c": "#0a0a3080" },
+        { "t": 1, "c": "#0a0a3000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.3, 1], [1, 0]]
+    }
+  ]
+}

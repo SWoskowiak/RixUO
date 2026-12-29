@@ -1,0 +1,50 @@
+{
+  "description": "Shown on your character while Strength is up (worked out from your strength alone rising): orange motes drifting up. Lighter than Bless, so Strength, Agility and Cunning can show together.",
+  "duration": -1,
+  "light": {
+    "radius": 1.8,
+    "color": "#ffb060",
+    "intensity": 0.28,
+    "flicker": 0.12,
+    "flickerSpeed": 3,
+    "fadeIn": 0.5,
+    "fadeOut": 0.8,
+    "z": -2
+  },
+  "emitters": [
+    {
+      "name": "motes",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 14,
+      "life": [0.8, 1.4],
+      "spawn": { "radius": [0.3, 0.6], "z": [0, 12] },
+      "velocity": { "speed": [0, 0.05], "up": [3, 6] },
+      "drag": 0.8,
+      "turbulence": 0.8,
+      "color": [
+        { "t": 0, "c": "#ffd0a0" },
+        { "t": 1, "c": "#a0401000" }
+      ],
+      "colorSteps": 3
+    },
+    {
+      "name": "twinkle",
+      "texture": "plus3",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 2,
+      "life": [0.3, 0.55],
+      "spawn": { "radius": [0.45, 0.75], "z": [2, 15] },
+      "velocity": { "up": [0, 2] },
+      "sizeOverLife": [[0, 0.4], [0.3, 1.2], [1, 0.6]],
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 1, "c": "#ff9a30" }
+      ],
+      "alphaOverLife": [[0, 1], [0.6, 1], [1, 0]],
+      "brightness": 1.3
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "description": "Middle of a large forge (west 0x1996, east 0x197E; the four-tile addons' 0x198A and 0x19A2 too): the long coal bed, with smoke rising, embers popping, sparks and the forge's light. The binding offsets put the anchor over each piece's coals at z 0; the coals sit about z 4-5 up.",
+  "duration": -1,
+  "light": {
+    "radius": 3.5,
+    "color": "#ff8a30",
+    "intensity": 0.8,
+    "flicker": 0.25,
+    "flickerSpeed": 6,
+    "fadeIn": 0.5,
+    "fadeOut": 0.5,
+    "z": 5
+  },
+  "emitters": [
+    {
+      "name": "smoke",
+      "texture": "px1",
+      "blend": "alpha",
+      "fade": "smooth",
+      "rate": 50,
+      "life": [1.4, 3],
+      "spawn": { "radius": [0, 0.4], "z": [5, 6] },
+      "velocity": { "speed": [0.5, 0.6], "angle": [300, 320], "up": [1, 3] },
+      "turbulence": 0.3,
+      "color": [
+        { "t": 0, "c": "#2f2924f0" },
+        { "t": 1, "c": "#9a948c00" }
+      ],
+      "alphaOverLife": [[0, 0], [0.15, 1], [0.6, 0.7], [1, 0]],
+      "size": [1, 5],
+      "sizeOverLife": [[0, 0.008], [1, 1.395]]
+    },
+    {
+      "name": "haze",
+      "texture": "soft8",
+      "blend": "alpha",
+      "fade": "smooth",
+      "rate": 1.6,
+      "life": [1.8, 2.6],
+      "spawn": { "radius": [0, 0.15], "z": [7, 9] },
+      "velocity": { "speed": [0.06, 0.12], "angle": [300, 320], "up": [6, 9] },
+      "size": [0.6, 0.8],
+      "sizeOverLife": [[0, 0.6], [1, 1.6]],
+      "color": [
+        { "t": 0, "c": "#a0989070" },
+        { "t": 1, "c": "#807a7200" }
+      ],
+      "alphaOverLife": [[0, 0], [0.3, 1], [1, 0]],
+      "depthBias": -0.05
+    },
+    {
+      "name": "embers",
+      "texture": "ember3",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [0, 3],
+      "burstEvery": 5,
+      "life": [0.2, 0.8],
+      "spawn": { "radius": [0, 0.35], "z": [5, 6] },
+      "velocity": { "speed": [0.3, 1.2], "up": [10, 15], "radial": true },
+      "gravity": 60,
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.2, "c": "#ffd060" },
+        { "t": 0.6, "c": "#ff7020" },
+        { "t": 1, "c": "#40100400" }
+      ],
+      "colorSteps": 6,
+      "collision": { "bounce": 0.3, "friction": 0.5, "restSpeed": 8 },
+      "light": { "chance": 0.15, "radius": 0.5, "intensity": 0.4 }
+    },
+    {
+      "name": "sparks",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 4,
+      "life": [0.15, 0.3],
+      "spawn": { "radius": [0, 0.35], "z": [5, 6] },
+      "velocity": { "up": [2, 5] },
+      "turbulence": 2,
+      "color": [
+        { "t": 0, "c": "#ffe0a0" },
+        { "t": 1, "c": "#ff602000" }
+      ]
+    },
+    {
+      "name": "coals",
+      "texture": "soft16",
+      "blend": "additive",
+      "fade": "smooth",
+      "rate": 2,
+      "life": [1.2, 1.6],
+      "spawn": { "radius": [0, 0.2], "z": [4, 5] },
+      "size": [1.2, 1.5],
+      "color": [
+        { "t": 0, "c": "#ff702030" },
+        { "t": 1, "c": "#a0300000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.4, 1], [1, 0]]
+    }
+  ]
+}

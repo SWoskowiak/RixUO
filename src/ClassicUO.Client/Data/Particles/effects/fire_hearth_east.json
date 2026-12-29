@@ -1,0 +1,66 @@
+{
+  "description": "Lit fireplaces and hearths opening to the east: the coals glowing in the firebox, sparks rising off them, the odd ember popping out onto the hearth, and a warm light that replaces the classic one. No smoke: it goes up the chimney. The bindings put the anchor on the fire.",
+  "duration": -1,
+  "light": {
+    "radius": 2.6,
+    "color": "#ffa050",
+    "intensity": 0.85,
+    "flicker": 0.08,
+    "flickerSpeed": 3,
+    "fadeIn": 0.5,
+    "fadeOut": 0.5,
+    "z": 0
+  },
+  "emitters": [
+    {
+      "name": "coals",
+      "texture": "soft16",
+      "blend": "additive",
+      "fade": "smooth",
+      "rate": 1.5,
+      "life": [1.2, 1.6],
+      "spawn": { "radius": [0, 0.05], "z": [-3, -2] },
+      "size": [0.9, 1.1],
+      "color": [
+        { "t": 0, "c": "#ff702028" },
+        { "t": 1, "c": "#a0300000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.5, 1], [1, 0]]
+    },
+    {
+      "name": "sparks",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 2,
+      "life": [0.15, 0.35],
+      "spawn": { "radius": [0, 0.08], "z": [-1, 2] },
+      "velocity": { "up": [3, 6] },
+      "turbulence": 2,
+      "color": [
+        { "t": 0, "c": "#ffe0a0" },
+        { "t": 1, "c": "#ff602000" }
+      ]
+    },
+    {
+      "name": "embers",
+      "texture": "ember3",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [0, 1],
+      "burstEvery": 4,
+      "life": [0.4, 0.9],
+      "spawn": { "radius": [0, 0.05], "z": [-2, 0] },
+      "velocity": { "speed": [0.6, 1.2], "angle": [25, 65], "up": [4, 8] },
+      "gravity": 60,
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.2, "c": "#ffd060" },
+        { "t": 0.6, "c": "#ff7020" },
+        { "t": 1, "c": "#40100400" }
+      ],
+      "colorSteps": 6,
+      "collision": { "bounce": 0.3, "friction": 0.5, "restSpeed": 8 }
+    }
+  ]
+}

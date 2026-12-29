@@ -1,0 +1,85 @@
+{
+  "description": "Heal (0x376A with sound 0x1F2): green-white motes lift around the target over a soft green glow. Layered on the classic sparkle sprite.",
+  "duration": 0.6,
+  "light": {
+    "radius": 2.6,
+    "color": "#9affb0",
+    "intensity": 0.9,
+    "life": 1.1,
+    "intensityOverLife": [[0, 0], [0.12, 1], [0.5, 0.6], [1, 0]],
+    "z": 4
+  },
+  "emitters": [
+    {
+      "name": "rise",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [22, 30],
+      "life": [0.7, 1.2],
+      "spawn": { "radius": [0.35, 0.7], "z": [0, 5] },
+      "velocity": { "speed": [0, 0.1], "up": [10, 18] },
+      "drag": 0.7,
+      "turbulence": 0.6,
+      "color": [
+        { "t": 0, "c": "#e4ffe4" },
+        { "t": 0.25, "c": "#5aff80" },
+        { "t": 1, "c": "#1f8a3a00" }
+      ],
+      "colorSteps": 4,
+      "alphaOverLife": [[0, 1], [0.7, 0.9], [1, 0]]
+    },
+    {
+      "name": "motes",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 40,
+      "duration": 0.6,
+      "life": [0.5, 0.9],
+      "spawn": { "radius": [0.2, 0.65], "z": [0, 14] },
+      "velocity": { "up": [3, 7] },
+      "drag": 0.8,
+      "turbulence": 0.8,
+      "color": [
+        { "t": 0, "c": "#e4ffe4" },
+        { "t": 1, "c": "#5aff8000" }
+      ],
+      "colorSteps": 3
+    },
+    {
+      "name": "glints",
+      "texture": "plus3",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [5, 8],
+      "delay": 0.08,
+      "life": [0.25, 0.5],
+      "spawn": { "radius": [0.3, 0.7], "z": [3, 16] },
+      "velocity": { "up": [0, 3] },
+      "sizeOverLife": [[0, 0.4], [0.3, 1.2], [1, 0.6]],
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 1, "c": "#c8ffd0" }
+      ],
+      "alphaOverLife": [[0, 1], [0.6, 1], [1, 0]],
+      "brightness": 1.4
+    },
+    {
+      "name": "glow",
+      "texture": "soft16",
+      "blend": "additive",
+      "fade": "smooth",
+      "burst": [2],
+      "life": [0.8, 1.1],
+      "spawn": { "radius": [0, 0.05], "z": [0, 0.5] },
+      "size": [1.8, 2.2],
+      "color": [
+        { "t": 0, "c": "#5aff8050" },
+        { "t": 1, "c": "#1f8a3a00" }
+      ],
+      "alphaOverLife": [[0, 0], [0.2, 1], [1, 0]],
+      "depthBias": -0.05
+    }
+  ]
+}

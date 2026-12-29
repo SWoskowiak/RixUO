@@ -32,7 +32,8 @@ namespace ClassicUO.Game.GameObjects
 
         public override bool Draw(UltimaBatcher2D batcher, int posX, int posY, float depth)
         {
-            if (!AllowedToDraw || IsDestroyed)
+            // A rock or weed of the map left under a house is not drawn.
+            if (!AllowedToDraw || IsDestroyed || Materials.WorldTilePieces.IsBuried(this))
             {
                 return false;
             }
@@ -81,7 +82,8 @@ namespace ClassicUO.Game.GameObjects
                     && ProfileManager.CurrentProfile.ShadowsStatics
                     && (isTree || ItemData.IsFoliage || StaticFilters.IsRock(graphic)),
                 depth,
-                ProfileManager.CurrentProfile.AnimatedWaterEffect && ItemData.IsWet
+                ProfileManager.CurrentProfile.AnimatedWaterEffect && ItemData.IsWet,
+                this
             );
 
             if (ItemData.IsLight && !InChunkMesh)

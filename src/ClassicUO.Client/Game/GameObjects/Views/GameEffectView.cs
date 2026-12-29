@@ -99,6 +99,11 @@ namespace ClassicUO.Game.GameObjects
                 return false;
             }
 
+            if (HidesSprite)
+            {
+                return false;
+            }
+
             ref StaticTiles data = ref Client.Game.UO.FileManager.TileData.StaticData[Graphic];
 
             posX += (int)Offset.X;
@@ -245,7 +250,9 @@ namespace ClassicUO.Game.GameObjects
             //Engine.DebugInfo.EffectsRendered++;
 
 
-            if (data.IsLight && Source != null)
+            // Bound effects carry their own light that follows the sprite; the tiledata light
+            // would sit on the caster instead.
+            if (data.IsLight && Source != null && ParticleBinding == null)
             {
                 Client.Game.GetScene<GameScene>().AddLight(Source, Source, posX + 22, posY + 22);
             }

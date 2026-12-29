@@ -3,6 +3,7 @@
 using System;
 using ClassicUO.Game.Data;
 using ClassicUO.Game.GameObjects;
+using ClassicUO.Game.Particles;
 using ClassicUO.Utility.Logging;
 
 namespace ClassicUO.Game.Managers
@@ -29,6 +30,11 @@ namespace ClassicUO.Game.Managers
                     f.Destroy();
                 }
 
+                if (!f.IsDestroyed)
+                {
+                    f.UpdateParticleAttachment();
+                }
+
                 f = next;
             }
         }
@@ -52,7 +58,9 @@ namespace ClassicUO.Game.Managers
             bool fixedDir,
             bool doesExplode,
             bool hasparticles,
-            GraphicEffectBlendMode blendmode
+            GraphicEffectBlendMode blendmode,
+            ushort particleEffect = 0,
+            ushort explodeParticleEffect = 0
         )
         {
             if (hasparticles)
@@ -222,7 +230,18 @@ namespace ClassicUO.Game.Managers
 
 
             PushToBack(effect);
+
+            effect.BindParticles(ToBindingType(type), particleEffect, explodeParticleEffect);
         }
+
+        private static BindingEffectType ToBindingType(GraphicEffectType type) => type switch
+        {
+            GraphicEffectType.Moving => BindingEffectType.Moving,
+            GraphicEffectType.DragEffect => BindingEffectType.Drag,
+            GraphicEffectType.Lightning => BindingEffectType.Lightning,
+            GraphicEffectType.FixedXYZ or GraphicEffectType.FixedFrom => BindingEffectType.Fixed,
+            _ => BindingEffectType.Any
+        };
 
         public new void Clear()
         {

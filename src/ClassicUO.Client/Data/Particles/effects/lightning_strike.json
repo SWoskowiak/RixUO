@@ -1,0 +1,110 @@
+{
+  "description": "Attached to the lightning bolt sprite where it strikes (see bindings.json): a strobing blue-white flash, a glow up the bolt, sparks that bounce, arcs crackling over the ground, a fading scorch glow and a puff of smoke.",
+  "light": {
+    "radius": 7,
+    "color": "#b4c8ff",
+    "intensity": 2.4,
+    "life": 0.7,
+    "intensityOverLife": [
+      [0, 1],
+      [0.07, 0.3],
+      [0.13, 1],
+      [0.2, 0.4],
+      [0.28, 0.8],
+      [0.6, 0.2],
+      [1, 0]
+    ],
+    "flicker": 0.3,
+    "flickerSpeed": 30
+  },
+  "emitters": [
+    {
+      "name": "column",
+      "texture": "soft8",
+      "blend": "additive",
+      "burst": [40, 50],
+      "life": [0.08, 0.25],
+      "spawn": { "radius": [0, 0.12], "z": [0, 45] },
+      "velocity": { "speed": [0, 0.3] },
+      "size": [0.6, 1.1],
+      "sizeOverLife": [[0, 1], [1, 0.4]],
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.4, "c": "#a8c4ff" },
+        { "t": 1, "c": "#3050ff00" }
+      ]
+    },
+    {
+      "name": "sparks",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [30, 40],
+      "life": [0.3, 3],
+      "spawn": { "radius": [0, 0.1], "z": [0, 4] },
+      "velocity": { "speed": [1, 4], "up": [20, 60], "radial": true },
+      "gravity": 140,
+      "drag": 0.5,
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.3, "c": "#c8d8ff" },
+        { "t": 0.7, "c": "#6080ff" },
+        { "t": 1, "c": "#2030c000" }
+      ],
+      "colorSteps": 5,
+      "collision": { "bounce": 0.8, "friction": 0.4 },
+      "light": { "chance": 0.8, "radius": 0.75, "intensity": 0.5 }
+    },
+    {
+      "name": "crackle",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [24, 32],
+      "life": [0.15, 0.4],
+      "spawn": { "radius": [0.2, 0.8], "z": [0, 1] },
+      "velocity": { "speed": [2, 5], "radial": true },
+      "drag": 3,
+      "turbulence": 25,
+      "color": [
+        { "t": 0, "c": "#e8f0ff" },
+        { "t": 1, "c": "#6080ff00" }
+      ]
+    },
+    {
+      "name": "scorch glow",
+      "texture": "soft16",
+      "blend": "additive",
+      "burst": [3],
+      "life": [0.6, 3],
+      "spawn": { "radius": [0, 0.1] },
+      "size": [1.5, 2],
+      "sizeOverLife": [[0, 1], [1, 0.5]],
+      "color": [
+        { "t": 0, "c": "#6080ff70" },
+        { "t": 1, "c": "#2030a000" }
+      ],
+      "depthBias": -0.05
+    },
+    {
+      "name": "smoke",
+      "texture": "soft8",
+      "blend": "alpha",
+      "fade": "smooth",
+      "burst": [8, 12],
+      "delay": 0.1,
+      "life": [1, 1.6],
+      "spawn": { "radius": [0, 0.2], "z": [1, 4] },
+      "velocity": { "speed": [0, 0.2], "up": [6, 12] },
+      "drag": 1,
+      "size": [0.9, 1.2],
+      "sizeOverLife": [[0, 0.5], [1, 1.7]],
+      "color": [
+        { "t": 0, "c": "#a4a4aef0" },
+        { "t": 0.4, "c": "#acacb4c0" },
+        { "t": 1, "c": "#b0b0b800" }
+      ],
+      "depthBias": -0.05
+    }
+  ]
+}

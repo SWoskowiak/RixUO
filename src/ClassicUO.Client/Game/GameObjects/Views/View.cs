@@ -3,6 +3,8 @@
 using System;
 using System.Runtime.CompilerServices;
 using ClassicUO.Configuration;
+using ClassicUO.Game.Lighting;
+using ClassicUO.Game.Managers;
 using ClassicUO.IO;
 using ClassicUO.Assets;
 using ClassicUO.Renderer;
@@ -219,6 +221,181 @@ namespace ClassicUO.Game.GameObjects
             }
         }
 
+        /// <summary>
+        /// Depth, past a whole number of rows, given to the part of a character below its feet:
+        /// a hundredth over a floor piece on the tile in front at the same height and a hundredth
+        /// under furniture there, so feet are not cut by the floor in front yet stay behind a
+        /// counter or table.
+        /// </summary>
+        internal const float FEET_DEPTH = 0.49f;
+
+        /// <summary>
+        /// Draws a character sprite (or a corpse) split at its foot line,
+        /// <paramref name="rowsAbove"/> rows from the top. Above it the sprite is drawn a row
+        /// forward, as before. Below it, in bands of 22 rows (the depth of a tile row on screen),
+        /// each band only as far forward as the floors it can overlap: band k reaches the tiles k
+        /// rows in front. It used to be pushed three rows forward, which put feet over a table or
+        /// counter right in front.
+        /// </summary>
+        protected static void DrawSplitAtFeet(
+            UltimaBatcher2D batcher,
+            Texture2D texture,
+            Vector2 position,
+            Rectangle uv,
+            int rowsAbove,
+            Vector3 hue,
+            bool flip,
+            float depth
+        )
+        {
+            SpriteEffects effects = flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+            int above = Math.Clamp(rowsAbove, 1, uv.Height);
+
+            batcher.Draw(
+                texture,
+                position,
+                new Rectangle(uv.X, uv.Y, uv.Width, above),
+                hue,
+                0f,
+                Vector2.Zero,
+                1f,
+                effects,
+                depth + 1f
+            );
+
+            int band = 1;
+
+            for (int y = above; y < uv.Height; y += 22, band++)
+            {
+                int rows = Math.Min(22, uv.Height - y);
+
+                batcher.Draw(
+                    texture,
+                    new Vector2(position.X, position.Y + y),
+                    new Rectangle(uv.X, uv.Y + y, uv.Width, rows),
+                    hue,
+                    0f,
+                    Vector2.Zero,
+                    1f,
+                    effects,
+                    depth + band + FEET_DEPTH
+                );
+            }
+        }
+
+        /// <summary>A floor at least this many z above a piece counts as the storey above it.</summary>
+        private const int MIN_STOREY_GAP = 10;
+
+        /// <summary>
+        /// Nothing at or above this z is drawn this frame (the storeys above you are hidden while you
+        /// are inside); 127 when nothing is. Set by the game scene before the world is drawn.
+        /// </summary>
+        internal static int DrawnBelowZ = 127;
+
+        /// <summary>
+        /// How far (pixels) art must rise past the floor above before it is cut. Many stone and
+        /// cave walls overshoot a storey by up to 10 px and are left whole; chimneys overshoot by 40.
+        /// </summary>
+        private const int MIN_OVERSHOOT = 16;
+
+        /// <summary>
+        /// Rows to cut off the top of a static's art so it does not poke through the floor of the
+        /// storey above. Some pieces are drawn taller than a storey (the sandstone fireplace's
+        /// chimney rises about 30 z where a floor is 20): their top would otherwise show through
+        /// the upper floor, since the floor tiles behind them are drawn first. When the storey
+        /// above stands on the piece's own tile (a floor or wall there, see
+        /// <see cref="IsStoreyPiece"/>) and the art rises past it, everything above that level's
+        /// centre line is cut; nothing of the
+        /// piece below the floor projects that high. Walls end at the floor or a few pixels past it,
+        /// so they are left whole. Returns 0 when nothing is cut.
+        /// </summary>
+        internal static int CeilingCrop(GameObject obj, int artHeight) => CeilingCrop(obj, artHeight, false);
+
+        /// <summary><see cref="CeilingCrop(GameObject, int)"/>; with <paramref name="hiddenStoreys"/>, storeys hidden this frame count too.</summary>
+        internal static int CeilingCrop(GameObject obj, int artHeight, bool hiddenStoreys)
+        {
+            int rise = artHeight - 44; // pixels the art stands above its own tile
+
+            if (obj?.World?.Map == null || rise <= MIN_STOREY_GAP * 4 + MIN_OVERSHOOT)
+            {
+                return 0;
+            }
+
+            int lowest = int.MaxValue;
+
+            for (GameObject o = obj.World.Map.GetTile(obj.X, obj.Y, false); o != null; o = o.TNext)
+            {
+                int dz = o.Z - obj.Z;
+
+                // A storey hidden while you are inside covers nothing: the chimney shows whole.
+                if (o == obj || dz >= lowest || (!hiddenStoreys && o.Z >= DrawnBelowZ) || CropRows(artHeight, dz) == 0)
+                {
+                    continue;
+                }
+
+                bool storey = o switch
+                {
+                    Static s => IsStoreyPiece(s.ItemData.Flags, 0),
+                    Multi m => IsStoreyPiece(m.ItemData.Flags, m.State),
+                    _ => false
+                };
+
+                if (storey)
+                {
+                    lowest = dz;
+                }
+            }
+
+            return lowest == int.MaxValue ? 0 : CropRows(artHeight, lowest);
+        }
+
+        /// <summary>
+        /// True if a static or house piece shows the storey above stands on its tile: a floor or a
+        /// wall, not a roof (chimneys rise through roofs). House pieces normally carry state flags
+        /// (pre-built houses mark every piece "don't remove"); only the transient ones, previews
+        /// and pieces hidden while customizing, are ignored.
+        /// </summary>
+        internal static bool IsStoreyPiece(TileFlag flags, CUSTOM_HOUSE_MULTI_OBJECT_FLAGS state)
+        {
+            const CUSTOM_HOUSE_MULTI_OBJECT_FLAGS TRANSIENT =
+                CUSTOM_HOUSE_MULTI_OBJECT_FLAGS.CHMOF_PREVIEW
+                | CUSTOM_HOUSE_MULTI_OBJECT_FLAGS.CHMOF_IGNORE_IN_RENDER
+                | CUSTOM_HOUSE_MULTI_OBJECT_FLAGS.CHMOF_TRANSPARENT;
+
+            if ((state & TRANSIENT) != 0 || (flags & TileFlag.Roof) != 0)
+            {
+                return false;
+            }
+
+            return (flags & (TileFlag.Surface | TileFlag.Wall)) != 0 || (state & CUSTOM_HOUSE_MULTI_OBJECT_FLAGS.CHMOF_FLOOR) != 0;
+        }
+
+        /// <summary>
+        /// Rows cut off art <paramref name="artHeight"/> pixels tall when a floor lies
+        /// <paramref name="floorDz"/> z above it on its own tile: everything above the floor's
+        /// centre line, or 0 when the floor is too low to be a storey or the art does not rise
+        /// far enough past it.
+        /// </summary>
+        internal static int CropRows(int artHeight, int floorDz)
+        {
+            int rise = artHeight - 44;
+
+            if (floorDz < MIN_STOREY_GAP || floorDz * 4 + MIN_OVERSHOOT >= rise)
+            {
+                return 0;
+            }
+
+            return artHeight - 22 - floorDz * 4;
+        }
+
+        /// <summary>True if <paramref name="graphic"/> is drawn lying flat, see <see cref="GroundDecal"/>.</summary>
+        internal static bool IsFlat(ushort graphic)
+        {
+            StaticTiles[] data = Client.Game.UO.FileManager.TileData.StaticData;
+
+            return graphic < data.Length && GroundDecal.IsFlat(graphic, in data[graphic]);
+        }
+
         protected static void DrawStaticAnimated(
             UltimaBatcher2D batcher,
             ushort graphic,
@@ -227,10 +404,16 @@ namespace ClassicUO.Game.GameObjects
             Vector3 hue,
             bool shadow,
             float depth,
-            bool isWet = false
+            bool isWet = false,
+            GameObject cropFor = null,
+            int stackShift = 0
         )
         {
             ref UOFileIndex index = ref Client.Game.UO.FileManager.Arts.File.GetValidRefEntry(graphic + 0x4000);
+
+            // Where the object's tile is drawn: the art of a stacked copy is shifted up-left of it.
+            Vector2 tileCenter = new Vector2(x + stackShift + 22, y + stackShift + 22);
+            bool flat = cropFor != null && !shadow && !isWet && IsFlat(graphic);
 
             graphic = (ushort)(graphic + index.AnimOffset);
 
@@ -245,11 +428,41 @@ namespace ClassicUO.Game.GameObjects
                 x -= index.Width;
                 y -= index.Height;
 
+                if (cropFor != null)
+                {
+                    depth += DoorDepth.Bias(graphic, artInfo.UV.Height);
+                }
+
+                Rectangle uv = artInfo.UV;
+                int crop = cropFor != null ? CeilingCrop(cropFor, uv.Height) : 0;
+
+                if (crop > 0 && crop < uv.Height)
+                {
+                    uv = new Rectangle(uv.X, uv.Y + crop, uv.Width, uv.Height - crop);
+                    y += crop;
+                }
+
                 Vector2 pos = new Vector2(x, y);
+
+                // Flat things spilling over the tiles around theirs lie on those tiles, not over
+                // whoever stands there (see GroundDecal).
+                if (flat && crop == 0 && GroundDecal.Overhangs(uv.Width, uv.Height))
+                {
+                    GroundDecal.Draw(batcher, artInfo.Texture, uv, pos, tileCenter, hue, depth + 0.5f);
+
+                    return;
+                }
+
+                // Round things are shaded by the lights around them after the world, see ShapeLighting.
+                if (cropFor != null && crop == 0 && !isWet && hue.Z >= 1f)
+                {
+                    ShapeLighting.Instance.AddSprite(graphic, cropFor, pos, tileCenter, depth + 0.5f);
+                }
 
                 if (shadow)
                 {
-                    batcher.DrawShadow(artInfo.Texture, pos, artInfo.UV, false, depth + 0.25f);
+                    // Cast away from the sun and the lights around it, see ObjectShadows.
+                    ObjectShadows.Draw(batcher, cropFor, artInfo.Texture, pos, uv, false, depth + 0.25f);
                 }
 
                 var scale = Vector2.One;
@@ -258,7 +471,7 @@ namespace ClassicUO.Game.GameObjects
                     batcher.Draw(
                         artInfo.Texture,
                         pos,
-                        artInfo.UV,
+                        uv,
                         hue,
                         0f,
                         Vector2.Zero,
@@ -275,7 +488,7 @@ namespace ClassicUO.Game.GameObjects
                 batcher.Draw(
                     artInfo.Texture,
                     pos,
-                    artInfo.UV,
+                    uv,
                     hue,
                     0f,
                     Vector2.Zero,

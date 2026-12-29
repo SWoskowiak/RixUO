@@ -1,0 +1,46 @@
+{
+  "description": "Follows the Magic Arrow sprite (0x36E4) in flight: a thin line of orange sparks and a small warm light.",
+  "light": {
+    "radius": 2,
+    "color": "#ff9040",
+    "intensity": 0.6,
+    "flicker": 0.2,
+    "flickerSpeed": 14,
+    "fadeIn": 0.05,
+    "fadeOut": 0.2,
+    "z": -8
+  },
+  "emitters": [
+    {
+      "name": "sparks",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 20,
+      "ratePerTile": 10,
+      "life": [0.2, 0.4],
+      "spawn": { "radius": [0, 0.06] },
+      "velocity": { "speed": [0, 0.3], "up": [-2, 4], "inherit": 0.1 },
+      "drag": 2,
+      "color": [
+        { "t": 0, "c": "#fff0c0" },
+        { "t": 0.4, "c": "#ff8030" },
+        { "t": 1, "c": "#a0200000" }
+      ],
+      "colorSteps": 4
+    },
+    {
+      "name": "glow",
+      "texture": "soft8",
+      "blend": "additive",
+      "fade": "smooth",
+      "ratePerTile": 3,
+      "life": [0.15, 0.25],
+      "size": [0.6, 0.7],
+      "color": [
+        { "t": 0, "c": "#ff903060" },
+        { "t": 1, "c": "#ff400000" }
+      ]
+    }
+  ]
+}

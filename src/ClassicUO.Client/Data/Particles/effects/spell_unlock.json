@@ -1,0 +1,44 @@
+{
+  "description": "Unlock (0x376A with sound 0x1FF, on the container): a click of light and golden sparks springing out.",
+  "duration": 0.2,
+  "light": {
+    "radius": 2,
+    "color": "#ffd080",
+    "intensity": 0.9,
+    "life": 0.7,
+    "intensityOverLife": [[0, 1], [1, 0]],
+    "z": 4
+  },
+  "emitters": [
+    {
+      "name": "sparks",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [20, 26],
+      "life": [0.4, 0.7],
+      "spawn": { "radius": [0, 0.1], "z": [3, 5] },
+      "velocity": { "speed": [1, 2.5], "up": [4, 14], "radial": true },
+      "gravity": 40,
+      "drag": 1.5,
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.4, "c": "#ffd060" },
+        { "t": 1, "c": "#c0801000" }
+      ]
+    },
+    {
+      "name": "click",
+      "texture": "plus5",
+      "blend": "additive",
+      "burst": [1],
+      "life": [0.3, 0.35],
+      "spawn": { "z": [4, 4] },
+      "sizeOverLife": [[0, 0.5], [0.3, 1.4], [1, 0.8]],
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 1, "c": "#ffd06000" }
+      ]
+    }
+  ]
+}

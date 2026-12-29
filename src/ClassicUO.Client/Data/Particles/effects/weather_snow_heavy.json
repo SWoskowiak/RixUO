@@ -1,0 +1,60 @@
+{
+  "description": "Heavy snow over the whole view, blown to the left: dense small and large flakes plus a few big ones near the camera. Flakes settle and melt.",
+  "duration": -1,
+  "emitters": [
+    {
+      "name": "flakes",
+      "texture": "px1",
+      "blend": "alpha",
+      "rate": 1000,
+      "life": [7, 9],
+      "spawn": { "shape": "view", "z": [50, 100] },
+      "velocity": { "speed": [1, 1.8], "angle": [160, 200], "up": [-20, -14] },
+      "gravity": 10,
+      "drag": 0.5,
+      "turbulence": 1.6,
+      "color": [
+        { "t": 0, "c": "#f4f8ffdd" },
+        { "t": 1, "c": "#f4f8ffdd" }
+      ],
+      "alphaOverLife": [[0, 1], [0.85, 1], [1, 0]],
+      "collision": { "onGround": "stick", "walls": false }
+    },
+    {
+      "name": "big flakes",
+      "texture": "px2",
+      "blend": "alpha",
+      "rate": 100,
+      "life": [7, 9],
+      "spawn": { "shape": "view", "z": [50, 100] },
+      "velocity": { "speed": [1, 1.8], "angle": [160, 200], "up": [-22, -16] },
+      "gravity": 12,
+      "drag": 0.5,
+      "turbulence": 1.4,
+      "color": [
+        { "t": 0, "c": "#ffffffee" },
+        { "t": 1, "c": "#ffffffee" }
+      ],
+      "alphaOverLife": [[0, 1], [0.85, 1], [1, 0]],
+      "collision": { "onGround": "stick", "walls": false }
+    },
+    {
+      "name": "clumps",
+      "texture": "plus3",
+      "blend": "alpha",
+      "rate": 12,
+      "life": [6, 8],
+      "spawn": { "shape": "view", "z": [50, 100] },
+      "velocity": { "speed": [1.2, 2], "angle": [165, 195], "up": [-24, -18] },
+      "gravity": 14,
+      "drag": 0.5,
+      "turbulence": 1,
+      "color": [
+        { "t": 0, "c": "#ffffffcc" },
+        { "t": 1, "c": "#ffffffcc" }
+      ],
+      "alphaOverLife": [[0, 1], [0.85, 1], [1, 0]],
+      "collision": { "onGround": "stick", "walls": false }
+    }
+  ]
+}

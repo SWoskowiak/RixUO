@@ -124,11 +124,8 @@ namespace ClassicUO.Game.Managers
 
                                 if (mobile.ObjectHandlesStatus == ObjectHandlesStatus.DISPLAYING)
                                 {
-                                    int ohHeight = Constants.OBJECT_HANDLES_GUMP_HEIGHT
-                                        + (ProfileManager.CurrentProfile.NameOverheadShowHpBar
-                                            ? Constants.OBJECT_HANDLES_HP_BAR_HEIGHT + 1 : 0);
-                                    p1.Y -= ohHeight + 5;
-                                    offsetY += ohHeight + 5;
+                                    p1.Y -= mobile.NameplateHeight + 5;
+                                    offsetY += mobile.NameplateHeight + 5;
                                 }
 
                                 if (

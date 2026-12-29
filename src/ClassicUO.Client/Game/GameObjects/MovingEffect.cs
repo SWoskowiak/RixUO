@@ -162,6 +162,7 @@ namespace ClassicUO.Game.GameObjects
         private void RemoveMe()
         {
             CreateExplosionEffect();
+            PlayImpactParticles();
 
             Destroy();
         }

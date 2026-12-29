@@ -26,4 +26,12 @@
     <ProjectReference Include="..\..\src\ClassicUO.Client\ClassicUO.Client.csproj" />
   </ItemGroup>
 
+  <!-- Native FNA libraries, for tests that decode images through FNA3D. -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <None Include="..\..\external\x64\*.*" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
+    <None Include="..\..\external\lib64\*.*" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
 </Project>

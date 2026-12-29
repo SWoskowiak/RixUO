@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: BSD-2-Clause
 
+using ClassicUO.Configuration;
 using ClassicUO.Game.Data;
 using ClassicUO.Renderer;
 using ClassicUO.Resources;
@@ -44,6 +45,11 @@ namespace ClassicUO.Game
         public byte Temperature{ get; private set; }
         public sbyte Wind { get; private set; }
 
+        /// <summary>
+        /// Set while particle weather (or a "no weather" preview) is showing instead: timers,
+        /// messages and sounds keep running but the legacy lines and flakes are not drawn.
+        /// </summary>
+        public bool HideEffects { get; set; }
 
 
         private static float SinOscillate(float freq, int range, uint current_tick)
@@ -171,10 +177,17 @@ namespace ClassicUO.Game
             }
 
 
-            _windTimer = 0;
-
             ScaledCount = CalculateScaledCount(Count);
             CurrentCount = ScaledCount;
+
+            if (extended)
+            {
+                // A refresh or density change of the running weather: keep the wind (restarting
+                // it replays the thunder/wind sound) and the drops where they are.
+                return;
+            }
+
+            _windTimer = 0;
 
             for (int i = 0; i < _effects.Length; i++)
             {
@@ -219,7 +232,9 @@ namespace ClassicUO.Game
                 randY *= -1;
             }
 
-            Client.Game.Audio.PlaySoundWithDistance(_world, sound, _world.Player.X + randX, _world.Player.Y + randY);
+            float weatherVolume = (ProfileManager.CurrentProfile?.WeatherVolume ?? 100) / 100f;
+
+            Client.Game.Audio.PlaySoundWithDistance(_world, sound, _world.Player.X + randX, _world.Player.Y + randY, weatherVolume);
         }
 
         public void Draw(UltimaBatcher2D batcher, int x, int y, float layerDepth)
@@ -228,7 +243,7 @@ namespace ClassicUO.Game
 
             if (_timer < Time.Ticks)
             {
-                if (CurrentCount == 0)
+                if (CurrentCount == 0 || HideEffects)
                 {
                     // Time for the weather has passed and all weather effects have disappeared
                     Reset();
@@ -292,6 +307,31 @@ namespace ClassicUO.Game
                 {
                     windChanged = true;
                 }
+            }
+
+            if (HideEffects)
+            {
+                // Particles draw the weather; keep the legacy wind sounds (once per change).
+                if (windChanged)
+                {
+                    switch (Type)
+                    {
+                        case WeatherType.WT_SNOW:
+                            PlayWind();
+
+                            break;
+
+                        case WeatherType.WT_STORM_APPROACH:
+                        case WeatherType.WT_STORM_BREWING:
+                            PlayThunder();
+
+                            break;
+                    }
+                }
+
+                _lastTick = Time.Ticks;
+
+                return;
             }
 
             //switch ((WEATHER_TYPE) Type)

@@ -1,0 +1,29 @@
+{
+  // Rain ambience. The client rereads this file about once a second while it rains, so these
+  // can be tuned by ear in game. Volumes are 0..1, and all of them follow the Sound volume slider.
+
+  // The recording: 16-bit stereo MP3, looped with a crossfade.
+  "file": "rain-ambience.mp3",
+  // Makeup gain: the recording is quiet (peaks at about -14.7 dBFS). Above about 5 it clips.
+  "gain": 1.75,
+
+  // Loudness for the lightest and the heaviest rain (storms count as heaviest). The server's
+  // rain density moves smoothly between the two.
+  "lightVolume": 0.3,
+  "heavyVolume": 0.8,
+
+  // Indoors (under a roof or an upper floor): a share of the outdoor loudness, and the frequency
+  // the rain is low-passed at. Lower is more muffled.
+  "indoorVolume": 0.75,
+  "indoorCutoffHz": 1500,
+  // Time to blend between the outdoor and indoor sound as you go in or out.
+  "indoorSeconds": 0.35,
+
+  // Fades as the rain starts and stops, and the time to settle when it gets heavier or lighter.
+  "fadeInSeconds": 3,
+  "fadeOutSeconds": 4,
+  "levelSeconds": 2,
+
+  // Crossfade where the recording loops.
+  "loopCrossfadeSeconds": 3
+}

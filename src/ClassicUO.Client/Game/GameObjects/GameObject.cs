@@ -124,6 +124,23 @@ namespace ClassicUO.Game.GameObjects
 
         public void RemoveFromTile()
         {
+            // The light grid reads the tile it leaves again (a door swapped, a wall taken down).
+            // Its own position may already be the new one, so the tile is found by a neighbour.
+            if (this is not Mobile && (TPrevious != null || TNext != null))
+            {
+                GameObject neighbour = TPrevious ?? TNext;
+
+                while (neighbour is Mobile)
+                {
+                    neighbour = neighbour.TPrevious;
+                }
+
+                if (neighbour != null)
+                {
+                    World?.Tiles?.Touch(neighbour.X, neighbour.Y);
+                }
+            }
+
             if (TPrevious != null)
             {
                 TPrevious.TNext = TNext;

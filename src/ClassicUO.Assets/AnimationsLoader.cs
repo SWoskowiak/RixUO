@@ -1156,7 +1156,12 @@ namespace ClassicUO.Assets
                 }
                 else
                 {
-                    y += data.OffsetY + 9;
+                    // Facing east the sprite is the south frame mirrored, so it
+                    // takes the south offset mirrored: forward into the seat
+                    // (right on screen) and as low. Without the x shift a seated
+                    // character hung off the front of an east-facing chair.
+                    y += 10 + data.OffsetY;
+                    x += offsX + 1;
                 }
             }
             else

@@ -1,0 +1,64 @@
+{
+  "description": "Shown on any character the server marks as paralyzed (frozen in place): ice crystals winking round them, frost drifting down and a cold light.",
+  "duration": -1,
+  "light": {
+    "radius": 1.8,
+    "color": "#b0e0ff",
+    "intensity": 0.35,
+    "flicker": 0.08,
+    "flickerSpeed": 2,
+    "fadeIn": 0.2,
+    "fadeOut": 0.6,
+    "z": -2
+  },
+  "emitters": [
+    {
+      "name": "crystals",
+      "texture": "diamond5",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 8,
+      "life": [0.8, 1.4],
+      "spawn": { "radius": [0.4, 0.65], "z": [1, 15] },
+      "sizeOverLife": [[0, 0], [0.15, 1.1], [1, 0.7]],
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.4, "c": "#a8e0ff" },
+        { "t": 1, "c": "#4080c0" }
+      ],
+      "alphaOverLife": [[0, 1], [0.7, 1], [1, 0]]
+    },
+    {
+      "name": "frost",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 14,
+      "life": [0.9, 1.5],
+      "spawn": { "radius": [0.3, 0.75], "z": [4, 17] },
+      "velocity": { "up": [-3, -1] },
+      "turbulence": 0.5,
+      "color": [
+        { "t": 0, "c": "#e8f8ff" },
+        { "t": 1, "c": "#80c0ff00" }
+      ],
+      "collision": { "onGround": "die", "walls": false }
+    },
+    {
+      "name": "chill",
+      "texture": "soft16",
+      "blend": "additive",
+      "fade": "smooth",
+      "rate": 2,
+      "life": [1.4, 1.8],
+      "spawn": { "radius": [0, 0.05], "z": [0, 0.5] },
+      "size": [1.6, 2],
+      "color": [
+        { "t": 0, "c": "#80c8ff30" },
+        { "t": 1, "c": "#2060a000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.3, 1], [1, 0]],
+      "depthBias": -0.05
+    }
+  ]
+}

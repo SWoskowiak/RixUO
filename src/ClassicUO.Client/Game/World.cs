@@ -7,6 +7,8 @@ using ClassicUO.Game.Data;
 using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.Managers;
 using ClassicUO.Game.Map;
+using ClassicUO.Game.Materials;
+using ClassicUO.Game.Particles;
 using ClassicUO.Game.UI.Gumps;
 using ClassicUO.Utility.Platforms;
 using Microsoft.Xna.Framework;
@@ -48,6 +50,343 @@ namespace ClassicUO.Game
             CommandManager = new CommandManager(this);
             Weather = new Weather(this);
             InfoBars = new InfoBarManager(this);
+            ParticleTerrain = new WorldParticleTerrain(this);
+            Particles = new ParticleSystem(ParticleLibrary.Instance, ParticleTerrain);
+            Tiles = new TileGrid(new WorldTilePieces(this, MaterialLibrary.Instance));
+            ParticleWeather = new ParticleWeather(Particles);
+            ParticleBuffs = new ParticleBuffs(Particles);
+            ParticleItems = new ParticleItems(Particles);
+        }
+
+        /// <summary>Particle effects and the dynamic lights they carry.</summary>
+        public ParticleSystem Particles { get; }
+
+        /// <summary>Map surfaces and walls particles collide with.</summary>
+        public WorldParticleTerrain ParticleTerrain { get; }
+
+        /// <summary>Walls, light blockers and surface materials per tile (see Game.Materials).</summary>
+        public TileGrid Tiles { get; }
+
+        /// <summary>Rain and snow drawn with particle effects (see <see cref="Weather"/> for the server state).</summary>
+        public ParticleWeather ParticleWeather { get; }
+
+        /// <summary>Effects shown on the player while a buff is up (buff bindings).</summary>
+        public ParticleBuffs ParticleBuffs { get; }
+
+        /// <summary>Recent sounds and where they played, so bindings can tell spells apart by sound.</summary>
+        public ParticleSoundLog ParticleSounds { get; } = new ParticleSoundLog();
+
+        /// <summary>Effects on ground items: spell fields, Wall of Stone, moongates.</summary>
+        public ParticleItems ParticleItems { get; }
+
+        private readonly List<ParticleItems.ItemInfo> _particleItemScan = new List<ParticleItems.ItemInfo>();
+        private readonly List<ParticleItems.HeldInfo> _particleHeld = new List<ParticleItems.HeldInfo>();
+
+        /// <summary>
+        /// Every frame: lit items characters in view hold (a lantern) for held bindings, at the
+        /// character's smooth-walk position, so their effects and lights move with them.
+        /// </summary>
+        private void UpdateParticleHeld()
+        {
+            _particleHeld.Clear();
+
+            if (ParticleItems.HasHeldBindings && Player != null && Map != null)
+            {
+                foreach (Mobile m in Mobiles.Values)
+                {
+                    if (m.IsDestroyed || m.Distance > ClientViewRange || m.IsHidden && m != Player)
+                    {
+                        continue;
+                    }
+
+                    AddHeld(m, m.FindItemByLayer(Layer.OneHanded));
+                    AddHeld(m, m.FindItemByLayer(Layer.TwoHanded));
+                }
+            }
+
+            ParticleItems.UpdateHeld(_particleHeld);
+        }
+
+        private void AddHeld(Mobile m, Item item)
+        {
+            // Only lit ones: an unlit lantern is not a light in tiledata.
+            if (item == null || item.IsDestroyed || !item.ItemData.IsLight || ParticleItems.HeldFor(item.Graphic) == null)
+            {
+                return;
+            }
+
+            _particleHeld.Add(new ParticleItems.HeldInfo(item.Serial, item.Graphic, MobileFeet(m), m.Z + m.Offset.Z / 4f, CoverOver(m)));
+        }
+
+        private void UpdateParticleBuffs()
+        {
+            PlayerMobile p = Player;
+
+            if (p.IsDead)
+            {
+                ParticleBuffs.Detected.Reset(); // a ghost has no stat buffs
+            }
+
+            ParticleBuffs.Detected.Update(Time.Ticks / 1000.0);
+            ParticleBuffs.Begin();
+            ParticleBuffs.Show(p.Serial, MobileFeet(p), p.Z + p.Offset.Z / 4f, true, p.BuffIcons, p.IsPoisoned, p.IsParalyzed);
+
+            // Other characters show only what their flags tell: Poison and Paralyze.
+            foreach (Mobile m in Mobiles.Values)
+            {
+                if (m == p || m.IsDestroyed || m.IsDead || m.IsHidden || !(m.IsPoisoned || m.IsParalyzed) || m.Distance > ClientViewRange)
+                {
+                    continue;
+                }
+
+                ParticleBuffs.Show(m.Serial, MobileFeet(m), m.Z + m.Offset.Z / 4f, false, null, m.IsPoisoned, m.IsParalyzed);
+            }
+
+            ParticleBuffs.End();
+        }
+
+        /// <summary>A character's feet as drawn: tile position plus the smooth-walk offset (Offset.Z is z * 4).</summary>
+        private static Vector2 MobileFeet(Mobile m)
+        {
+            return new Vector2
+            (
+                (m.X - m.Y) * 22f + m.Offset.X,
+                (m.X + m.Y) * 22f - m.Z * 4f + m.Offset.Y - m.Offset.Z
+            );
+        }
+
+        private void UpdateParticleItems()
+        {
+            if (!ParticleItems.Due(Time.Delta))
+            {
+                return;
+            }
+
+            _particleItemScan.Clear();
+
+            if (ParticleItems.HasBindings && Player != null && Map != null)
+            {
+                // Walk the map tiles in view: ground items, map statics and custom house pieces.
+                int range = ClientViewRange;
+                int px = Player.X, py = Player.Y;
+                int minX = System.Math.Max(0, px - range), maxX = px + range;
+                int minY = System.Math.Max(0, py - range), maxY = py + range;
+
+                for (int cx = minX >> 3; cx <= maxX >> 3; cx++)
+                {
+                    for (int cy = minY >> 3; cy <= maxY >> 3; cy++)
+                    {
+                        Chunk chunk = Map.GetChunk2(cx, cy, false);
+
+                        if (chunk == null)
+                        {
+                            continue;
+                        }
+
+                        for (int x = 0; x < 8; x++)
+                        {
+                            int tx = (cx << 3) + x;
+
+                            if (tx < minX || tx > maxX)
+                            {
+                                continue;
+                            }
+
+                            for (int y = 0; y < 8; y++)
+                            {
+                                int ty = (cy << 3) + y;
+
+                                if (ty < minY || ty > maxY)
+                                {
+                                    continue;
+                                }
+
+                                for (GameObject o = chunk.GetHeadObject(x, y); o != null; o = o.TNext)
+                                {
+                                    ulong key;
+
+                                    switch (o)
+                                    {
+                                        case Item item when !item.IsDestroyed && item.OnGround && !item.IsMulti:
+                                            key = item.Serial;
+
+                                            break;
+
+                                        case Static:
+                                        case Multi:
+                                            key = ParticleItems.PlaceKey(o.X, o.Y, o.Z, o.Graphic);
+
+                                            break;
+
+                                        default:
+                                            continue;
+                                    }
+
+                                    if (ParticleItems.For(o.Graphic) != null)
+                                    {
+                                        // A chimney under a storey (cut off by its floor, see GameObject.CeilingCrop)
+                                        // never smokes, even while you are inside with that storey hidden.
+                                        bool open = !ParticleItems.HasChimney(o.Graphic)
+                                            || GameObject.CeilingCrop(o, Client.Game.UO.Arts.GetArt(o.Graphic).UV.Height, true) == 0;
+
+                                        _particleItemScan.Add(new ParticleItems.ItemInfo(key, o.Graphic, new Vector3(o.X, o.Y, o.Z), CoverOver(o), open));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            ParticleItems.Scan(_particleItemScan);
+        }
+
+        /// <summary>
+        /// Height of the lowest solid thing over an object, as the client tests before it draws the
+        /// object's own light (GameScene.AddLight): a static or house piece on the tile in front of it,
+        /// diagonally, at least 5 above it. float.MaxValue for nothing. Effects on the object are hidden
+        /// while that cover is drawn, so lights and flames below a floor or roof stay under it.
+        /// </summary>
+        private float CoverOver(GameObject obj)
+        {
+            float cover = float.MaxValue;
+            int z5 = obj.Z + 5;
+
+            for (GameObject o = Map.GetTile(obj.X + 1, obj.Y + 1); o != null; o = o.TNext)
+            {
+                if ((!(o is Static s) || s.ItemData.IsTransparent) && (!(o is Multi m) || m.ItemData.IsTransparent) || !o.AllowedToDraw)
+                {
+                    continue;
+                }
+
+                if (o.Z >= z5 && o.Z < cover)
+                {
+                    cover = o.Z;
+                }
+            }
+
+            return cover;
+        }
+
+        /// <summary>
+        /// A sound played (packet 0x54): remembered for effect bindings that need it, and fires
+        /// sound-only bindings (spells with no graphic, like Recall and Earthquake).
+        /// </summary>
+        public void OnParticleSound(int id, int x, int y, int z)
+        {
+            ParticleSounds.Add(id, x, y, Time.Ticks);
+
+            IReadOnlyList<BindingDefinition> bindings = Particles.SoundBindings;
+
+            if (bindings.Count == 0 || Player == null)
+            {
+                return;
+            }
+
+            bool? mine = null;
+
+            foreach (BindingDefinition b in bindings)
+            {
+                if (b.Sound != id)
+                {
+                    continue;
+                }
+
+                if (b.Caster != BindingCaster.Any)
+                {
+                    mine ??= IsPlayerTheSource(x, y);
+
+                    if (mine.Value != (b.Caster == BindingCaster.Self))
+                    {
+                        continue;
+                    }
+                }
+
+                ParticleHandle h = Particles.Play(b.Impact, new Vector3(x, y, z + b.ImpactHeight));
+
+                if (b.Area != null)
+                {
+                    Particles.SetArea(h, b.Area.Tiles(PlayerSkill("Magery")));
+                }
+            }
+        }
+
+        /// <summary>
+        /// True if a sound at (x, y) came from your character: you are within a step of it (the
+        /// client walks a step ahead of the server) and no other character is closer.
+        /// </summary>
+        private bool IsPlayerTheSource(int x, int y)
+        {
+            int Dist(GameObject o) => System.Math.Max(System.Math.Abs(o.X - x), System.Math.Abs(o.Y - y));
+
+            int mine = Dist(Player);
+
+            if (mine > 1)
+            {
+                return false;
+            }
+
+            foreach (Mobile m in Mobiles.Values)
+            {
+                if (m != Player && !m.IsDestroyed && Dist(m) < mine)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Your character's skill value by name (e.g. "Magery"), or 0.</summary>
+        internal float PlayerSkill(string name)
+        {
+            Skill[] skills = Player?.Skills;
+
+            if (skills != null)
+            {
+                foreach (Skill s in skills)
+                {
+                    if (s != null && string.Equals(s.Name, name, System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        return s.Value;
+                    }
+                }
+            }
+
+            return 0f;
+        }
+
+        /// <summary>How much it rains for the rain ambience, 0..1 (0 = none): the server's rain or the options' preview.</summary>
+        public float RainAmount()
+        {
+            var preview = (WeatherPreview)(ProfileManager.CurrentProfile?.WeatherPreview ?? 0);
+
+            return Audio.RainAmbience.RainAmount(preview, Weather.CurrentWeather, Weather.Count, Particles.WeatherHeavyAt);
+        }
+
+        /// <summary>How much the rain or snow now falling closes the sky, and which it is: the server's or the options' preview.</summary>
+        internal WeatherCover CurrentWeatherCover(out bool snow)
+        {
+            var preview = (WeatherPreview)(ProfileManager.CurrentProfile?.WeatherPreview ?? 0);
+
+            return ParticleWeather.Cover(preview, Weather.CurrentWeather, Weather.Count, Particles.WeatherHeavyAt, out snow);
+        }
+
+        private void UpdateParticleWeather()
+        {
+            var preview = (WeatherPreview)(ProfileManager.CurrentProfile?.WeatherPreview ?? 0);
+            string effect = ParticleWeather.Resolve
+            (
+                preview,
+                Weather.CurrentWeather,
+                Weather.Count,
+                Particles.WeatherHeavyAt,
+                out bool hideLegacy,
+                out float intensity
+            );
+
+            Weather.HideEffects = hideLegacy;
+            ParticleWeather.Show(effect, new Vector3(Player.X, Player.Y, Player.Z), intensity);
         }
 
         public Point RangeSize;
@@ -388,6 +727,11 @@ namespace ClassicUO.Game
                 }
 
                 _effectManager.Update();
+                UpdateParticleWeather();
+                UpdateParticleBuffs();
+                UpdateParticleItems();
+                UpdateParticleHeld();
+                Particles.Update(Time.Delta);
                 WorldTextManager.Update();
                 WMapManager.RemoveUnupdatedWEntity();
             }
@@ -595,9 +939,17 @@ namespace ClassicUO.Game
             bool fixedDir,
             bool doesExplode,
             bool hasparticles,
-            GraphicEffectBlendMode blendmode
+            GraphicEffectBlendMode blendmode,
+            ushort particleEffect = 0,
+            ushort explodeParticleEffect = 0
         )
         {
+            // A spell effect on the player tells a Bless or Curse being cast from one wearing off.
+            if (Player != null && (type == GraphicEffectType.FixedFrom && source == Player.Serial || type == GraphicEffectType.FixedXYZ && srcX == Player.X && srcY == Player.Y))
+            {
+                ParticleBuffs.Detected.OnEffect(Time.Ticks / 1000.0);
+            }
+
             _effectManager.CreateEffect
             (
                 type,
@@ -616,7 +968,9 @@ namespace ClassicUO.Game
                 fixedDir,
                 doesExplode,
                 hasparticles,
-                blendmode
+                blendmode,
+                particleEffect,
+                explodeParticleEffect
             );
         }
 
@@ -804,6 +1158,12 @@ namespace ClassicUO.Game
             TargetManager.LastAttack = 0;
             MessageManager.PromptData = default;
             _effectManager.Clear();
+            ParticleBuffs.Stop();
+            ParticleItems.Stop();
+            ParticleSounds.Clear();
+            ParticleBuffs.ClearPreviews();
+            ParticleBuffs.ResetDetection();
+            Particles.Clear();
             _toRemove.Clear();
             CorpseManager.Clear();
             OPL.Clear();

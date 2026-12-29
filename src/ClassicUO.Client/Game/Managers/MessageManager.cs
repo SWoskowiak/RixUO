@@ -97,6 +97,8 @@ namespace ClassicUO.Game.Managers
                 return;
             }
 
+            NameplateTools.OnMessage(_world, text);
+
             Profile currentProfile = ProfileManager.CurrentProfile;
 
             if (currentProfile != null && currentProfile.OverrideAllFonts)
@@ -205,6 +207,10 @@ namespace ClassicUO.Game.Managers
 
                     // If person who send that message is in ignores list - but filter out Spell Text
                     if (_world.IgnoreManager.IgnoredCharsList.Contains(parent.Name) && type != MessageType.Spell)
+                        break;
+
+                    // A click's name would only repeat the one already floating there
+                    if (type == MessageType.Label && string.Equals(text, parent.NameplateText, StringComparison.OrdinalIgnoreCase))
                         break;
 
                     TextObject msg = CreateMessage

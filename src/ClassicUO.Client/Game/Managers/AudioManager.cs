@@ -6,6 +6,7 @@ using ClassicUO.Utility;
 using ClassicUO.Configuration;
 using ClassicUO.IO.Audio;
 using ClassicUO.Assets;
+using ClassicUO.Game.Audio;
 using ClassicUO.Utility.Logging;
 using Microsoft.Xna.Framework.Audio;
 
@@ -19,6 +20,7 @@ namespace ClassicUO.Game.Managers
         private readonly LinkedList<UOSound> _currentSounds = new LinkedList<UOSound>();
         private readonly UOMusic[] _currentMusic = { null, null };
         private readonly int[] _currentMusicIndices = { 0, 0 };
+        private RainAmbience _rain;
         public int LoginMusicIndex { get; private set; }
         public int DeathMusicIndex { get; } = 42;
 
@@ -110,7 +112,8 @@ namespace ClassicUO.Game.Managers
             }
         }
 
-        public void PlaySoundWithDistance(World world, int index, int x, int y)
+        /// <param name="scale">Multiplies the volume, e.g. the weather volume for thunder and wind.</param>
+        public void PlaySoundWithDistance(World world, int index, int x, int y, float scale = 1f)
         {
             if (!_canReproduceAudio || !world.InGame)
             {
@@ -122,7 +125,7 @@ namespace ClassicUO.Game.Managers
             int distance = Math.Max(distX, distY);
 
             Profile currentProfile = ProfileManager.CurrentProfile;
-            float volume = currentProfile.SoundVolume / SOUND_DELTA;
+            float volume = currentProfile.SoundVolume / SOUND_DELTA * Math.Clamp(scale, 0f, 1f);
             float distanceFactor = 0.0f;
 
             if (distance >= 1)
@@ -292,6 +295,38 @@ namespace ClassicUO.Game.Managers
         public void StopWarMusic()
         {
             PlayMusic(_currentMusicIndices[0]);
+        }
+
+        /// <summary>
+        /// Plays the rain ambience for <paramref name="rainAmount"/> (0 = none, see RainAmbience.RainAmount),
+        /// muffled while <paramref name="indoors"/>. Follows the sound volume, mute and the profile's toggle.
+        /// </summary>
+        public void UpdateRain(float rainAmount, bool indoors, float dt)
+        {
+            if (!_canReproduceAudio)
+            {
+                return;
+            }
+
+            Profile profile = ProfileManager.CurrentProfile;
+            float volume = profile == null || !profile.EnableSound || !profile.RainAmbience ? 0f : profile.SoundVolume / 100f * (profile.WeatherVolume / 100f);
+
+            if (_rain == null)
+            {
+                if (volume <= 0f || rainAmount <= 0f)
+                {
+                    return;
+                }
+
+                _rain = new RainAmbience();
+            }
+
+            _rain.Update(rainAmount, indoors, volume, dt);
+        }
+
+        public void StopRain()
+        {
+            _rain?.Stop();
         }
 
         public void StopSounds()

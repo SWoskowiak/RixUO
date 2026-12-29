@@ -242,6 +242,19 @@ namespace ClassicUO.Game.UI.Gumps
             _scrollBar.InvokeMouseWheel(delta);
         }
 
+        // Middle click: the entries shown (by the filters) go to the clipboard.
+        protected override void OnMouseUp(int x, int y, MouseButtonType button)
+        {
+            if (button == MouseButtonType.Middle)
+            {
+                ResizableJournal.CopyToClipboard(World, _journalEntries.ShownText());
+
+                return;
+            }
+
+            base.OnMouseUp(x, y, button);
+        }
+
 
         public override void Dispose()
         {
@@ -577,6 +590,22 @@ namespace ClassicUO.Game.UI.Gumps
                 {
                     _scrollBar.Value = _scrollBar.MaxValue;
                 }
+            }
+
+            /// <summary>The entries the filters show, one per line, each after its time.</summary>
+            public string ShownText()
+            {
+                var text = new System.Text.StringBuilder();
+
+                for (int i = 0; i < _entries.Count; i++)
+                {
+                    if (CanBeDrawn(_text_types[i]))
+                    {
+                        text.Append(_hours[i].Text).Append(_entries[i].Text).Append('\n');
+                    }
+                }
+
+                return text.ToString();
             }
 
             private static bool CanBeDrawn(TextType type)

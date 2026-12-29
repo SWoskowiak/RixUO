@@ -1,0 +1,100 @@
+{
+  "description": "Poison (0x374A with sound 0x205): green drops appear on a ring round the target and stream straight into it, like poison being injected, then glow and pulse as it takes hold. buff_poison then stays while the target is poisoned.",
+  "duration": 1,
+  "light": {
+    "radius": 2.2,
+    "color": "#7aff40",
+    "intensity": 0.9,
+    "life": 1.3,
+    "intensityOverLife": [[0, 0.15], [0.45, 0.5], [0.7, 1], [1, 0]],
+    "z": 7
+  },
+  "emitters": [
+    {
+      "name": "inflow",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 100,
+      "duration": 0.45,
+      "life": [0.5, 0.5],
+      "spawn": { "radius": [1, 1.1], "z": [1, 15] },
+      "velocity": { "speed": [-2.1, -2.1], "radial": true },
+      "color": [
+        { "t": 0, "c": "#e0ffa0" },
+        { "t": 0.5, "c": "#80ff30" },
+        { "t": 1, "c": "#2a9a10" }
+      ],
+      "colorSteps": 4,
+      "alphaOverLife": [[0, 0], [0.15, 1], [0.85, 1], [1, 0]]
+    },
+    {
+      "name": "droplets",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 80,
+      "duration": 0.45,
+      "delay": 0.05,
+      "life": [0.45, 0.45],
+      "spawn": { "radius": [0.85, 0.95], "z": [0, 16] },
+      "velocity": { "speed": [-2, -2], "radial": true },
+      "color": [
+        { "t": 0, "c": "#c0ff70" },
+        { "t": 1, "c": "#40c01800" }
+      ],
+      "alphaOverLife": [[0, 0], [0.2, 1], [1, 0.4]]
+    },
+    {
+      "name": "absorb",
+      "texture": "soft8",
+      "blend": "additive",
+      "fade": "smooth",
+      "rate": 14,
+      "duration": 0.5,
+      "delay": 0.3,
+      "life": [0.35, 0.5],
+      "spawn": { "radius": [0, 0.08], "z": [2, 13] },
+      "size": [0.8, 1.1],
+      "color": [
+        { "t": 0, "c": "#60e02060" },
+        { "t": 1, "c": "#1a700000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.3, 1], [1, 0]]
+    },
+    {
+      "name": "pulse",
+      "texture": "soft16",
+      "blend": "additive",
+      "burst": [1],
+      "delay": 0.85,
+      "life": [0.4, 0.45],
+      "spawn": { "z": [7, 7] },
+      "size": [1.4, 1.6],
+      "sizeOverLife": [[0, 0.5], [1, 1.4]],
+      "color": [
+        { "t": 0, "c": "#90ff5080" },
+        { "t": 1, "c": "#2a9a1000" }
+      ]
+    },
+    {
+      "name": "miasma",
+      "texture": "soft16",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [3, 4],
+      "delay": 0.85,
+      "life": [0.9, 1.2],
+      "spawn": { "radius": [0, 0.2], "z": [3, 9] },
+      "velocity": { "up": [1, 3] },
+      "size": [0.9, 1.2],
+      "sizeOverLife": [[0, 0.6], [1, 1.3]],
+      "color": [
+        { "t": 0, "c": "#2a5a1050" },
+        { "t": 1, "c": "#10300000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.25, 1], [1, 0]],
+      "depthBias": -0.05
+    }
+  ]
+}

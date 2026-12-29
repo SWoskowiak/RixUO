@@ -265,3 +265,13 @@ __pycache__/
 *.pyc
 /.svn
 Data
+
+# Shipped particle effects, textures and bindings live under the client's Data folder.
+!/src/ClassicUO.Client/Data/
+/src/ClassicUO.Client/Data/*
+!/src/ClassicUO.Client/Data/Particles/
+!/src/ClassicUO.Client/Data/Sounds/
+!/src/ClassicUO.Client/Data/Lighting/
+
+# Particle editor <-> client link files
+**/Data/Particles/.editor/

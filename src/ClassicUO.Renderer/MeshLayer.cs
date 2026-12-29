@@ -161,7 +161,7 @@ namespace ClassicUO.Renderer
         /// Does not modify Count — caller is responsible for setting Count after all writes.
         /// </summary>
         public void WriteQuadAt(int index, Texture2D texture, Rectangle sourceRect, int posX, int posY,
-            Vector3 hue, float depth, float uvInset = 0f)
+            Vector3 hue, float depth, float uvInset = 0f, WorldAnchor anchor = default)
         {
             ref var vertex = ref Vertices[index];
 
@@ -188,6 +188,11 @@ namespace ClassicUO.Renderer
 
             vertex.Normal0 = vertex.Normal1 = vertex.Normal2 = vertex.Normal3 = new Vector3(0, 0, 1);
             vertex.Hue0 = vertex.Hue1 = vertex.Hue2 = vertex.Hue3 = hue;
+
+            vertex.World0 = anchor.At(vertex.Position0.X, vertex.Position0.Y);
+            vertex.World1 = anchor.At(vertex.Position1.X, vertex.Position1.Y);
+            vertex.World2 = anchor.At(vertex.Position2.X, vertex.Position2.Y);
+            vertex.World3 = anchor.At(vertex.Position3.X, vertex.Position3.Y);
 
             Textures[index] = texture;
         }

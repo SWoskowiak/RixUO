@@ -1,0 +1,91 @@
+{
+  "description": "Follows the Energy Bolt sprite (0x379F) in flight. The sprite is a curved blade of energy flown across its path, so the effect follows its two tips, about 13 pixels either side: a bright contrail streams from each and the air behind them curls into vortices that turn opposite ways, like wingtip vortices, around a faint core.",
+  "light": {
+    "radius": 3,
+    "color": "#8ab0ff",
+    "intensity": 1,
+    "flicker": 0.25,
+    "flickerSpeed": 12,
+    "fadeIn": 0.05,
+    "fadeOut": 0.2,
+    "z": -8
+  },
+  "emitters": [
+    {
+      "name": "vortex",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 90,
+      "ratePerTile": 30,
+      "life": [0.4, 1.2],
+      "spawn": { "radius": [0, 0.02], "across": 13 },
+      "velocity": { "speed": [0.6, 0.9], "radial": true, "orbit": [600, 720] },
+      "drag": 1.5,
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.3, "c": "#90b8ff" },
+        { "t": 1, "c": "#2040ff00" }
+      ],
+      "colorSteps": 4,
+      "alphaOverLife": [[0, 1], [0.6, 0.8], [1, 0]]
+    },
+    {
+      "name": "contrail",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 30,
+      "ratePerTile": 14,
+      "life": [0.2, 0.6],
+      "spawn": { "across": 13 },
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.5, "c": "#a8c8ff" },
+        { "t": 1, "c": "#3050ff00" }
+      ]
+    },
+    {
+      "name": "tip glow",
+      "texture": "soft8",
+      "blend": "additive",
+      "fade": "smooth",
+      "rate": 30,
+      "life": [0.08, 0.12],
+      "spawn": { "across": 13 },
+      "size": [0.6, 0.8],
+      "color": [
+        { "t": 0, "c": "#a0c0ff80" },
+        { "t": 1, "c": "#2040ff00" }
+      ]
+    },
+    {
+      "name": "core",
+      "texture": "soft8",
+      "blend": "additive",
+      "fade": "smooth",
+      "rate": 20,
+      "life": [0.1, 0.16],
+      "spawn": { "radius": [0, 0.04] },
+      "velocity": { "inherit": 0.6 },
+      "size": [0.8, 1],
+      "color": [
+        { "t": 0, "c": "#6090ff50" },
+        { "t": 1, "c": "#2040ff00" }
+      ]
+    },
+    {
+      "name": "arcs",
+      "texture": "streak6",
+      "blend": "additive",
+      "rate": 8,
+      "life": [0.04, 0.08],
+      "spawn": { "radius": [0.05, 0.25], "z": [-2, 2] },
+      "rotation": [0, 360],
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 1, "c": "#80a8ff" }
+      ]
+    }
+  ]
+}

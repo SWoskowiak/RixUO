@@ -364,6 +364,11 @@ namespace ClassicUO.Network
                 (TargetType)p.ReadUInt8()
             );
 
+            if (world.TargetManager.AnswerCursor())
+            {
+                return;
+            }
+
             if (world.Party.PartyHealTimer < Time.Ticks && world.Party.PartyHealTarget != 0)
             {
                 world.TargetManager.Target(world.Party.PartyHealTarget);
@@ -540,6 +545,18 @@ namespace ClassicUO.Network
                         world.Player.Gold = p.ReadUInt32BE();
                         world.Player.PhysicalResistance = (short)p.ReadUInt16BE();
                         world.Player.Weight = p.ReadUInt16BE();
+
+                        // Bless and Curse from stat changes, for servers that send no buffs (see StatBuffDetector).
+                        if (world.Player.Strength != 0)
+                        {
+                            world.ParticleBuffs.Detected.OnStatsChanged
+                            (
+                                str - world.Player.Strength,
+                                dex - world.Player.Dexterity,
+                                intell - world.Player.Intelligence,
+                                Time.Ticks / 1000.0
+                            );
+                        }
 
                         if (
                             world.Player.Strength != 0
@@ -2206,6 +2223,7 @@ namespace ClassicUO.Network
             short z = (short)p.ReadUInt16BE();
 
             Client.Game.Audio.PlaySoundWithDistance(world, index, x, y);
+            world.OnParticleSound(index, x, y, z);
         }
 
         private static void PlayMusic(World world, ref StackDataReader p)
@@ -2331,14 +2349,12 @@ namespace ClassicUO.Network
             }
 
             WeatherType type = (WeatherType)p.ReadUInt8();
+            byte count = p.ReadUInt8();
+            byte temp = p.ReadUInt8();
 
-            if (world.Weather.CurrentWeather != type)
-            {
-                byte count = p.ReadUInt8();
-                byte temp = p.ReadUInt8();
-
-                world.Weather.Generate(type, count, temp);
-            }
+            // Same-type packets matter too: they change the density and keep the weather going
+            // past its timer. Generate treats them as an extension (no new message or sound).
+            world.Weather.Generate(type, count, temp);
         }
 
         private static void BookData(World world, ref StackDataReader p)
@@ -2476,6 +2492,8 @@ namespace ClassicUO.Network
             bool doesExplode = p.ReadBool();
             uint hue = 0;
             GraphicEffectBlendMode blendmode = 0;
+            ushort particleEffect = 0;
+            ushort explodeParticleEffect = 0;
 
             if (p[0] == 0x70) { }
             else
@@ -2485,8 +2503,10 @@ namespace ClassicUO.Network
 
                 if (p[0] == 0xC7)
                 {
-                    var tileID = p.ReadUInt16BE();
-                    var explodeEffect = p.ReadUInt16BE();
+                    // 3D-client particle effect numbers (e.g. 9502 = fireball, 4019 = its explosion).
+                    // Particle bindings use them to pick a richer client-side effect.
+                    particleEffect = p.ReadUInt16BE();
+                    explodeParticleEffect = p.ReadUInt16BE();
                     var explodeSound = p.ReadUInt16BE();
                     var serial = p.ReadUInt32BE();
                     var layer = p.ReadUInt8();
@@ -2511,7 +2531,9 @@ namespace ClassicUO.Network
                 fixedDirection,
                 doesExplode,
                 false,
-                blendmode
+                blendmode,
+                particleEffect,
+                explodeParticleEffect
             );
         }
 

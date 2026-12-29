@@ -1,0 +1,83 @@
+{
+  "description": "Cure and Arch Cure (0x373A with sound 0x1E0): the poison is driven out in a ring that bursts from the target, green at the start and white as it spreads, with a second ring along the ground and a few clean white sparkles. The cure binding hides the game sprite.",
+  "duration": 0.3,
+  "light": {
+    "radius": 2.6,
+    "color": "#c0ffd0",
+    "intensity": 1.1,
+    "life": 0.8,
+    "intensityOverLife": [[0, 1], [0.3, 0.6], [1, 0]],
+    "z": 6
+  },
+  "emitters": [
+    {
+      "name": "ring",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [44, 50],
+      "life": [0.45, 0.5],
+      "spawn": { "radius": [0.1, 0.12], "z": [6, 8] },
+      "velocity": { "speed": [4.6, 5], "radial": true },
+      "drag": 3,
+      "color": [
+        { "t": 0, "c": "#40ff60" },
+        { "t": 0.35, "c": "#a0ffb0" },
+        { "t": 0.75, "c": "#ffffff" },
+        { "t": 1, "c": "#ffffff00" }
+      ],
+      "colorSteps": 5,
+      "alphaOverLife": [[0, 1], [0.7, 0.9], [1, 0]]
+    },
+    {
+      "name": "ground ring",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [36, 40],
+      "delay": 0.08,
+      "life": [0.4, 0.45],
+      "spawn": { "radius": [0.08, 0.1], "z": [0, 1] },
+      "velocity": { "speed": [3.8, 4.2], "radial": true },
+      "drag": 3,
+      "color": [
+        { "t": 0, "c": "#40ff60" },
+        { "t": 0.4, "c": "#b0ffc0" },
+        { "t": 1, "c": "#ffffff00" }
+      ],
+      "colorSteps": 4
+    },
+    {
+      "name": "flash",
+      "texture": "soft16",
+      "blend": "additive",
+      "burst": [1],
+      "life": [0.3, 0.35],
+      "spawn": { "z": [7, 7] },
+      "size": [1.4, 1.6],
+      "sizeOverLife": [[0, 0.6], [1, 1.4]],
+      "color": [
+        { "t": 0, "c": "#60ff80a0" },
+        { "t": 1, "c": "#ffffff00" }
+      ]
+    },
+    {
+      "name": "sparkles",
+      "texture": "plus3",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [6, 8],
+      "delay": 0.2,
+      "life": [0.35, 0.6],
+      "spawn": { "radius": [0.2, 0.6], "z": [2, 14] },
+      "velocity": { "up": [3, 6] },
+      "sizeOverLife": [[0, 0.4], [0.3, 1.2], [1, 0.6]],
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 1, "c": "#e0ffe8" }
+      ],
+      "alphaOverLife": [[0, 1], [0.6, 1], [1, 0]],
+      "brightness": 1.4
+    }
+  ]
+}

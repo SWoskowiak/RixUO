@@ -1,0 +1,91 @@
+{
+  "description": "Shown on your character while Curse is up (the 'curse' buff binding in bindings.json). Red motes and dark wisps sink from above your head and die at your feet, over a dim red pool: the opposite of buff_bless, which rises.",
+  "duration": -1,
+  "light": {
+    "radius": 1.8,
+    "color": "#ff3a30",
+    "intensity": 0.35,
+    "flicker": 0.15,
+    "flickerSpeed": 2,
+    "fadeIn": 0.5,
+    "fadeOut": 0.8,
+    "z": -2
+  },
+  "emitters": [
+    {
+      "name": "drips",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 20,
+      "life": [1.4, 2],
+      "spawn": { "radius": [0.55, 0.85], "z": [14, 18] },
+      "velocity": { "speed": [0, 0.05], "up": [-9, -6] },
+      "gravity": 2,
+      "drag": 0.4,
+      "turbulence": 0.4,
+      "size": [0.8, 1],
+      "color": [
+        { "t": 0, "c": "#ff8a70" },
+        { "t": 0.4, "c": "#e0283a" },
+        { "t": 1, "c": "#8a0a1a" }
+      ],
+      "colorSteps": 4,
+      "alphaOverLife": [[0, 0], [0.15, 1], [0.75, 0.8], [1, 0]],
+      "collision": { "onGround": "die", "walls": false }
+    },
+    {
+      "name": "ash",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 24,
+      "life": [1, 1.6],
+      "spawn": { "radius": [0.4, 0.8], "z": [4, 16] },
+      "velocity": { "speed": [0, 0.05], "up": [-5, -2] },
+      "drag": 0.8,
+      "turbulence": 0.8,
+      "color": [
+        { "t": 0, "c": "#ff6a50" },
+        { "t": 1, "c": "#a0102000" }
+      ],
+      "colorSteps": 3,
+      "collision": { "onGround": "die", "walls": false }
+    },
+    {
+      "name": "wisps",
+      "texture": "soft8",
+      "blend": "alpha",
+      "fade": "dither",
+      "rate": 5,
+      "life": [1.2, 1.7],
+      "spawn": { "radius": [0.3, 0.7], "z": [10, 16] },
+      "velocity": { "speed": [0, 0.05], "up": [-6, -4] },
+      "drag": 0.5,
+      "size": [0.6, 0.9],
+      "sizeOverLife": [[0, 0.6], [1, 1.3]],
+      "color": [
+        { "t": 0, "c": "#4a0a1888" },
+        { "t": 1, "c": "#2a040c00" }
+      ],
+      "alphaOverLife": [[0, 0], [0.25, 1], [1, 0]],
+      "depthBias": -0.05
+    },
+    {
+      "name": "pool",
+      "texture": "soft16",
+      "blend": "additive",
+      "fade": "smooth",
+      "rate": 2.5,
+      "life": [1.4, 1.8],
+      "spawn": { "radius": [0, 0.05], "z": [0, 0.5] },
+      "size": [1.8, 2.2],
+      "color": [
+        { "t": 0, "c": "#c0182a40" },
+        { "t": 1, "c": "#6a081400" }
+      ],
+      "alphaOverLife": [[0, 0], [0.3, 1], [1, 0]],
+      "depthBias": -0.05
+    }
+  ]
+}

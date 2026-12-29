@@ -40,6 +40,14 @@ namespace ClassicUO.Game.GameObjects
         public bool IsMovable;
         public CUSTOM_HOUSE_MULTI_OBJECT_FLAGS State = 0;
 
+        /// <summary>
+        /// Whether this piece really stands in the world: not a foundation piece a custom floor
+        /// replaces, a placement preview or a perimeter guide. Pieces of a pre-built house carry
+        /// CHMOF_DONT_REMOVE and are real.
+        /// </summary>
+        public bool IsPlaced =>
+            (State & (CUSTOM_HOUSE_MULTI_OBJECT_FLAGS.CHMOF_IGNORE_IN_RENDER | CUSTOM_HOUSE_MULTI_OBJECT_FLAGS.CHMOF_PREVIEW | CUSTOM_HOUSE_MULTI_OBJECT_FLAGS.CHMOF_PERIMETER)) == 0;
+
 
         public Multi(World world) : base(world) { }
 

@@ -13,7 +13,7 @@ namespace ClassicUO.Renderer.Texmaps
         public Texmap(TexmapsLoader texmapsLoader, GraphicsDevice device)
         {
             _texmapsLoader = texmapsLoader;
-            _atlas = new TextureAtlas(device, 2048, 2048, SurfaceFormat.Color);
+            _atlas = new TextureAtlas(device, 2048, 2048, SurfaceFormat.Color, relief: true);
             _spriteInfos = new SpriteInfo[texmapsLoader.File.Entries.Length];
         }
 

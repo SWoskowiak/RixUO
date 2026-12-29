@@ -1,0 +1,167 @@
+// Shape lighting: round things (kegs, barrels) shaded by the lights around them at night, so the
+// side facing a torch is brighter and the far side darker. Saved changes apply within a second.
+{
+  "enabled": true,
+
+  // Brightness of the side turned away from a light, and of the side facing it (1 = unchanged).
+  "shadow": 0.4,
+  "highlight": 1.5,
+
+  // Shading steps from shadow to highlight; 0 is a smooth gradient. A few steps keep the
+  // hand-shaded pixel-art look.
+  "bands": 3,
+
+  // Height (z) above its tile that a classic light (a lamp, a lit torch) shines from.
+  "classicLightHeight": 8,
+
+  // The same for a light a character carries (a torch), above their feet: chest height. The higher
+  // it is, the steeper it shines down through a window onto the ground outside. A held lantern's
+  // is "height" of "held lantern" in Data/Particles/bindings.json.
+  "carriedLightHeight": 12,
+
+  // Windows glow at night by the light reaching them from lights inside on their floor. Each light
+  // gives intensity x (1 - distance / reach); the sum x gain, up to max, is the glow.
+  //   reach: how far a light brightens windows, as a multiple of its own radius
+  //   gain:  glow per unit of light reaching a window
+  //   max:   the brightest a window glows, however many lights are near (1 = classic full glow)
+  "windows": {
+    "reach": 1.5,
+    "gain": 1.0,
+    "max": 0.6
+  },
+
+  // Lighting by the world's true shape. Each part can be turned off on its own here, or in the game
+  // with "-lighting NAME" (off, or on again) to compare until this file is saved; "-lighting" lists them.
+  //   enabled:      off: none of what follows; lights as in the classic client, stopped by walls
+  //   trueStrength: a light at part strength (a window's glow) gets all of it. Off: the old mistake of
+  //                 dimming it twice (0.6 showed as 0.36). If windows now glow too much, lower "max" above
+  //   shading:      lights fall by true distance and by how surfaces face them. wrap: how far light goes
+  //                 round to a side turned away, 0..1; darkest, brightest: such a side, and one facing
+  //                 the light, as a share of flat ground
+  //   highRange:    lights over each other go on brightening, ever less, instead of a flat white patch
+  //   spread:       daylight comes in through doors and windows and fades further in; lamp light carries
+  //                 round corners. carry: share of light left a tile on; bounce, bounceIndoor: strength
+  //                 of the carried lamp light outside, and indoors where walls throw it back; indoorDay, indoorNight: the least sky light deep indoors.
+  //                 With this on, materials.json's shadowFill and the particles' interiorScale
+  //                 are not used: this takes their place
+  //   sunShadows:   buildings and trees cast shadows in the shape of their art, from the sun by day and
+  //                 the moon at night. sunShare, moonShare: how dark, 0..1; sunSoftness: how soft
+  //   moonlight:    at night the sky gives a little pale light everywhere, over the server's own light level.
+  //                 moonLevel: how much, 1 = full day; moonRed, moonGreen, moonBlue: the colour of the night
+  //   weatherLight: rain keeps off some of the sky's light (not of lamps, nor of night sight); snow none.
+  //                 moonCutLight, moonCutHeavy: the share rain takes at night, when light and when heavy;
+  //                 sunCutLight, sunCutHeavy: the same by day; shadowCutLight, shadowCutHeavy: how much
+  //                 fainter, and softer at the edges, the sun's and moon's shadows get under rain and snow, 0..1
+  //   artNormals:   surfaces get relief worked out from their art; relief: how deep, 1 = as worked out
+  "world": {
+    "enabled": true,
+    "trueStrength": true,
+    "shading": true,
+    "wrap": 0.5,
+    "darkest": 0.4,
+    "brightest": 1.35,
+    "highRange": true,
+    "spread": true,
+    "carry": 0.82,
+    "bounce": 0.3,
+    "bounceIndoor": 0.5,
+    "indoorDay": 0.85,
+    "indoorNight": 0.9,
+    "sunShadows": true,
+    "sunShare": 0.4,
+    "moonShare": 0.25,
+    "sunSoftness": 1.5,
+    "moonlight": true,
+    "moonLevel": 0.25,
+    "moonRed": 0.86,
+    "moonGreen": 0.98,
+    "moonBlue": 1.2,
+    "weatherLight": true,
+    "moonCutLight": 0.25,
+    "moonCutHeavy": 0.5,
+    "sunCutLight": 0.2,
+    "sunCutHeavy": 0.3,
+    "shadowCutLight": 0.0,
+    "shadowCutHeavy": 0.6,
+    "artNormals": true,
+    "relief": 1.0
+  },
+
+  // Shadows of characters (with the client's shadow options on). Each has two:
+  // A contact shadow: a soft oval under the feet, as dark as the spot is lit (full by day, lighter
+  // by a far lantern, none in the dark). contactWidth is under a person on foot; under creatures
+  // and mounts it is contactScale of the sprite's width, from contactMin to contactMax pixels.
+  // A cast shadow away from the light: the sun by day (with the time-of-day preview on it moves with
+  // the hour, long in the morning and evening; otherwise it falls north, as in the classic client;
+  // none under a roof) and the lights around at night (none through walls). Lights pull it their
+  // way by strength: between two it falls in between, between two opposite ones it fades out. It is
+  // darkest at the feet, fading to tipFade at its tip, and its edges spread by softness of its
+  // length there. A character's shadow follows a change of light over about easing seconds.
+  //   opacity: 1 = the classic shadow's darkness; lengths are per height of the thing
+  //   statics: trees and rocks cast shadows too (the shape lighting already shades them)
+  "shadows": {
+    "enabled": true,
+    "statics": false,
+    "sunOpacity": 0.9,
+    "lightOpacity": 0.9,
+    "minOpacity": 0.05,
+    "sunLengthNoon": 0.25,
+    "sunLengthLow": 0.9,
+    "sunLengthClassic": 0.5,
+    "lightLengthNear": 0.25,
+    "lightLengthPerTile": 0.15,
+    "lightLengthMax": 0.9,
+    "tipFade": 0.15,
+    "softness": 0.12,
+    "easing": 0.25,
+    "contactOpacity": 0.9,
+    "contactWidth": 26,
+    "contactScale": 0.6,
+    "contactMin": 14,
+    "contactMax": 96,
+    "contactAspect": 0.5,
+    "contactOffsetY": 0
+  },
+
+  // Which graphics are shaped, and how. "cylinder": upright and round. "box": a top facing up and two
+  // front faces turned south and east, like a chest; boxes are also lit as the plane of their top.
+  // "top": lit as the plane of its top, so rows of counters shade evenly, but not shaded: a counter
+  // or table piece is part of something longer, with no one front corner to shade its faces from.
+  //   cap:   height of the round top on screen as a share of its width
+  //   bulge: how far the sides tilt up near the top and down near the bottom (a barrel's belly)
+  // "words" picks graphics by the words of their tiledata names ("chest*" matches any ending): only
+  // solid things (impassable or a surface) from minHeight to maxHeight z tall, and never walls, doors,
+  // windows, roofs, plants or lights. Graphics listed in "graphics" win over words.
+  // Adding or removing graphics takes effect for map statics after a restart.
+  "shapes": [
+    {
+      "name": "barrels",
+      "shape": "cylinder",
+      "graphics": [ "0x0E77", "0x0FAE", "0x154D" ],
+      "cap": 0.6,
+      "bulge": 0.3
+    },
+    {
+      "name": "kegs",
+      "shape": "cylinder",
+      "graphics": [ "0x0E7F", "0x1940", "0x1AD6-0x1AD7" ],
+      "cap": 0.6,
+      "bulge": 0.3
+    },
+    {
+      "name": "chests and crates",
+      "shape": "box",
+      "words": [ "chest", "chests", "crate", "crates", "trunk", "coffer", "box", "boxes", "strongbox", "cabinet",
+                 "dresser", "drawers" ],
+      "minHeight": 2,
+      "maxHeight": 12
+    },
+    {
+      "name": "counters and tables",
+      "shape": "top",
+      "words": [ "counter", "counters", "table", "tables", "desk", "desks" ],
+      "minHeight": 2,
+      "maxHeight": 12
+    }
+  ]
+}

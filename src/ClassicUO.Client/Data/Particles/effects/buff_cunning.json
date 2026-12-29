@@ -1,0 +1,50 @@
+{
+  "description": "Shown on your character while Cunning is up: blue motes drifting up about the head and shoulders.",
+  "duration": -1,
+  "light": {
+    "radius": 1.8,
+    "color": "#7aa0ff",
+    "intensity": 0.28,
+    "flicker": 0.12,
+    "flickerSpeed": 3,
+    "fadeIn": 0.5,
+    "fadeOut": 0.8,
+    "z": -2
+  },
+  "emitters": [
+    {
+      "name": "motes",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 14,
+      "life": [0.8, 1.4],
+      "spawn": { "radius": [0.3, 0.6], "z": [8, 15] },
+      "velocity": { "speed": [0, 0.05], "up": [3, 6] },
+      "drag": 0.8,
+      "turbulence": 0.8,
+      "color": [
+        { "t": 0, "c": "#c8d8ff" },
+        { "t": 1, "c": "#1a3aa000" }
+      ],
+      "colorSteps": 3
+    },
+    {
+      "name": "twinkle",
+      "texture": "plus3",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 2,
+      "life": [0.3, 0.55],
+      "spawn": { "radius": [0.45, 0.75], "z": [8, 15] },
+      "velocity": { "up": [0, 2] },
+      "sizeOverLife": [[0, 0.4], [0.3, 1.2], [1, 0.6]],
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 1, "c": "#5a8cff" }
+      ],
+      "alphaOverLife": [[0, 1], [0.6, 1], [1, 0]],
+      "brightness": 1.3
+    }
+  ]
+}

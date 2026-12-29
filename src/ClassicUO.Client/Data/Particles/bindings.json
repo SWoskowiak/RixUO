@@ -1,0 +1,1060 @@
+{
+  "bindings": [
+    {
+      "name": "fireball",
+      "particle": 9502,
+      "graphic": "0x36D4",
+      "type": "moving",
+      "attach": "fireball_trail",
+      "impact": "fireball_impact",
+      "height": 8,
+      "impactHeight": 6
+    },
+    {
+      "name": "meteor swarm",
+      "graphic": "0x36D4",
+      "type": "moving",
+      "sound": "0x160",
+      "attach": "fireball_trail",
+      "impact": "meteor_impact",
+      "height": 8,
+      "impactHeight": 4
+    },
+    {
+      "name": "magic arrow",
+      "graphic": "0x36E4",
+      "type": "moving",
+      "attach": "magic_arrow_trail",
+      "impact": "magic_arrow_impact",
+      "height": 8,
+      "impactHeight": 6
+    },
+    {
+      "name": "energy bolt",
+      "graphic": "0x379F",
+      "type": "moving",
+      "attach": "energy_bolt_trail",
+      "impact": "energy_bolt_impact",
+      "height": 8,
+      "impactHeight": 6
+    },
+    {
+      "name": "arrow",
+      "graphic": "0x0F42",
+      "type": "moving",
+      "attach": "arrow_trail",
+      "height": 8
+    },
+    {
+      "name": "crossbow bolt",
+      "graphic": "0x1BFE",
+      "type": "moving",
+      "attach": "arrow_trail",
+      "height": 8
+    },
+    {
+      "name": "lightning",
+      "graphic": "0x4E20",
+      "type": "lightning",
+      "attach": "lightning_strike"
+    },
+    { "name": "explosion", "graphic": "0x36BD", "type": "fixed", "attach": "spell_explosion" },
+    {
+      "name": "flame strike",
+      "graphic": "0x3709",
+      "type": "fixed",
+      "attach": "spell_flame_strike"
+    },
+    {
+      "name": "heal",
+      "graphic": "0x376A",
+      "type": "fixed",
+      "sound": "0x1F2",
+      "attach": "spell_heal"
+    },
+    {
+      "name": "greater heal",
+      "graphic": "0x376A",
+      "type": "fixed",
+      "sound": "0x202",
+      "attach": "spell_greater_heal"
+    },
+    {
+      "name": "cure",
+      "graphic": "0x373A",
+      "type": "fixed",
+      "sound": "0x1E0",
+      "attach": "spell_cure",
+      "hideSprite": true
+    },
+    {
+      "name": "night sight",
+      "graphic": "0x376A",
+      "type": "fixed",
+      "sound": "0x1E3",
+      "attach": "spell_night_sight"
+    },
+    {
+      "name": "bless",
+      "graphic": "0x373A",
+      "type": "fixed",
+      "sound": "0x1EA",
+      "attach": "spell_bless"
+    },
+    {
+      "name": "strength",
+      "graphic": "0x375A",
+      "type": "fixed",
+      "sound": "0x1EE",
+      "attach": "spell_strength"
+    },
+    {
+      "name": "agility",
+      "graphic": "0x375A",
+      "type": "fixed",
+      "sound": "0x1E7",
+      "attach": "spell_agility"
+    },
+    {
+      "name": "cunning",
+      "graphic": "0x375A",
+      "type": "fixed",
+      "sound": "0x1EB",
+      "attach": "spell_cunning"
+    },
+    {
+      "name": "resurrection",
+      "graphic": "0x376A",
+      "type": "fixed",
+      "sound": "0x214",
+      "attach": "spell_resurrection"
+    },
+    {
+      "name": "curse",
+      "graphic": "0x374A",
+      "type": "fixed",
+      "sound": "0x1E1",
+      "attach": "spell_curse"
+    },
+    {
+      "name": "mass curse",
+      "graphic": "0x374A",
+      "type": "fixed",
+      "sound": "0x1FB",
+      "attach": "spell_curse"
+    },
+    {
+      "name": "weaken",
+      "graphic": "0x3779",
+      "type": "fixed",
+      "sound": "0x1E6",
+      "attach": "spell_weaken"
+    },
+    {
+      "name": "clumsy",
+      "graphic": "0x3779",
+      "type": "fixed",
+      "sound": "0x1DF",
+      "attach": "spell_clumsy"
+    },
+    {
+      "name": "feeblemind",
+      "graphic": "0x3779",
+      "type": "fixed",
+      "sound": "0x1E4",
+      "attach": "spell_feeblemind"
+    },
+    {
+      "name": "protection",
+      "graphic": "0x375A",
+      "type": "fixed",
+      "sound": "0x1ED",
+      "attach": "spell_protection"
+    },
+    {
+      "name": "arch protection",
+      "graphic": "0x375A",
+      "type": "fixed",
+      "sound": "0x1F7",
+      "attach": "spell_protection"
+    },
+    {
+      "name": "magic reflection",
+      "graphic": "0x375A",
+      "type": "fixed",
+      "sound": "0x1E9",
+      "attach": "spell_magic_reflect"
+    },
+    {
+      "name": "reactive armor",
+      "graphic": "0x376A",
+      "type": "fixed",
+      "sound": "0x1E9",
+      "attach": "spell_reactive_armor"
+    },
+    {
+      "name": "reactive armor off",
+      "graphic": "0x376A",
+      "type": "fixed",
+      "sound": "0x1ED",
+      "attach": "spell_reactive_armor"
+    },
+    {
+      "name": "poison",
+      "graphic": "0x374A",
+      "type": "fixed",
+      "sound": "0x205",
+      "attach": "spell_poison"
+    },
+    {
+      "name": "paralyze",
+      "graphic": "0x376A",
+      "type": "fixed",
+      "sound": "0x204",
+      "attach": "spell_paralyze"
+    },
+    {
+      "name": "harm",
+      "graphic": "0x374A",
+      "type": "fixed",
+      "sound": "0x1F1",
+      "attach": "spell_harm"
+    },
+    {
+      "name": "harm (aos)",
+      "graphic": "0x374A",
+      "type": "fixed",
+      "sound": "0x0FC",
+      "attach": "spell_harm"
+    },
+    {
+      "name": "mind blast",
+      "graphic": "0x374A",
+      "type": "fixed",
+      "sound": "0x213",
+      "attach": "spell_mind_blast"
+    },
+    {
+      "name": "mana drain",
+      "graphic": "0x374A",
+      "type": "fixed",
+      "sound": "0x1F8",
+      "attach": "spell_mana_drain"
+    },
+    {
+      "name": "mana drain (aos)",
+      "graphic": "0x3789",
+      "type": "fixed",
+      "sound": "0x1F8",
+      "attach": "spell_mana_drain"
+    },
+    {
+      "name": "mana vampire",
+      "graphic": "0x374A",
+      "type": "fixed",
+      "sound": "0x1F9",
+      "attach": "spell_mana_vampire"
+    },
+    { "name": "recall", "sound": "0x1FC", "impact": "spell_recall", "impactHeight": 0 },
+    { "name": "gate travel", "sound": "0x20E", "impact": "spell_gate_open", "impactHeight": 0 },
+    {
+      "name": "teleport",
+      "graphic": "0x376A",
+      "type": "fixed",
+      "sound": "0x1FE",
+      "attach": "spell_teleport"
+    },
+    {
+      "name": "mark",
+      "graphic": "0x3779",
+      "type": "fixed",
+      "sound": "0x1FA",
+      "attach": "spell_mark"
+    },
+    {
+      "name": "moongate",
+      "items": [
+        "0xF6C"
+      ],
+      "attach": "moongate"
+    },
+    {
+      "name": "red moongate",
+      "items": [
+        "0xDDA"
+      ],
+      "attach": "moongate_red"
+    },
+    {
+      "name": "magic lock",
+      "graphic": "0x376A",
+      "type": "fixed",
+      "sound": "0x1FA",
+      "attach": "spell_magic_lock"
+    },
+    {
+      "name": "unlock",
+      "graphic": "0x376A",
+      "type": "fixed",
+      "sound": "0x1FF",
+      "attach": "spell_unlock"
+    },
+    {
+      "name": "telekinesis",
+      "graphic": "0x376A",
+      "type": "fixed",
+      "sound": "0x1F5",
+      "attach": "spell_telekinesis"
+    },
+    {
+      "name": "magic trap",
+      "graphic": "0x376A",
+      "type": "fixed",
+      "sound": "0x1EF",
+      "attach": "spell_magic_trap"
+    },
+    {
+      "name": "remove trap",
+      "graphic": "0x376A",
+      "type": "fixed",
+      "sound": "0x1F0",
+      "attach": "spell_remove_trap"
+    },
+    {
+      "name": "wall of stone",
+      "graphic": "0x376A",
+      "type": "fixed",
+      "sound": "0x1F6",
+      "attach": "spell_wall_of_stone"
+    },
+    {
+      "name": "fire field",
+      "items": [
+        "0x398C",
+        "0x3996"
+      ],
+      "attach": "field_fire"
+    },
+    {
+      "name": "poison field",
+      "items": [
+        "0x3915",
+        "0x3922"
+      ],
+      "attach": "field_poison"
+    },
+    {
+      "name": "paralyze field",
+      "items": [
+        "0x3967",
+        "0x3979"
+      ],
+      "attach": "field_paralyze"
+    },
+    {
+      "name": "energy field",
+      "items": [
+        "0x3946",
+        "0x3956"
+      ],
+      "attach": "field_energy"
+    },
+    {
+      "name": "earthquake",
+      "sound": "0x220",
+      "caster": "self",
+      "area": { "base": 1, "perMagery": 15 },
+      "impact": "spell_earthquake",
+      "impactHeight": 0
+    },
+    {
+      "name": "earthquake (others)",
+      "sound": "0x220",
+      "caster": "others",
+      "impact": "spell_earthquake_rumble",
+      "impactHeight": 0
+    },
+    { "name": "bless aura", "buff": "Bless", "attach": "buff_bless" },
+    { "name": "curse aura", "buff": "Curse", "attach": "buff_curse" },
+    { "name": "strength aura", "buff": "Strength", "attach": "buff_strength" },
+    { "name": "agility aura", "buff": "Agility", "attach": "buff_agility" },
+    { "name": "cunning aura", "buff": "Cunning", "attach": "buff_cunning" },
+    { "name": "weaken aura", "buff": "Weaken", "attach": "buff_weaken" },
+    { "name": "clumsy aura", "buff": "Clumsy", "attach": "buff_clumsy" },
+    { "name": "feeblemind aura", "buff": "FeebleMind", "attach": "buff_feeblemind" },
+    { "name": "poison aura", "buff": "Poison", "attach": "buff_poison" },
+    { "name": "paralyze aura", "buff": "Paralyze", "attach": "buff_paralyze" },
+    {
+      "name": "small forge",
+      "items": [
+        "0xFB1"
+      ],
+      "attach": "forge_small"
+    },
+    {
+      "name": "large forge west, north end",
+      "items": [
+        "0x199A"
+      ],
+      "attach": "forge_large_end",
+      "offset": [-13, 12]
+    },
+    {
+      "name": "large forge west, middle",
+      "items": [
+        "0x1996"
+      ],
+      "attach": "forge_large",
+      "offset": [-1, -1]
+    },
+    {
+      "name": "large forge west, bellows end",
+      "items": [
+        "0x1992"
+      ],
+      "attach": "forge_large_end",
+      "offset": [8, -12]
+    },
+    {
+      "name": "large forge east, west end",
+      "items": [
+        "0x197A"
+      ],
+      "attach": "forge_large_end",
+      "offset": [15, 15]
+    },
+    {
+      "name": "large forge east, middle",
+      "items": [
+        "0x197E"
+      ],
+      "attach": "forge_large",
+      "offset": [4, 3]
+    },
+    {
+      "name": "large forge east, bellows end",
+      "items": [
+        "0x1982"
+      ],
+      "attach": "forge_large_end",
+      "offset": [-7, -9]
+    },
+    {
+      "name": "large forge east addon, north end",
+      "items": [
+        "0x1986"
+      ],
+      "attach": "forge_large_end",
+      "offset": [-15, 16]
+    },
+    {
+      "name": "large forge east addon, middle",
+      "items": [
+        "0x198A"
+      ],
+      "attach": "forge_large",
+      "offset": [-5, 4]
+    },
+    {
+      "name": "large forge south addon, middle",
+      "items": [
+        "0x19A2"
+      ],
+      "attach": "forge_large",
+      "offset": [0, -2]
+    },
+    {
+      "name": "large forge south addon, bellows end",
+      "items": [
+        "0x199E"
+      ],
+      "attach": "forge_large_end",
+      "offset": [-9, -12]
+    },
+    {
+      "name": "wall sconce (0x09FB)",
+      "items": [
+        "0x09FB",
+        "0x09FD",
+        "0x09FE",
+        "0x09FF"
+      ],
+      "attach": "flame_candle",
+      "height": 5,
+      "offset": [-2, 0]
+    },
+    {
+      "name": "wall sconce (0x0A02)",
+      "items": [
+        "0x0A02",
+        "0x0A03",
+        "0x0A04"
+      ],
+      "attach": "flame_candle",
+      "height": 5,
+      "offset": [1, 0]
+    },
+    {
+      "name": "wall torch (0x0A07)",
+      "items": [
+        "0x0A07",
+        "0x0A08",
+        "0x0A09"
+      ],
+      "attach": "flame_torch",
+      "height": 4,
+      "offset": [3, 0]
+    },
+    {
+      "name": "wall torch (0x0A0C)",
+      "items": [
+        "0x0A0C",
+        "0x0A0D",
+        "0x0A0E"
+      ],
+      "attach": "flame_torch",
+      "height": 4,
+      "offset": [-4, 0]
+    },
+    {
+      "name": "candle (0x0A0F)",
+      "items": [
+        "0x0A0F",
+        "0x0A10",
+        "0x0A11"
+      ],
+      "attach": "flame_candle"
+    },
+    {
+      "name": "torch (0x0A12)",
+      "items": [
+        "0x0A12",
+        "0x0A13",
+        "0x0A14"
+      ],
+      "attach": "flame_torch",
+      "height": 3.5
+    },
+    {
+      "name": "candle (0x0B1A)",
+      "items": [
+        "0x0B1A",
+        "0x0B1B",
+        "0x0B1C"
+      ],
+      "attach": "flame_candle",
+      "height": 5
+    },
+    {
+      "name": "candelabra (0x0B1D)",
+      "items": [
+        "0x0B1D",
+        "0x0B1E",
+        "0x0B1F"
+      ],
+      "attach": "flame_candelabra",
+      "height": 5
+    },
+    {
+      "name": "standing candelabra (0x0B26)",
+      "items": [
+        "0x0B26",
+        "0x0B27",
+        "0x0B28"
+      ],
+      "attach": "flame_candelabra_standing",
+      "height": 18,
+      "offset": [1, 0]
+    },
+    {
+      "name": "candle (0x142C)",
+      "items": [
+        "0x142C",
+        "0x142D",
+        "0x142E"
+      ],
+      "attach": "flame_candle",
+      "height": 3,
+      "offset": [-7, 0]
+    },
+    {
+      "name": "candle (0x1430)",
+      "items": [
+        "0x1430",
+        "0x1431",
+        "0x1432"
+      ],
+      "attach": "flame_candle",
+      "height": 2
+    },
+    {
+      "name": "candle (0x1434)",
+      "items": [
+        "0x1434",
+        "0x1435",
+        "0x1436"
+      ],
+      "attach": "flame_candle",
+      "height": 2.5,
+      "offset": [6, 0]
+    },
+    {
+      "name": "skull with candle (0x1854)",
+      "items": [
+        "0x1854",
+        "0x1855",
+        "0x1856",
+        "0x1858",
+        "0x1859",
+        "0x185A"
+      ],
+      "attach": "flame_candle",
+      "height": 3.5
+    },
+    {
+      "name": "candle of love (0x1C14)",
+      "items": [
+        "0x1C14",
+        "0x1C15"
+      ],
+      "attach": "flame_candle",
+      "height": 4,
+      "offset": [-1, 0]
+    },
+    {
+      "name": "holiday candle (0x236E)",
+      "items": [
+        "0x236E",
+        "0x236F",
+        "0x2370",
+        "0x2371",
+        "0x2372",
+        "0x2373"
+      ],
+      "attach": "flame_candle",
+      "height": 13
+    },
+    {
+      "name": "wall torch (0x3D94)",
+      "items": [
+        "0x3D94",
+        "0x3D95",
+        "0x3D96"
+      ],
+      "attach": "flame_torch",
+      "height": 15,
+      "offset": [3, 0]
+    },
+    {
+      "name": "wall torch (0x3D98)",
+      "items": [
+        "0x3D98",
+        "0x3D99",
+        "0x3D9A"
+      ],
+      "attach": "flame_torch",
+      "height": 15,
+      "offset": [-4, 0]
+    },
+    {
+      "name": "lantern (0x0A15)",
+      "items": [
+        "0x0A15",
+        "0x0A16",
+        "0x0A17"
+      ],
+      "attach": "flame_lamp",
+      "height": 1.5,
+      "offset": [9, 0]
+    },
+    {
+      "name": "held lantern",
+      "items": [
+        "0x0A15",
+        "0x0A16",
+        "0x0A17",
+        "0x0A22",
+        "0x0A23",
+        "0x0A24"
+      ],
+      "attach": "flame_lantern_held",
+      "height": 12,
+      "held": true
+    },
+    {
+      "name": "hanging lantern (0x0A1A)",
+      "items": [
+        "0x0A1A",
+        "0x0A1B",
+        "0x0A1C"
+      ],
+      "attach": "flame_lamp",
+      "height": 1.5,
+      "offset": [-10, 0]
+    },
+    {
+      "name": "lantern (0x0A22)",
+      "items": [
+        "0x0A22",
+        "0x0A23",
+        "0x0A24"
+      ],
+      "attach": "flame_lamp",
+      "height": 0.5,
+      "offset": [-1, 0]
+    },
+    {
+      "name": "lamp post (0x0B20)",
+      "items": [
+        "0x0B20",
+        "0x0B22",
+        "0x0B24"
+      ],
+      "attach": "flame_lamp_post",
+      "height": 13.5
+    },
+    {
+      "name": "stone lantern (0x24BF)",
+      "items": [
+        "0x24BF"
+      ],
+      "attach": "flame_lamp",
+      "height": 9,
+      "offset": [-2, 0]
+    },
+    {
+      "name": "paper lantern (0x24BB)",
+      "items": [
+        "0x24BB",
+        "0x24BD",
+        "0x24C9"
+      ],
+      "attach": "flame_lamp"
+    },
+    {
+      "name": "paper lantern on a stand (0x24C1)",
+      "items": [
+        "0x24C1",
+        "0x24C5"
+      ],
+      "attach": "flame_lamp",
+      "height": 12,
+      "offset": [-6, 0]
+    },
+    {
+      "name": "paper lantern on a stand (0x24C3)",
+      "items": [
+        "0x24C3",
+        "0x24C7"
+      ],
+      "attach": "flame_lamp",
+      "height": 12
+    },
+    {
+      "name": "heating stand (0x1849)",
+      "items": [
+        "0x1849",
+        "0x184A",
+        "0x184B",
+        "0x184C",
+        "0x184D",
+        "0x184E",
+        "0x184F",
+        "0x1850"
+      ],
+      "attach": "flame_candle",
+      "height": 2,
+      "offset": [-1, 0]
+    },
+    {
+      "name": "brazier (0x0E31)",
+      "items": [
+        "0x0E31",
+        "0x0E32",
+        "0x0E33"
+      ],
+      "attach": "fire_brazier",
+      "height": 4
+    },
+    {
+      "name": "tall brazier (0x19AA)",
+      "items": [
+        "0x19AA"
+      ],
+      "attach": "fire_brazier",
+      "height": 15,
+      "offset": [1, 0]
+    },
+    {
+      "name": "brazier bowl (0x19BB)",
+      "items": [
+        "0x19BB"
+      ],
+      "attach": "fire_brazier"
+    },
+    {
+      "name": "dragon brazier (0x194D)",
+      "items": [
+        "0x194D"
+      ],
+      "attach": "fire_brazier",
+      "height": 2,
+      "offset": [1, 0]
+    },
+    {
+      "name": "campfire (0x0DE3)",
+      "items": [
+        "0x0DE3",
+        "0x0DE4",
+        "0x0DE5",
+        "0x0DE6",
+        "0x0DE7",
+        "0x0DE8"
+      ],
+      "attach": "fire_camp",
+      "offset": [1, 5]
+    },
+    {
+      "name": "fire pit (0x0FAC)",
+      "items": [
+        "0x0FAC"
+      ],
+      "attach": "fire_camp"
+    },
+    {
+      "name": "fire pit (0x29FD)",
+      "items": [
+        "0x29FD",
+        "0x29FE",
+        "0x29FF",
+        "0x2A00",
+        "0x2A01",
+        "0x2A02",
+        "0x2A03",
+        "0x2A04"
+      ],
+      "attach": "fire_camp",
+      "offset": [0, -11]
+    },
+    {
+      "name": "sandstone fireplace, east (0x0475)",
+      "items": [
+        "0x0475",
+        "0x0476",
+        "0x0477",
+        "0x0478",
+        "0x0479",
+        "0x047A"
+      ],
+      "attach": "fire_hearth_east",
+      "height": 7,
+      "offset": [13, 0]
+    },
+    {
+      "name": "sandstone fireplace, south (0x047B)",
+      "items": [
+        "0x047B",
+        "0x047C",
+        "0x047D",
+        "0x047E",
+        "0x047F",
+        "0x0480"
+      ],
+      "attach": "fire_hearth_south",
+      "height": 7,
+      "offset": [-14, 0]
+    },
+    {
+      "name": "gray brick fireplace, east (0x0937)",
+      "items": [
+        "0x0937",
+        "0x0938",
+        "0x0939",
+        "0x093A",
+        "0x093B",
+        "0x093C"
+      ],
+      "attach": "fire_hearth_east",
+      "height": 7,
+      "offset": [13, 0]
+    },
+    {
+      "name": "gray brick fireplace, south (0x0945)",
+      "items": [
+        "0x0945",
+        "0x0946",
+        "0x0947",
+        "0x0948",
+        "0x0949",
+        "0x094A"
+      ],
+      "attach": "fire_hearth_south",
+      "height": 7,
+      "offset": [-14, 0]
+    },
+    {
+      "name": "stone fireplace, east (0x0953)",
+      "items": [
+        "0x0953",
+        "0x0954",
+        "0x0955",
+        "0x0956",
+        "0x0957",
+        "0x0958"
+      ],
+      "attach": "fire_hearth_east",
+      "height": 7,
+      "offset": [13, 0]
+    },
+    {
+      "name": "stone fireplace, south (0x0961)",
+      "items": [
+        "0x0961",
+        "0x0962",
+        "0x0963",
+        "0x0964",
+        "0x0965",
+        "0x0966"
+      ],
+      "attach": "fire_hearth_south",
+      "height": 7,
+      "offset": [-14, 0]
+    },
+    {
+      "name": "hearth of home fire, east (0x2352)",
+      "items": [
+        "0x2352",
+        "0x2353",
+        "0x2354",
+        "0x2355",
+        "0x2356",
+        "0x2357"
+      ],
+      "attach": "fire_hearth_east",
+      "height": 7,
+      "offset": [13, 0]
+    },
+    {
+      "name": "hearth of home fire, south (0x2360)",
+      "items": [
+        "0x2360",
+        "0x2361",
+        "0x2362",
+        "0x2363",
+        "0x2364",
+        "0x2365"
+      ],
+      "attach": "fire_hearth_south",
+      "height": 7,
+      "offset": [-14, 0]
+    },
+    {
+      "name": "oven, east (stone 0x092B, sandstone 0x0461)",
+      "items": [
+        "0x092B",
+        "0x0461"
+      ],
+      "attach": "oven_east",
+      "height": 3,
+      "offset": [19, -1]
+    },
+    {
+      "name": "oven, south (stone 0x0930, sandstone 0x046F)",
+      "items": [
+        "0x0930",
+        "0x046F"
+      ],
+      "attach": "oven_south",
+      "height": 3,
+      "offset": [-19, -1]
+    },
+    {
+      "name": "chimney smoke, fireplaces and hearths opening east",
+      "items": [
+        "0x0475",
+        "0x0476",
+        "0x0477",
+        "0x0478",
+        "0x0479",
+        "0x047A",
+        "0x0937",
+        "0x0938",
+        "0x0939",
+        "0x093A",
+        "0x093B",
+        "0x093C",
+        "0x0953",
+        "0x0954",
+        "0x0955",
+        "0x0956",
+        "0x0957",
+        "0x0958",
+        "0x2352",
+        "0x2353",
+        "0x2354",
+        "0x2355",
+        "0x2356",
+        "0x2357"
+      ],
+      "attach": "chimney_smoke",
+      "height": 33,
+      "offset": [5, 20],
+      "chimney": true
+    },
+    {
+      "name": "chimney smoke, fireplaces and hearths opening south",
+      "items": [
+        "0x047B",
+        "0x047C",
+        "0x047D",
+        "0x047E",
+        "0x047F",
+        "0x0480",
+        "0x0945",
+        "0x0946",
+        "0x0947",
+        "0x0948",
+        "0x0949",
+        "0x094A",
+        "0x0961",
+        "0x0962",
+        "0x0963",
+        "0x0964",
+        "0x0965",
+        "0x0966",
+        "0x2360",
+        "0x2361",
+        "0x2362",
+        "0x2363",
+        "0x2364",
+        "0x2365"
+      ],
+      "attach": "chimney_smoke",
+      "height": 32.5,
+      "offset": [-5, 20],
+      "chimney": true
+    },
+    {
+      "name": "chimney smoke, ovens east (stone 0x092B, sandstone 0x0461)",
+      "items": [
+        "0x092B",
+        "0x0461"
+      ],
+      "attach": "chimney_smoke",
+      "height": 35,
+      "offset": [5, 20],
+      "chimney": true
+    },
+    {
+      "name": "chimney smoke, ovens south (stone 0x0930, sandstone 0x046F)",
+      "items": [
+        "0x0930",
+        "0x046F"
+      ],
+      "attach": "chimney_smoke",
+      "height": 35,
+      "offset": [-5, 20],
+      "chimney": true
+    }
+  ]
+}

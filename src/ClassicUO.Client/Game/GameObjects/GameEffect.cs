@@ -179,6 +179,7 @@ namespace ClassicUO.Game.GameObjects
         public override void Destroy()
         {
             _manager?.Remove(this);
+            StopParticles();
 
             AnimIndex = 0;
             Source = null;

@@ -68,6 +68,9 @@ namespace ClassicUO.Game.UI.Gumps
         private bool _mapMarkersLoaded;
         private List<string> _hiddenZoneFiles;
         private ZoneSets _zoneSets = new ZoneSets();
+        private FileSystemWatcher _zoneWatcher;
+        private volatile bool _zonesChangedOnDisk;
+        private long _zonesChangedAt;
         private SpriteFont _markerFont = Fonts.Map1;
         private int _markerFontIndex = 1;
         private readonly Dictionary<string, ContextMenuItemEntry> _options = new Dictionary<string, ContextMenuItemEntry>();
@@ -120,8 +123,52 @@ namespace ClassicUO.Game.UI.Gumps
 
             LoadMarkers();
             LoadZones();
+            StartZoneWatcher();
 
             BuildGump();
+        }
+
+        /// <summary>
+        /// Watches Data/Client for *.zones.json changes so that zone files written by
+        /// external tools (e.g. assistant plugins) show up without a manual "Reload zones".
+        /// </summary>
+        private void StartZoneWatcher()
+        {
+            try
+            {
+                if (!Directory.Exists(_mapFilesPath))
+                {
+                    return;
+                }
+
+                _zoneWatcher = new FileSystemWatcher(_mapFilesPath, "*.json")
+                {
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
+                    IncludeSubdirectories = false
+                };
+
+                FileSystemEventHandler onChange = (s, e) => OnZoneFileChanged(e.Name);
+                _zoneWatcher.Changed += onChange;
+                _zoneWatcher.Created += onChange;
+                _zoneWatcher.Deleted += onChange;
+                _zoneWatcher.Renamed += (s, e) => { OnZoneFileChanged(e.OldName); OnZoneFileChanged(e.Name); };
+                _zoneWatcher.EnableRaisingEvents = true;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"Zone file watcher disabled: {ex.Message}");
+                _zoneWatcher = null;
+            }
+        }
+
+        private void OnZoneFileChanged(string name)
+        {
+            if (name != null && name.EndsWith(".zones.json", StringComparison.OrdinalIgnoreCase))
+            {
+                // Runs on a thread-pool thread: only flag it, the reload happens in Update().
+                Interlocked.Exchange(ref _zonesChangedAt, Environment.TickCount64);
+                _zonesChangedOnDisk = true;
+            }
         }
 
         public override GumpType GumpType => GumpType.WorldMap;
@@ -538,6 +585,13 @@ namespace ClassicUO.Game.UI.Gumps
             if (_map.Index != World.MapIndex && !_freeView)
                 ChangeMap(World.MapIndex);
 
+            // Debounce: writers usually touch a file several times in a row.
+            if (_zonesChangedOnDisk && Environment.TickCount64 - Interlocked.Read(ref _zonesChangedAt) > 500)
+            {
+                _zonesChangedOnDisk = false;
+                LoadZones(quiet: true);
+            }
+
             World.WMapManager.RequestServerPartyGuildInfo();
         }
 
@@ -700,6 +754,13 @@ namespace ClassicUO.Game.UI.Gumps
 
         public override void Dispose()
         {
+            if (_zoneWatcher != null)
+            {
+                _zoneWatcher.EnableRaisingEvents = false;
+                _zoneWatcher.Dispose();
+                _zoneWatcher = null;
+            }
+
             SaveSettings();
             World.WMapManager.SetEnable(false);
 
@@ -1367,6 +1428,12 @@ namespace ClassicUO.Game.UI.Gumps
 
             public string Color { get; set; }
 
+            /// <summary>
+            /// Optional. Fills the polygon with this color: a named color or "#RRGGBB" / "#RRGGBBAA".
+            /// Unpatched clients ignore this property, so files stay backwards compatible.
+            /// </summary>
+            public string FillColor { get; set; }
+
             public List<List<int>> Polygon { get; set; }
         }
 
@@ -1380,13 +1447,22 @@ namespace ClassicUO.Game.UI.Gumps
         {
             public string Label;
             public Color Color;
+            public Color? FillColor;
             public Rectangle BoundingRectangle;
             public List<Point> Vertices;
+
+            /// <summary>Fill geometry in world coordinates; each entry is a quad (triangles repeat their last point).</summary>
+            public List<Point[]> FillQuads;
 
             public Zone(ZonesFileZoneData data)
             {
                 Label = data.Label;
-                Color = _colorMap[data.Color];
+                Color = ParseZoneColor(data.Color, Color.White);
+
+                if (!string.IsNullOrWhiteSpace(data.FillColor))
+                {
+                    FillColor = ParseZoneColor(data.FillColor, Color.White);
+                }
 
                 Vertices = new List<Point>();
 
@@ -1408,7 +1484,157 @@ namespace ClassicUO.Game.UI.Gumps
                 }
 
                 BoundingRectangle = new Rectangle(xmin, ymin, xmax - xmin, ymax - ymin);
+
+                if (FillColor.HasValue)
+                {
+                    FillQuads = TriangulatePolygon(Vertices);
+                }
             }
+        }
+
+        /// <summary>
+        /// Accepts the named zone colors plus "#RRGGBB" and "#RRGGBBAA". Unknown values fall back
+        /// instead of throwing, so one bad entry no longer discards the whole zone file.
+        /// </summary>
+        private static Color ParseZoneColor(string value, Color fallback)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return fallback;
+            }
+
+            value = value.Trim();
+
+            if (_colorMap.TryGetValue(value.ToLowerInvariant(), out Color named))
+            {
+                return named;
+            }
+
+            if (value[0] == '#' && (value.Length == 7 || value.Length == 9) &&
+                uint.TryParse(value.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out uint rgba))
+            {
+                if (value.Length == 7)
+                {
+                    rgba = (rgba << 8) | 0xFF;
+                }
+
+                return new Color((byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8), (byte)rgba);
+            }
+
+            Log.Warn($"Unknown zone color '{value}'");
+
+            return fallback;
+        }
+
+        /// <summary>
+        /// Splits a simple polygon into quads for the sprite batcher. A convex 4-gon (the common
+        /// case: rectangles) becomes one quad; anything else is ear-clipped into triangles, each
+        /// stored as a degenerate quad.
+        /// </summary>
+        private static List<Point[]> TriangulatePolygon(List<Point> input)
+        {
+            var result = new List<Point[]>();
+            var pts = new List<Point>(input);
+
+            // Files often repeat the first vertex at the end; drop it.
+            if (pts.Count > 1 && pts[0] == pts[pts.Count - 1])
+            {
+                pts.RemoveAt(pts.Count - 1);
+            }
+
+            if (pts.Count < 3)
+            {
+                return result;
+            }
+
+            static long Cross(Point o, Point a, Point b) =>
+                (long)(a.X - o.X) * (b.Y - o.Y) - (long)(a.Y - o.Y) * (b.X - o.X);
+
+            // Normalize the winding so the convexity tests below have a fixed sign.
+            long area = 0;
+
+            for (int i = 0; i < pts.Count; i++)
+            {
+                Point p = pts[i], q = pts[(i + 1) % pts.Count];
+                area += (long)p.X * q.Y - (long)q.X * p.Y;
+            }
+
+            if (area == 0)
+            {
+                return result;
+            }
+
+            if (area < 0)
+            {
+                pts.Reverse();
+            }
+
+            if (pts.Count == 4 &&
+                Cross(pts[0], pts[1], pts[2]) > 0 && Cross(pts[1], pts[2], pts[3]) > 0 &&
+                Cross(pts[2], pts[3], pts[0]) > 0 && Cross(pts[3], pts[0], pts[1]) > 0)
+            {
+                result.Add(new[] { pts[0], pts[1], pts[2], pts[3] });
+
+                return result;
+            }
+
+            static bool InTriangle(Point p, Point a, Point b, Point c) =>
+                Cross(a, b, p) >= 0 && Cross(b, c, p) >= 0 && Cross(c, a, p) >= 0;
+
+            var idx = new List<int>(Enumerable.Range(0, pts.Count));
+            int guard = pts.Count * pts.Count;
+
+            while (idx.Count > 3 && guard-- > 0)
+            {
+                bool clipped = false;
+
+                for (int i = 0; i < idx.Count; i++)
+                {
+                    Point a = pts[idx[(i + idx.Count - 1) % idx.Count]];
+                    Point b = pts[idx[i]];
+                    Point c = pts[idx[(i + 1) % idx.Count]];
+
+                    if (Cross(a, b, c) <= 0)
+                    {
+                        continue; // reflex or collinear corner
+                    }
+
+                    bool containsOther = false;
+
+                    for (int j = 0; j < idx.Count && !containsOther; j++)
+                    {
+                        Point p = pts[idx[j]];
+
+                        if (p != a && p != b && p != c && InTriangle(p, a, b, c))
+                        {
+                            containsOther = true;
+                        }
+                    }
+
+                    if (containsOther)
+                    {
+                        continue;
+                    }
+
+                    result.Add(new[] { a, b, c, c });
+                    idx.RemoveAt(i);
+                    clipped = true;
+
+                    break;
+                }
+
+                if (!clipped)
+                {
+                    break; // self-intersecting or degenerate: keep what we have
+                }
+            }
+
+            if (idx.Count == 3)
+            {
+                result.Add(new[] { pts[idx[0]], pts[idx[1]], pts[idx[2]], pts[idx[2]] });
+            }
+
+            return result;
         }
 
         private class ZoneSet
@@ -1442,13 +1668,17 @@ namespace ClassicUO.Game.UI.Gumps
         {
             public Dictionary<string, ZoneSet> ZoneSetDict { get; } = new Dictionary<string, ZoneSet>();
 
-            public void AddZoneSetByFileName(World world, string filename, bool hidden)
+            public void AddZoneSetByFileName(World world, string filename, bool hidden, bool quiet = false)
             {
                 try
                 {
                     var zf = System.Text.Json.JsonSerializer.Deserialize(File.ReadAllText(filename), ZonesJsonContext.Default.ZonesFile);
                     ZoneSetDict[filename] = new ZoneSet(zf, filename, hidden);
-                    GameActions.Print(world, string.Format(ResGumps.MapZoneFileLoaded, ZoneSetDict[filename].NiceFileName), 0x3A /* yellow green */);
+
+                    if (!quiet)
+                    {
+                        GameActions.Print(world, string.Format(ResGumps.MapZoneFileLoaded, ZoneSetDict[filename].NiceFileName), 0x3A /* yellow green */);
+                    }
                 }
                 catch (Exception ee)
                 {
@@ -1478,11 +1708,16 @@ namespace ClassicUO.Game.UI.Gumps
             }
         }
 
-        private void LoadZones()
+        private void LoadZones(bool quiet = false)
         {
             Log.Trace("LoadZones()...");
 
             _zoneSets.Clear();
+
+            if (!Directory.Exists(_mapFilesPath))
+            {
+                return;
+            }
 
             foreach (String filename in Directory.GetFiles(_mapFilesPath, "*.zones.json"))
             {
@@ -1491,7 +1726,12 @@ namespace ClassicUO.Game.UI.Gumps
                     _hiddenZoneFiles.FirstOrDefault(x => x.Contains(filename))
                 );
 
-                _zoneSets.AddZoneSetByFileName(World, filename, shouldHide);
+                _zoneSets.AddZoneSetByFileName(World, filename, shouldHide, quiet);
+            }
+
+            if (quiet)
+            {
+                BuildContextMenu(); // keep the per-file show/hide entries in sync
             }
         }
 
@@ -2760,6 +3000,33 @@ namespace ClassicUO.Game.UI.Gumps
             float layerDepth
         )
         {
+            if (zone.FillColor.HasValue && zone.FillQuads != null && zone.FillQuads.Count != 0)
+            {
+                Color fill = zone.FillColor.Value;
+
+                if (fill.A != 0)
+                {
+                    // Opaque 1x1 texture; translucency comes from the hue vector's alpha.
+                    Texture2D fillTexture = SolidColorTextureCache.GetTexture(new Color(fill.R, fill.G, fill.B, (byte)255));
+                    Vector3 fillHue = ShaderHueTranslator.GetHueVector(0, false, fill.A / 255f);
+
+                    foreach (Point[] q in zone.FillQuads)
+                    {
+                        Vector2 p0 = WorldPointToGumpPoint(q[0].X, q[0].Y, x, y, width, height, zoom);
+                        Vector2 p1 = WorldPointToGumpPoint(q[1].X, q[1].Y, x, y, width, height, zoom);
+                        Vector2 p2 = WorldPointToGumpPoint(q[2].X, q[2].Y, x, y, width, height, zoom);
+                        Vector2 p3 = WorldPointToGumpPoint(q[3].X, q[3].Y, x, y, width, height, zoom);
+
+                        batcher.DrawPolygonQuad(fillTexture, p0, p1, p2, p3, fillHue, layerDepth);
+                    }
+                }
+            }
+
+            if (zone.Color.A == 0)
+            {
+                return; // "none": fill only, no outline
+            }
+
             Vector3 hueVector = ShaderHueTranslator.GetHueVector(0);
             Texture2D texture = SolidColorTextureCache.GetTexture(zone.Color);
 

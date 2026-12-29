@@ -166,6 +166,11 @@ namespace ClassicUO.Game.GameObjects
         public Rectangle? MultiInfo;
         public bool Opened;
 
+        // A corpse that has been skinned, and one the server says has hides on it that the client hasn't been
+        // shown, because it was never opened.
+        public bool IsCarved;
+        public bool HasUnseenHides;
+
         public uint Price;
         public bool UsedLayer;
         public bool WantUpdateMulti = true;
@@ -440,6 +445,11 @@ namespace ClassicUO.Game.GameObjects
                 p.Y += (int)(Offset.Y - Offset.Z) + 22;
 
                 p = Client.Game.Scene.Camera.WorldToScreen(p, true);
+
+                if (ObjectHandlesStatus == ObjectHandlesStatus.DISPLAYING)
+                {
+                    p.Y -= NameplateHeight;
+                }
 
                 for (; last != null; last = (TextObject)last.Previous)
                 {

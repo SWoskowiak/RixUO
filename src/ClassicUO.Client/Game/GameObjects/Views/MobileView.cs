@@ -3,6 +3,7 @@
 using ClassicUO.Assets;
 using ClassicUO.Configuration;
 using ClassicUO.Game.Data;
+using ClassicUO.Game.Lighting;
 using ClassicUO.Game.Scenes;
 using ClassicUO.Renderer;
 using ClassicUO.Utility;
@@ -16,6 +17,15 @@ namespace ClassicUO.Game.GameObjects
     internal partial class Mobile
     {
         private const int SIT_OFFSET_Y = 4;
+
+        /// <summary>This character's shadow as drawn, see ObjectShadows.</summary>
+        internal ShadowState ShadowState;
+
+        /// <summary>
+        /// While set, Draw draws only shadows; otherwise none. All characters' shadows are drawn before
+        /// any of them (RenderLists), over the ground they fall on and under every body.
+        /// </summary>
+        internal static bool ShadowPass;
         private static EquipConvData? _equipConvData;
         private static int _characterFrameStartY;
         private static int _startCharacterWaistY;
@@ -47,9 +57,14 @@ namespace ClassicUO.Game.GameObjects
             drawX += 22;
             drawY += 22;
 
-            bool hasShadow = !IsDead && !IsHidden && ProfileManager.CurrentProfile.ShadowsEnabled;
+            bool hasShadow = ShadowPass && !IsDead && !IsHidden && ProfileManager.CurrentProfile.ShadowsEnabled;
 
-            if (World.AuraManager.IsEnabled)
+            if (ShadowPass && !hasShadow)
+            {
+                return false;
+            }
+
+            if (World.AuraManager.IsEnabled && !ShadowPass)
             {
                 World.AuraManager.Draw(
                     batcher,
@@ -230,6 +245,11 @@ namespace ClassicUO.Game.GameObjects
                         animGroupMount = GetGroupForAnimation(this, mountGraphic);
                     }
 
+                    if (ShadowPass)
+                    {
+                        return false;
+                    }
+
                     DrawInternal(
                         batcher,
                         this,
@@ -321,6 +341,11 @@ namespace ClassicUO.Game.GameObjects
                         charSitting
                     );
                 }
+            }
+
+            if (ShadowPass)
+            {
+                return false;
             }
 
             DrawInternal(
@@ -668,6 +693,9 @@ namespace ClassicUO.Game.GameObjects
                 return;
             }
 
+            // Where the character stands, before x and y move to the frame's corner.
+            var feet = new Vector2(x, y);
+
             var frames = Client.Game.UO.Animations.GetAnimationFrames(
                 id,
                 animGroup,
@@ -724,12 +752,17 @@ namespace ClassicUO.Game.GameObjects
 
             if (hasShadow)
             {
-                batcher.DrawShadow(
+                // Cast away from the sun and the lights around them, see ObjectShadows.
+                ObjectShadows.Draw(
+                    batcher,
+                    owner,
                     spriteInfo.Texture,
                     new Vector2(x, y),
                     spriteInfo.UV,
                     mirror,
-                    depth
+                    depth,
+                    feet,
+                    entity != null || !owner.IsMounted // the mount carries it, not its rider
                 );
             }
             else
@@ -786,33 +819,7 @@ namespace ClassicUO.Game.GameObjects
                     {
                         int diffY = (spriteInfo.UV.Height + spriteInfo.Center.Y) - mountOffset;
 
-                        int value = Math.Max(1, diffY);
-                        int count = Math.Max((spriteInfo.UV.Height / value) + 1, 2);
-
-                        rect.Height = Math.Min(value, rect.Height);
-                        int remains = spriteInfo.UV.Height - rect.Height;
-
-                        int tiles = (byte)owner.Direction % 2 == 0 ? 2 : 2;
-
-                        for (int i = 0; i < count; ++i)
-                        {
-                            batcher.Draw(
-                                spriteInfo.Texture,
-                                pos,
-                                rect,
-                                hueVec,
-                                0f,
-                                Vector2.Zero,
-                                1f,
-                                mirror ? SpriteEffects.FlipHorizontally : SpriteEffects.None,
-                                depth + 1f + (i * tiles)
-                            );
-
-                            pos.Y += rect.Height;
-                            rect.Y += rect.Height;
-                            rect.Height = remains;
-                            remains -= rect.Height;
-                        }
+                        DrawSplitAtFeet(batcher, spriteInfo.Texture, pos, rect, diffY, hueVec, mirror, depth);
                     }
 
                     int xx = -spriteInfo.Center.X;

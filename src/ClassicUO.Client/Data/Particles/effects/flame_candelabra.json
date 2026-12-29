@@ -1,0 +1,31 @@
+{
+  "description": "Lit candelabras on tables: lights the room in place of the classic light, with a slow, shallow flicker, and a soft shimmer across the three flames. The bindings lift the anchor to the flames.",
+  "duration": -1,
+  "light": {
+    "radius": 3.5,
+    "color": "#ffc080",
+    "intensity": 1,
+    "flicker": 0.05,
+    "flickerSpeed": 2.5,
+    "fadeIn": 0.3,
+    "fadeOut": 0.3,
+    "z": 0
+  },
+  "emitters": [
+    {
+      "name": "glow",
+      "texture": "soft16",
+      "blend": "additive",
+      "fade": "smooth",
+      "rate": 3,
+      "life": [1, 1.4],
+      "spawn": { "radius": [0, 0.12], "z": [0, 0.5] },
+      "size": [1, 1.2],
+      "color": [
+        { "t": 0, "c": "#ffc87020" },
+        { "t": 1, "c": "#ff802000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.5, 1], [1, 0]]
+    }
+  ]
+}

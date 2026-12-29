@@ -19,7 +19,7 @@ namespace ClassicUO.Renderer.Animations
         public Animations(AnimationsLoader animationLoader, GraphicsDevice device)
         {
             _animationLoader = animationLoader;
-            _atlas = new TextureAtlas(device, 4096, 4096, SurfaceFormat.Color);
+            _atlas = new TextureAtlas(device, 4096, 4096, SurfaceFormat.Color, relief: true);
         }
 
 
@@ -377,7 +377,8 @@ namespace ClassicUO.Renderer.Animations
                         frame.Pixels.AsSpan(),
                         frame.Width,
                         frame.Height,
-                        out spriteInfo.UV
+                        out spriteInfo.UV,
+                        kind: Lighting.ReliefKind.Round
                     );
                 }
             }

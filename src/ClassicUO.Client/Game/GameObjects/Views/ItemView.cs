@@ -136,7 +136,7 @@ namespace ClassicUO.Game.GameObjects
 
             if (!IsMulti && !IsCoin && Amount > 1 && ItemData.IsStackable)
             {
-                DrawStaticAnimated(batcher, graphic, posX - 5, posY - 5, hueVec, false, depth);
+                DrawStaticAnimated(batcher, graphic, posX - 5, posY - 5, hueVec, false, depth, cropFor: this, stackShift: 5);
             }
 
             if (
@@ -148,7 +148,7 @@ namespace ClassicUO.Game.GameObjects
                 hueVec.Z = 0.5f;
             }
 
-            DrawStaticAnimated(batcher, graphic, posX, posY, hueVec, false, depth);
+            DrawStaticAnimated(batcher, graphic, posX, posY, hueVec, false, depth, cropFor: this);
 
             return true;
         }
@@ -411,38 +411,8 @@ namespace ClassicUO.Game.GameObjects
                 Rectangle rect = spriteInfo.UV;
 
                 int diffY = (spriteInfo.UV.Height + spriteInfo.Center.Y);
-                int value = /*!isMounted && diffX <= 44 ? spriteInfo.UV.Height * 2 :*/
-                Math.Max(1, diffY);
-                int count = Math.Max((spriteInfo.UV.Height / value) + 1, 2);
 
-                rect.Height = Math.Min(value, rect.Height);
-                int remains = spriteInfo.UV.Height - rect.Height;
-
-                int tiles = (byte)owner.Direction % 2 == 0 ? 2 : 2;
-
-                for (int i = 0; i < count; ++i)
-                {
-                    //hueVec.Y = 1;
-                    //hueVec.X = 0x44 + (i * 20);
-
-                    batcher.Draw(
-                        spriteInfo.Texture,
-                        pos,
-                        rect,
-                        hueVec,
-                        0f,
-                        Vector2.Zero,
-                        1f,
-                        flipped ? SpriteEffects.FlipHorizontally : SpriteEffects.None,
-                        depth + 1f + (i * tiles)
-                    //depth + (i * tiles) + (owner.PriorityZ * 0.001f)
-                    );
-
-                    pos.Y += rect.Height;
-                    rect.Y += rect.Height;
-                    rect.Height = remains; // Math.Min(value, remains);
-                    remains -= rect.Height;
-                }
+                DrawSplitAtFeet(batcher, spriteInfo.Texture, pos, rect, diffY, hueVec, flipped, depth);
             }
         }
 

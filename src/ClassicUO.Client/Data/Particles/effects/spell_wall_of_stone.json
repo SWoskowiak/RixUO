@@ -1,0 +1,40 @@
+{
+  "description": "Wall of Stone (0x376A with sound 0x1F6, on each stone of the wall): dust bursts from the base and pebbles tumble as the stones rise.",
+  "duration": 0.3,
+  "emitters": [
+    {
+      "name": "dust",
+      "texture": "soft16",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [4, 6],
+      "life": [0.9, 1.4],
+      "spawn": { "radius": [0.2, 0.5], "z": [0, 3] },
+      "velocity": { "speed": [0.3, 0.8], "up": [2, 5], "radial": true },
+      "drag": 1.2,
+      "size": [0.7, 1],
+      "sizeOverLife": [[0, 0.6], [1, 1.5]],
+      "color": [
+        { "t": 0, "c": "#8a7a6099" },
+        { "t": 1, "c": "#5a4a3800" }
+      ],
+      "depthBias": -0.05
+    },
+    {
+      "name": "pebbles",
+      "texture": "px2",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [8, 12],
+      "life": [0.6, 1],
+      "spawn": { "radius": [0, 0.4], "z": [8, 18] },
+      "velocity": { "speed": [0.2, 1], "up": [0, 8], "radial": true },
+      "gravity": 90,
+      "color": [
+        { "t": 0, "c": "#b0a080" },
+        { "t": 1, "c": "#6a5a40" }
+      ],
+      "collision": { "bounce": 0.25, "friction": 0.6 }
+    }
+  ]
+}

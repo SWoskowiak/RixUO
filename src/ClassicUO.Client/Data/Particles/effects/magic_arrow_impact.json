@@ -1,0 +1,45 @@
+{
+  "description": "Where a Magic Arrow lands: a small spray of sparks and a quick flash.",
+  "duration": 0.1,
+  "light": {
+    "radius": 2.2,
+    "color": "#ffa050",
+    "intensity": 1,
+    "life": 0.35,
+    "intensityOverLife": [[0, 1], [1, 0]]
+  },
+  "emitters": [
+    {
+      "name": "sparks",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [12, 16],
+      "life": [0.25, 0.5],
+      "spawn": { "radius": [0, 0.1], "z": [0, 2] },
+      "velocity": { "speed": [1, 3], "up": [5, 20], "radial": true },
+      "gravity": 70,
+      "drag": 1,
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.4, "c": "#ffb050" },
+        { "t": 1, "c": "#c0300000" }
+      ],
+      "colorSteps": 4,
+      "collision": { "bounce": 0.3, "friction": 0.5 }
+    },
+    {
+      "name": "flash",
+      "texture": "soft8",
+      "blend": "additive",
+      "burst": [1],
+      "life": [0.15, 0.2],
+      "spawn": { "z": [1, 1] },
+      "size": [1.2, 1.4],
+      "color": [
+        { "t": 0, "c": "#ffd090" },
+        { "t": 1, "c": "#ff602000" }
+      ]
+    }
+  ]
+}

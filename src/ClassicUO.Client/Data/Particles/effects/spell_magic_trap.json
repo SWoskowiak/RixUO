@@ -1,0 +1,46 @@
+{
+  "description": "Magic Trap (0x376A with sound 0x1EF, round the container): red-orange runes turn about it and sparks wink out.",
+  "duration": 0.4,
+  "light": {
+    "radius": 2,
+    "color": "#ff6a30",
+    "intensity": 0.9,
+    "life": 0.9,
+    "intensityOverLife": [[0, 0], [0.2, 1], [1, 0]],
+    "z": 3
+  },
+  "emitters": [
+    {
+      "name": "runes",
+      "texture": "plus3",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [8, 10],
+      "life": [0.6, 0.9],
+      "spawn": { "radius": [0.45, 0.5], "z": [1, 2] },
+      "velocity": { "orbit": [240, 280] },
+      "color": [
+        { "t": 0, "c": "#ffe0c0" },
+        { "t": 0.4, "c": "#ff7030" },
+        { "t": 1, "c": "#a0200000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.15, 1], [0.75, 1], [1, 0]],
+      "brightness": 1.3
+    },
+    {
+      "name": "sparks",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [14, 18],
+      "life": [0.3, 0.6],
+      "spawn": { "radius": [0, 0.4], "z": [0, 6] },
+      "velocity": { "speed": [0.3, 1], "up": [3, 8], "radial": true },
+      "drag": 2,
+      "color": [
+        { "t": 0, "c": "#ffd0a0" },
+        { "t": 1, "c": "#ff402000" }
+      ]
+    }
+  ]
+}

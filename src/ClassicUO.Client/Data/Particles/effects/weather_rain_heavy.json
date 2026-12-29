@@ -1,0 +1,63 @@
+{
+  "description": "Heavy rain over the whole view: long fast streaks that splash droplets, plus finer rain that leaves ripples.",
+  "duration": -1,
+  "emitters": [
+    {
+      "name": "drops",
+      "texture": "streak10",
+      "blend": "alpha",
+      "rate": 1300,
+      "life": [1],
+      "spawn": { "shape": "view", "z": [60, 100] },
+      "velocity": { "speed": [5.5, 7], "angle": [172, 182], "up": [-240, -210] },
+      "color": [
+        { "t": 0, "c": "#9fb8dcaa" },
+        { "t": 1, "c": "#9fb8dcaa" }
+      ],
+      "collision": { "onGround": "die", "walls": false },
+      "onHit": { "emitter": "splash", "chance": 0.35 }
+    },
+    {
+      "name": "fine",
+      "texture": "streak6",
+      "blend": "alpha",
+      "rate": 900,
+      "life": [1],
+      "spawn": { "shape": "view", "z": [50, 90] },
+      "velocity": { "speed": [5, 6.5], "angle": [172, 182], "up": [-220, -190] },
+      "color": [
+        { "t": 0, "c": "#aac4e680" },
+        { "t": 1, "c": "#aac4e680" }
+      ],
+      "collision": { "onGround": "die", "walls": false },
+      "onHit": { "emitter": "ripple", "chance": 0.5 }
+    },
+    {
+      "name": "splash",
+      "texture": "px1",
+      "blend": "alpha",
+      "burst": [2, 3],
+      "life": [0.18, 0.3],
+      "spawn": { "radius": [0, 0.05] },
+      "velocity": { "speed": [0.4, 1], "up": [14, 26], "radial": true },
+      "gravity": 160,
+      "color": [
+        { "t": 0, "c": "#d0e0f8cc" },
+        { "t": 1, "c": "#d0e0f866" }
+      ]
+    },
+    {
+      "name": "ripple",
+      "texture": "ripple",
+      "frames": 3,
+      "blend": "alpha",
+      "burst": [1],
+      "life": [0.22, 0.32],
+      "color": [
+        { "t": 0, "c": "#c4d6f0b0" },
+        { "t": 1, "c": "#c4d6f0b0" }
+      ],
+      "alphaOverLife": [[0, 1], [0.7, 1], [1, 0]]
+    }
+  ]
+}

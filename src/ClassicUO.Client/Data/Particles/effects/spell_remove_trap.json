@@ -1,0 +1,46 @@
+{
+  "description": "Remove Trap (0x376A with sound 0x1F0, on the container): a white-blue fizzle and a puff as the trap is undone.",
+  "duration": 0.3,
+  "light": {
+    "radius": 1.8,
+    "color": "#c0d8ff",
+    "intensity": 0.7,
+    "life": 0.6,
+    "intensityOverLife": [[0, 1], [1, 0]],
+    "z": 3
+  },
+  "emitters": [
+    {
+      "name": "fizzle",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [18, 24],
+      "life": [0.3, 0.6],
+      "spawn": { "radius": [0, 0.35], "z": [0, 6] },
+      "velocity": { "speed": [0, 0.4], "up": [6, 14] },
+      "turbulence": 6,
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 1, "c": "#80a8ff00" }
+      ]
+    },
+    {
+      "name": "puff",
+      "texture": "soft16",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [3, 4],
+      "life": [0.6, 0.9],
+      "spawn": { "radius": [0, 0.2], "z": [2, 5] },
+      "velocity": { "up": [3, 6] },
+      "size": [0.6, 0.8],
+      "sizeOverLife": [[0, 0.6], [1, 1.4]],
+      "color": [
+        { "t": 0, "c": "#a0a8b880" },
+        { "t": 1, "c": "#60687800" }
+      ],
+      "depthBias": -0.05
+    }
+  ]
+}

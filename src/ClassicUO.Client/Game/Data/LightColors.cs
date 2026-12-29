@@ -4,6 +4,7 @@ using ClassicUO.Utility;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Microsoft.Xna.Framework;
 
 namespace ClassicUO.Game.Data
 {
@@ -447,6 +448,33 @@ namespace ClassicUO.Game.Data
             }
         }
 
+        private static Vector3[] _tints = Array.Empty<Vector3>();
+
+        /// <summary>
+        /// The colour of light a light shader (as <see cref="GetHue"/> gives it, 1 the first) shines at
+        /// its bright middle, its strongest part 1; white for none.
+        /// </summary>
+        internal static Vector3 Tint(int shader) => shader > 0 && shader <= _tints.Length ? _tints[shader - 1] : Vector3.One;
+
+        private static void ReadTints(uint[] buffer, int count)
+        {
+            _tints = new Vector3[count];
+
+            for (int s = 0; s < count; s++)
+            {
+                Vector3 sum = Vector3.Zero;
+
+                for (int i = 16; i < 32; i++)
+                {
+                    uint c = buffer[s * 32 + i];
+                    sum += new Vector3(c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF);
+                }
+
+                float most = Math.Max(sum.X, Math.Max(sum.Y, sum.Z));
+                _tints[s] = most <= 0f ? Vector3.One : sum / most;
+            }
+        }
+
         internal static void CreateLightTextures(uint[] buffer, int count)
         {
             MakeDefaultShaders(count);
@@ -476,6 +504,8 @@ namespace ClassicUO.Game.Data
                         ((lightCurveTables[(uint) entry.Value.RedCurve][i] * r) / 31);
                 }
             }
+
+            ReadTints(buffer, Math.Min(count, buffer.Length / 32));
         }
 
         public enum LightShaderCurve

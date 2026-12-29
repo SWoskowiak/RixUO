@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: BSD-2-Clause
+
+using System.Collections.Generic;
+using ClassicUO.Assets;
+using ClassicUO.Game.GameObjects;
+
+namespace ClassicUO.Game.Materials
+{
+    /// <summary>The land, statics, house parts and items on the ground of the loaded map, as tile pieces.</summary>
+    internal sealed class WorldTilePieces : ITilePieceSource
+    {
+        private readonly World _world;
+        private readonly MaterialLibrary _library;
+        private int _mapIndex = -1;
+        private int _mapChanges;
+
+        public WorldTilePieces(World world, MaterialLibrary library)
+        {
+            _world = world;
+            _library = library;
+        }
+
+        public int Version
+        {
+            get
+            {
+                if (_world.MapIndex != _mapIndex)
+                {
+                    _mapIndex = _world.MapIndex;
+                    _mapChanges++;
+                }
+
+                return _library.Version * 64 + (_mapChanges & 63);
+            }
+        }
+
+        public void Collect(int x, int y, List<TilePiece> into)
+        {
+            if (_world.Map == null)
+            {
+                return;
+            }
+
+            GameObject first = _world.Map.GetTile(x, y, false);
+            int houseTop = HouseTop(first);
+
+            for (GameObject o = first; o != null; o = o.TNext)
+            {
+                if (o.IsDestroyed)
+                {
+                    continue;
+                }
+
+                switch (o)
+                {
+                    case Land land:
+                        into.Add(new TilePiece
+                        {
+                            IsLand = true,
+                            Z = land.IsStretched ? land.AverageZ : land.Z,
+                            Material = _library.Land(land.Graphic),
+                            IsSurface = true
+                        });
+
+                        break;
+
+                    // A rock or plant of the map left under a house stays out: the house stands over it.
+                    case Static s when !Buried(s, houseTop):
+                        Add(into, s.Graphic, s.Z, ref s.ItemData);
+
+                        break;
+
+                    // A pre-built house's pieces are flagged too (don't remove): only skip what is not really there.
+                    case Multi m when m.IsPlaced:
+                        Add(into, m.Graphic, m.Z, ref m.ItemData);
+
+                        break;
+
+                    case Item item when item.OnGround && !item.IsMulti:
+                        Add(into, item.Graphic, item.Z, ref item.ItemData, isItem: true);
+
+                        break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The top of the highest piece of a house (or other multi) on the tile whose objects start
+        /// at <paramref name="first"/>, roofs aside: a floor, a step, a wall. int.MinValue when none
+        /// stands there.
+        /// </summary>
+        internal static int HouseTop(GameObject first)
+        {
+            int top = int.MinValue;
+
+            for (GameObject o = first; o != null; o = o.TNext)
+            {
+                if (o is Multi m && !m.IsDestroyed && m.IsPlaced && !m.ItemData.IsRoof)
+                {
+                    top = System.Math.Max(top, m.Z + System.Math.Max(1, (int)m.ItemData.Height));
+                }
+            }
+
+            return top;
+        }
+
+        /// <summary>
+        /// Whether a static of the map was on the land before a house was placed over it (a rock, a
+        /// weed): it starts below the top of a house piece on its tile. Such statics are not drawn
+        /// and do not stop light. Water is never buried (a boat floats over it).
+        /// </summary>
+        internal static bool IsBuried(Static s)
+        {
+            if (s == null || s.ItemData.IsWet || s.World?.Map == null)
+            {
+                return false;
+            }
+
+            return Buried(s, HouseTop(s.World.Map.GetTile(s.X, s.Y, false)));
+        }
+
+        private static bool Buried(Static s, int houseTop) => !s.ItemData.IsWet && s.Z < houseTop;
+
+        /// <summary>
+        /// Whether something placed (an item, not part of the map or a house) stops light on its own
+        /// tile: never. Placed doors, walls and windows stand on an edge and still do; a potted plant
+        /// is shade-giving foliage only when it grows on the map.
+        /// </summary>
+        internal static LightBlock ItemBlock(LightBlock block) => block == LightBlock.Centre ? LightBlock.None : block;
+
+        private void Add(List<TilePiece> into, ushort graphic, sbyte z, ref StaticTiles data, bool isItem = false)
+        {
+            ref readonly StaticMaterial m = ref _library.Static(graphic);
+            int height = data.IsBridge ? data.Height / 2 : data.Height;
+            LightBlock block = isItem ? ItemBlock(m.Block) : m.Block;
+
+            into.Add(new TilePiece
+            {
+                Z = z,
+                Height = (byte)height,
+                Material = m.Material,
+                Block = block,
+                Edge = m.Edge,
+                Light = m.Light,
+                Sill = m.Sill,
+                Head = m.Head,
+                // Floors, and flat things lying on them (rugs) that a foot lands on first.
+                IsSurface = data.IsSurface || (data.IsBackground && data.Height <= 2 && !data.IsRoof),
+                IsRoof = data.IsRoof,
+                // Part of the map or a house, flat: a storey's floor (TileGrid.HouseFloorUnder). Not
+                // furniture: a flat-topped stand a candle sits on is no storey.
+                IsFloor = !isItem && data.IsSurface && !data.IsRoof && height <= TileGrid.FLOOR_HEIGHT,
+                // Wall torches and sconces are see-through in tiledata; fireplaces are walls.
+                WallLight = data.IsLight && (data.IsTransparent || data.IsWall),
+                IsDoor = data.IsDoor
+            });
+        }
+    }
+}

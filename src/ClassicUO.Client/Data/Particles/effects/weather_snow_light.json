@@ -1,0 +1,42 @@
+{
+  "description": "Light snow over the whole view: single-pixel flakes drift down, settle on whatever they land on and melt away a few seconds later.",
+  "duration": -1,
+  "emitters": [
+    {
+      "name": "flakes",
+      "texture": "px1",
+      "blend": "alpha",
+      "rate": 30,
+      "life": [9, 11],
+      "spawn": { "shape": "view", "z": [50, 90] },
+      "velocity": { "speed": [0.2, 0.6], "angle": [150, 210], "up": [-14, -10] },
+      "gravity": 11,
+      "drag": 0.8,
+      "turbulence": 1.2,
+      "color": [
+        { "t": 0, "c": "#f4f8ffdd" },
+        { "t": 1, "c": "#f4f8ffdd" }
+      ],
+      "alphaOverLife": [[0, 1], [0.85, 1], [1, 0]],
+      "collision": { "onGround": "stick", "walls": false }
+    },
+    {
+      "name": "big flakes",
+      "texture": "px2",
+      "blend": "alpha",
+      "rate": 10,
+      "life": [8, 10],
+      "spawn": { "shape": "view", "z": [50, 90] },
+      "velocity": { "speed": [0.2, 0.6], "angle": [150, 210], "up": [-16, -12] },
+      "gravity": 14,
+      "drag": 0.8,
+      "turbulence": 1,
+      "color": [
+        { "t": 0, "c": "#ffffffee" },
+        { "t": 1, "c": "#ffffffee" }
+      ],
+      "alphaOverLife": [[0, 1], [0.85, 1], [1, 0]],
+      "collision": { "onGround": "stick", "walls": false }
+    }
+  ]
+}

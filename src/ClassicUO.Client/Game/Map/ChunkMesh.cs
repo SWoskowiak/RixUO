@@ -7,6 +7,7 @@ using ClassicUO.Configuration;
 using ClassicUO.Game.Data;
 using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.Managers;
+using ClassicUO.Game.Scenes;
 using ClassicUO.IO;
 using ClassicUO.Renderer;
 using Microsoft.Xna.Framework;
@@ -262,7 +263,7 @@ namespace ClassicUO.Game.Map
             if (!staticObj.AllowedToDraw || staticObj.IsDestroyed)
                 return;
 
-            CountStaticLike(ref staticObj.ItemData, staticObj.Graphic);
+            CountStaticLike(staticObj, ref staticObj.ItemData, staticObj.Graphic);
         }
 
         private void CountMulti(Multi multi)
@@ -273,16 +274,16 @@ namespace ClassicUO.Game.Map
             if (multi.State != 0)
                 return;
 
-            CountStaticLike(ref multi.ItemData, multi.Graphic);
+            CountStaticLike(multi, ref multi.ItemData, multi.Graphic);
         }
 
-        private void CountStaticLike(ref StaticTiles itemData, ushort graphic)
+        private void CountStaticLike(GameObject obj, ref StaticTiles itemData, ushort graphic)
         {
             if (IsStaticExcludedFromMesh(graphic, ref itemData))
                 return;
 
             ref readonly var artInfo = ref Client.Game.UO.Arts.GetArt(graphic);
-            if (artInfo.Texture == null)
+            if (artInfo.Texture == null || CutUnderStorey(obj, artInfo.UV.Height))
                 return;
 
             _staticsBuckets.Count(artInfo.Texture);
@@ -344,7 +345,9 @@ namespace ClassicUO.Game.Map
                         ref land.NormalLeft,
                         ref land.NormalBottom,
                         hueVec,
-                        depth
+                        depth,
+                        land.X,
+                        land.Y
                     );
                     land.InChunkMesh = true;
                 }
@@ -356,7 +359,8 @@ namespace ClassicUO.Game.Map
                         int idx = _landBuckets.GetNextIndex(artInfo.Texture);
                         land.MeshSpriteIndex = idx;
                         Land.WriteQuadAt(idx, artInfo.Texture, artInfo.UV,
-                            baseX, baseY + (land.Z << 2), hueVec, depth);
+                            baseX, baseY + (land.Z << 2), hueVec, depth,
+                            anchor: WorldAnchors.For(land, baseX + 22, baseY + 22));
                         land.InChunkMesh = true;
                     }
                 }
@@ -368,7 +372,8 @@ namespace ClassicUO.Game.Map
                 {
                     int idx = _landBuckets.GetNextIndex(artInfo.Texture);
                     land.MeshSpriteIndex = idx;
-                    Land.WriteQuadAt(idx, artInfo.Texture, artInfo.UV, baseX, baseY, hueVec, depth);
+                    Land.WriteQuadAt(idx, artInfo.Texture, artInfo.UV, baseX, baseY, hueVec, depth,
+                        anchor: WorldAnchors.For(land, baseX + 22, baseY + 22));
                     land.InChunkMesh = true;
                 }
             }
@@ -377,7 +382,15 @@ namespace ClassicUO.Game.Map
         /// <summary>
         /// Checks if a static/multi should be excluded from the chunk mesh.
         /// </summary>
-        private static bool IsStaticExcludedFromMesh(ushort graphic, ref StaticTiles itemData)
+        /// <summary>
+        /// Art taller than a storey, under a floor above, is cut while that floor is drawn and whole
+        /// while it is hidden (see GameObject.CeilingCrop), so it is drawn each frame, not meshed.
+        /// </summary>
+        // Cut by a storey above, or a map static buried under a house (see WorldTilePieces.IsBuried): not meshed.
+        private static bool CutUnderStorey(GameObject obj, int artHeight) =>
+            obj is Static s && Materials.WorldTilePieces.IsBuried(s) || GameObject.CeilingCrop(obj, artHeight, true) > 0;
+
+        internal static bool IsStaticExcludedFromMesh(ushort graphic, ref StaticTiles itemData)
         {
             if (itemData.IsInternal)
                 return true;
@@ -392,6 +405,14 @@ namespace ClassicUO.Game.Map
                 return true;
 
             if (StaticFilters.IsRock(graphic))
+                return true;
+
+            // Flat things drawn in pieces at several depths, see GroundDecal.
+            if (GroundDecal.IsFlat(graphic, in itemData))
+                return true;
+
+            // Round things shaded on their own after the world, see ShapeLighting.
+            if (Lighting.ShapeLighting.Instance.IsShaped(graphic))
                 return true;
 
             return false;
@@ -428,8 +449,11 @@ namespace ClassicUO.Game.Map
             int baseY = (obj.X + obj.Y) * 22 - (obj.Z << 2) - 22;
 
             ref readonly var artInfo = ref Client.Game.UO.Arts.GetArt(graphic);
-            if (artInfo.Texture == null)
+            if (artInfo.Texture == null || CutUnderStorey(obj, artInfo.UV.Height))
                 return;
+
+            // Doors on a front edge of their tile sort in front of what is on it, see DoorDepth.
+            depth += DoorDepth.Bias(graphic, artInfo.UV.Height);
 
             ref var artIndex = ref Client.Game.UO.FileManager.Arts.File.GetValidRefEntry(graphic + 0x4000);
             artIndex.Width = (short)((artInfo.UV.Width >> 1) - 22);
@@ -438,9 +462,12 @@ namespace ClassicUO.Game.Map
             int posX = baseX - artIndex.Width;
             int posY = baseY - artIndex.Height;
 
+            Rectangle uv = artInfo.UV;
+
             int idx = _staticsBuckets.GetNextIndex(artInfo.Texture);
             obj.MeshSpriteIndex = idx;
-            Statics.WriteQuadAt(idx, artInfo.Texture, artInfo.UV, posX, posY, hueVec, depth);
+            Statics.WriteQuadAt(idx, artInfo.Texture, uv, posX, posY, hueVec, depth,
+                anchor: WorldAnchors.For(obj, baseX + 22, baseY + 22));
             obj.InChunkMesh = true;
         }
 
@@ -451,7 +478,7 @@ namespace ClassicUO.Game.Map
             ref YOffsets yOffsets,
             ref Vector3 normalTop, ref Vector3 normalRight,
             ref Vector3 normalLeft, ref Vector3 normalBottom,
-            Vector3 hue, float depth)
+            Vector3 hue, float depth, int tileX, int tileY)
         {
             ref var vertex = ref Land.Vertices[index];
 
@@ -491,6 +518,12 @@ namespace ClassicUO.Game.Map
             vertex.Position0.Z = vertex.Position1.Z = vertex.Position2.Z = vertex.Position3.Z = depth;
 
             vertex.Hue0 = vertex.Hue1 = vertex.Hue2 = vertex.Hue3 = hue;
+
+            // Each corner's own place and height, so every pixel of the slope knows where it is.
+            vertex.World0 = new Vector4(tileX - 0.5f, tileY - 0.5f, yOffsets.Top / 4f, (float)WorldAnchorMode.Ground);
+            vertex.World1 = new Vector4(tileX + 0.5f, tileY - 0.5f, yOffsets.Right / 4f, (float)WorldAnchorMode.Ground);
+            vertex.World2 = new Vector4(tileX - 0.5f, tileY + 0.5f, yOffsets.Left / 4f, (float)WorldAnchorMode.Ground);
+            vertex.World3 = new Vector4(tileX + 0.5f, tileY + 0.5f, yOffsets.Bottom / 4f, (float)WorldAnchorMode.Ground);
 
             Land.Textures[index] = texture;
         }

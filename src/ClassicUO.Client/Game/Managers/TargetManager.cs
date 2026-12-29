@@ -107,6 +107,10 @@ namespace ClassicUO.Game.Managers
         private readonly byte[] _lastDataBuffer = new byte[19];
         private Action<GameObject> _targetCallback;
 
+        // What the next cursor from the server is for, when it was the client that went and asked for it.
+        private const uint ANSWER_WAIT = 2000;
+        private uint _answerSerial;
+        private uint _answerUntil;
 
         public TargetManager(World world) { _world = world; }
 
@@ -140,6 +144,7 @@ namespace ClassicUO.Game.Managers
             ClearTargetingWithoutTargetCancelPacket();
 
             _targetCallback = null;
+            _answerSerial = 0;
 
             TargetingState = 0;
             _targetCursorId = 0;
@@ -212,6 +217,69 @@ namespace ClassicUO.Game.Managers
             }
 
             Reset();
+        }
+
+        /// <summary>
+        /// Has the cursor an item is about to bring up answered with <paramref name="serial"/>, unless the
+        /// server takes too long over it.
+        /// </summary>
+        public void AnswerNextCursor(uint serial)
+        {
+            _answerSerial = serial;
+            _answerUntil = Time.Ticks + ANSWER_WAIT;
+        }
+
+        /// <summary>
+        /// Answers the cursor that has just come in, if it is one <see cref="AnswerNextCursor"/> is waiting
+        /// for. The last target stays what the player made it. A spell's cursor is never taken for it: those
+        /// are harmful or beneficial, using an item on something is neither.
+        /// </summary>
+        public bool AnswerCursor()
+        {
+            if (_answerSerial == 0)
+            {
+                return false;
+            }
+
+            if (Time.Ticks > _answerUntil)
+            {
+                _answerSerial = 0;
+
+                return false;
+            }
+
+            if (
+                !IsTargeting
+                || TargetingType != TargetType.Neutral
+                || TargetingState != CursorTarget.Object && TargetingState != CursorTarget.Position
+            )
+            {
+                return false;
+            }
+
+            Entity entity = _world.Get(_answerSerial);
+            _answerSerial = 0;
+
+            if (entity == null)
+            {
+                return false;
+            }
+
+            NameplateTools.OnTargeted(entity);
+
+            NetClient.Socket.Send_TargetObject(
+                entity,
+                entity.Graphic,
+                entity.X,
+                entity.Y,
+                entity.Z,
+                _targetCursorId,
+                (byte)TargetingType
+            );
+
+            ClearTargetingWithoutTargetCancelPacket();
+
+            return true;
         }
 
         public void SetTargetingMulti
@@ -317,6 +385,8 @@ namespace ClassicUO.Game.Managers
 
                         if (TargetingState != CursorTarget.SetTargetClientSide)
                         {
+                            NameplateTools.OnTargeted(entity);
+
                             _lastDataBuffer[0] = 0x6C;
 
                             _lastDataBuffer[1] = 0x00;
@@ -418,7 +488,8 @@ namespace ClassicUO.Game.Managers
 
                     while (candidate != null)
                     {
-                        if (candidate.Graphic == graphic && candidate.Z == z)
+                        // Land is targeted as graphic 0 (see the scene's input handling).
+                        if ((candidate.Graphic == graphic || graphic == 0 && candidate is Land) && candidate.Z == z)
                         {
                             _targetCallback?.Invoke(candidate);
                             break;

@@ -4,11 +4,16 @@ using ClassicUO.Assets;
 using ClassicUO.Configuration;
 using ClassicUO.Game.Data;
 using ClassicUO.Game.GameObjects;
+using ClassicUO.Game.Lighting;
+using ClassicUO.Game.Materials;
 using ClassicUO.Game.Managers;
+using ClassicUO.Game.Particles;
 using ClassicUO.Game.UI.Gumps;
 using ClassicUO.Input;
 using ClassicUO.Network;
 using ClassicUO.Renderer;
+using ClassicUO.Renderer.Lighting;
+using ClassicUO.Renderer.Particles;
 using ClassicUO.Resources;
 using ClassicUO.Utility;
 using ClassicUO.Utility.Logging;
@@ -23,25 +28,23 @@ namespace ClassicUO.Game.Scenes
 {
     internal partial class GameScene : Scene
     {
-        private static readonly Func<BlendState> _darknessBlend = new(() =>
+        // Created once: these are read every frame while lights are composited.
+        private static readonly BlendState _darknessBlendState = new BlendState
         {
-            return new BlendState
-            {
-                ColorSourceBlend = Blend.Zero,
-                ColorDestinationBlend = Blend.SourceColor,
-                ColorBlendFunction = BlendFunction.Add
-            };
-        });
+            ColorSourceBlend = Blend.Zero,
+            ColorDestinationBlend = Blend.SourceColor,
+            ColorBlendFunction = BlendFunction.Add
+        };
 
-        private static readonly Func<BlendState> _altLightsBlend = new(() =>
+        private static readonly BlendState _altLightsBlendState = new BlendState
         {
-            return new BlendState
-            {
-                ColorSourceBlend = Blend.DestinationColor,
-                ColorDestinationBlend = Blend.One,
-                ColorBlendFunction = BlendFunction.Add
-            };
-        });
+            ColorSourceBlend = Blend.DestinationColor,
+            ColorDestinationBlend = Blend.One,
+            ColorBlendFunction = BlendFunction.Add
+        };
+
+        private static readonly Func<BlendState> _darknessBlend = () => _darknessBlendState;
+        private static readonly Func<BlendState> _altLightsBlend = () => _altLightsBlendState;
 
         private const float MAX_LAYER_DEPTH = 0x8000;
         private uint _time_cleanup = Time.Ticks + 5000;
@@ -52,6 +55,11 @@ namespace ClassicUO.Game.Scenes
 
         private Point _lastSelectedMultiPositionInHouseCustomization;
         private int _lightCount;
+
+        // Lights inside, by which windows glow this frame (see WindowGlow).
+        private readonly List<LightPoint> _lightSources = new List<LightPoint>();
+        private readonly List<LightPoint> _effectLights = new List<LightPoint>();
+
         private readonly LightData[] _lights = new LightData[
             LightsLoader.MAX_LIGHTS_DATA_INDEX_COUNT
         ];
@@ -64,6 +72,10 @@ namespace ClassicUO.Game.Scenes
         private readonly UseItemQueue _useItemQueue;
         private bool _useObjectHandles;
         private AnimatedStaticsManager _animatedStaticsManager;
+        private ParticleRenderer _particleRenderer;
+        private ShapeLightRenderer _shapeLightRenderer;
+        private ParticleEditorLink _particleEditorLink;
+        private uint _particleStatsTime;
 
         private readonly World _world;
 
@@ -79,10 +91,12 @@ namespace ClassicUO.Game.Scenes
         public bool UpdateDrawPosition { get; set; }
         public bool DisconnectionRequested { get; set; }
         public bool UseLights =>
-            ProfileManager.CurrentProfile != null
-            && ProfileManager.CurrentProfile.UseCustomLightLevel
-                ? _world.Light.Personal < _world.Light.Overall
-                : _world.Light.RealPersonal < _world.Light.RealOverall;
+            _world.Light.HasTimeOfDayOverride
+                ? _world.Light.TimeOfDayLevel > 0
+                : ProfileManager.CurrentProfile != null
+                && ProfileManager.CurrentProfile.UseCustomLightLevel
+                    ? _world.Light.Personal < _world.Light.Overall
+                    : _world.Light.RealPersonal < _world.Light.RealOverall;
         public bool UseAltLights =>
             ProfileManager.CurrentProfile != null
             && ProfileManager.CurrentProfile.UseAlternativeLights;
@@ -112,6 +126,28 @@ namespace ClassicUO.Game.Scenes
             _animatedStaticsManager.Initialize();
             _world.InfoBars.Load();
             _healthLinesManager = new HealthLinesManager(_world);
+
+            ParticleLibrary.Instance.Start(Client.Game.GraphicsDevice);
+            _particleRenderer = new ParticleRenderer(Client.Game.GraphicsDevice);
+
+            try
+            {
+                _shapeLightRenderer = new ShapeLightRenderer(Client.Game.GraphicsDevice);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"shape lighting unavailable: {ex.Message}");
+            }
+
+            CreateWorldLight();
+
+            ShapeLighting.Instance.Transmission = ShapeTransmission;
+            ObjectShadows.Instance.Transmission = ShadowTransmission;
+            ObjectShadows.Instance.Covered = (x, y, z) => _world.Map != null && _world.Tiles.HasCover(x, y, z);
+            _world.Particles.Indoors = (x, y, z) => _world.Map != null && _world.Tiles.HasCover(ParticleSystem.Tile(x), ParticleSystem.Tile(y), (int)MathF.Floor(z));
+            _particleEditorLink = new ParticleEditorLink(ParticleLibrary.Instance);
+
+            TimeOfDayLight.Apply(_world, ProfileManager.CurrentProfile);
 
             _world.CommandManager.Initialize();
 
@@ -306,6 +342,7 @@ namespace ClassicUO.Game.Scenes
 
             Client.Game.Audio?.StopMusic();
             Client.Game.Audio?.StopSounds();
+            Client.Game.Audio?.StopRain();
 
             Client.Game.SetWindowTitle(string.Empty);
             Client.Game.UO.GameCursor.ItemHold.Clear();
@@ -351,6 +388,16 @@ namespace ClassicUO.Game.Scenes
 
             Settings.GlobalSettings.IsWindowMaximized = Client.Game.IsWindowMaximized();
             Client.Game.SetWindowBorderless(false);
+
+            _particleRenderer?.Dispose();
+            _particleRenderer = null;
+            _shapeLightRenderer?.Dispose();
+            _shapeLightRenderer = null;
+            ShapeLighting.Instance.Transmission = null;
+            ObjectShadows.Instance.Transmission = null;
+            ObjectShadows.Instance.Covered = null;
+            _world.Particles.Indoors = null;
+            DisposeLightMap();
 
             base.Unload();
         }
@@ -426,7 +473,33 @@ namespace ClassicUO.Game.Scenes
                 return;
             }
 
-            bool canBeAdded = true;
+            // Windows glow (tiledata gives them a light) by the lights inside near them, see WindowGlow.
+            bool window = obj == lightObject && Client.Game.UO.FileManager.TileData.StaticData[obj.Graphic].IsWindow;
+
+            // Wall torches and sconces are see-through in tiledata; fireplaces and windows are walls.
+            bool onWall = false;
+
+            if (obj == lightObject && obj is not Mobile)
+            {
+                ref StaticTiles own = ref Client.Game.UO.FileManager.TileData.StaticData[obj.Graphic];
+                onWall = own.IsLight && (own.IsTransparent || own.IsWall);
+            }
+
+            // An item effect with a light draws that light in place of the object's own.
+            if (obj == lightObject && _world.ParticleItems.ReplacesLight(obj.Graphic, ParticleItems.KeyOf(obj)))
+            {
+                return;
+            }
+
+            // Likewise for a held item's effect (a lantern in hand), see ParticleItems.UpdateHeld.
+            if (obj != lightObject && obj is Mobile && lightObject is Item held && _world.ParticleItems.ReplacesHeldLight(held.Graphic, held.Serial))
+            {
+                return;
+            }
+
+            // A floor or roof over the light that is drawn (below _maxZ): it lights only what is
+            // under it (see WorldAnchor.Ceiling), so an open patio stays lit seen from outside.
+            int ceiling = int.MaxValue;
 
             int testX = obj.X + 1;
             int testY = obj.Y + 1;
@@ -450,14 +523,12 @@ namespace ClassicUO.Game.Scenes
 
                     if (o.Z < _maxZ && o.Z >= z5)
                     {
-                        canBeAdded = false;
-
-                        break;
+                        ceiling = Math.Min(ceiling, o.Z);
                     }
                 }
             }
 
-            if (canBeAdded)
+            // The light is worked out even when it is not drawn: hidden lights still light windows.
             {
                 ref LightData light = ref _lights[_lightCount];
 
@@ -550,6 +621,11 @@ namespace ClassicUO.Game.Scenes
                     return;
                 }
 
+                if (!window)
+                {
+                    AddWindowLightSource(obj, light.ID, onWall);
+                }
+
                 if (light.Color != 0)
                 {
                     light.Color++;
@@ -557,6 +633,20 @@ namespace ClassicUO.Game.Scenes
 
                 light.DrawX = x;
                 light.DrawY = y;
+                light.IsWindow = window;
+                light.OnWall = onWall;
+                light.Carried = obj is Mobile;
+                light.TileX = obj.X;
+                light.TileY = obj.Y;
+                light.TileZ = obj.Z;
+                light.Ceiling = ceiling == int.MaxValue ? WorldAnchor.NO_CEILING : ceiling;
+
+                // Back from draw space to world tiles: x = (X - Y) * 22, ground y = (X + Y) * 22.
+                float absX = x + _offset.X;
+                float groundY = y + _offset.Y + obj.Z * 4;
+                light.WorldX = (absX + groundY) / 44f;
+                light.WorldY = (groundY - absX) / 44f;
+
                 _lightCount++;
             }
         }
@@ -759,13 +849,25 @@ namespace ClassicUO.Game.Scenes
                 return;
             }
 
+            // Applies finished hot reloads of Data/Particles (parsing runs in the background).
+            ParticleLibrary.Instance.Update();
+
+            // Play / stop / fire requests from the particle editor.
+            _particleEditorLink?.Update(_world);
+
             if (Time.Ticks > _timePing)
             {
                 NetClient.Socket.Statistics.SendPing();
                 _timePing = (long)Time.Ticks + 1000;
             }
 
+            UpdateParticleView();
             _world.Update();
+
+            // Rain ambience, muffled while something is overhead (the same test that cuts upper floors and roofs).
+            Client.Game.Audio?.UpdateRain(_world.RainAmount(), _maxZ < 127, Time.Delta);
+            ShapeLighting.Instance.Update(Time.Delta);
+            MaterialLibrary.Instance.Update(Time.Delta);
             _animatedStaticsManager.Process();
             _world.BoatMovingManager.Update();
             _world.Player.Pathfinder.ProcessAutoWalk();
@@ -824,6 +926,7 @@ namespace ClassicUO.Game.Scenes
             }
 
             _useItemQueue.Update();
+            NameplateTools.Update(_world);
 
             if (!UIManager.IsMouseOverWorld)
             {
@@ -954,12 +1057,13 @@ namespace ClassicUO.Game.Scenes
             Viewport camera_viewport = Camera.GetViewport();
             Matrix matrix = Camera.ViewTransformMatrix;
 
-            bool can_draw_lights = false;
-
-            can_draw_lights = PrepareLightsRendering(batcher, ref matrix, renderTargets);
+            PrepareLightsRendering(batcher, renderTargets);
             batcher.GraphicsDevice.Viewport = camera_viewport;
 
             DrawWorld(batcher, ref matrix, renderTargets);
+
+            // After the world: walls stop light by the world positions the world pass wrote.
+            DrawLightMap(batcher, ref matrix, renderTargets);
 
             batcher.GraphicsDevice.Viewport = r_viewport;
 
@@ -968,10 +1072,15 @@ namespace ClassicUO.Game.Scenes
 
         private void DrawWorld(UltimaBatcher2D batcher, ref Matrix matrix, RenderTargets renderTargets)
         {
-            batcher.GraphicsDevice.SetRenderTarget(renderTargets.WorldRenderTarget);
+            // Clears the world (it preserves its contents when re-bound, see BeginEmissive) and,
+            // when walls stop light, binds the world-position target beside it.
+            renderTargets.BeginWorld(batcher.GraphicsDevice, _writeWorldInfo);
             SelectedObject.Object = null;
             Profiler.EnterContext(Profiler.ProfilerContext.RENDER_FRAME_WORLD_PREPARE);
             FillGameObjectList();
+
+            // Items cut under the storey above (see View.CeilingCrop) only while that storey is drawn.
+            GameObject.DrawnBelowZ = _maxZ;
 
             // Restore previous highlight's original hue before applying new one
             if (_prevMeshHighlight != null
@@ -1016,6 +1125,8 @@ namespace ClassicUO.Game.Scenes
 
             batcher.Begin(null, matrix);
             batcher.SetBrightlight(ProfileManager.CurrentProfile.TerrainShadowsLevel * 0.1f);
+            batcher.SetRelief(_writeWorldInfo ? _relief : 0f);
+            batcher.SetCutZ(_maxZ >= 127 ? float.MaxValue : _maxZ);
 
             if (ProfileManager.CurrentProfile.UseCircleOfTransparency
                 && ProfileManager.CurrentProfile.CircleOfTransparencyType != 1) // gradient mode uses CPU alpha, not shader
@@ -1055,6 +1166,29 @@ namespace ClassicUO.Game.Scenes
                 );
             }
 
+            // Round things (kegs, barrels) shaded by the lights around them, see ShapeLighting.
+            if (ShapeLighting.Instance.Active && _shapeLightRenderer != null)
+            {
+                batcher.End();
+                // Shading only darkens and lights what is there: world positions stay as they are.
+                renderTargets.WorldOnly(batcher.GraphicsDevice);
+                ShapeLighting.Instance.Draw(_shapeLightRenderer, matrix);
+                renderTargets.RestoreWorld(batcher.GraphicsDevice);
+                batcher.Begin(null, matrix);
+            }
+
+            // Particles are drawn with their own instanced renderer, so hand the device over
+            // between batches. They depth-test against the world so walls hide them.
+            if (_world.Particles.ParticleCount > 0 && _particleRenderer != null)
+            {
+                batcher.End();
+                // Particles write no world position, so the walls behind smoke still count.
+                renderTargets.WorldOnly(batcher.GraphicsDevice);
+                DrawParticles(ref matrix, renderTargets);
+                renderTargets.RestoreWorld(batcher.GraphicsDevice);
+                batcher.Begin(null, matrix);
+            }
+
             // draw weather
             _world.Weather.Draw(batcher, 0, 0, MAX_LAYER_DEPTH - 1);
 
@@ -1063,108 +1197,103 @@ namespace ClassicUO.Game.Scenes
             batcher.SetSampler(null);
             batcher.SetStencil(null);
             batcher.SetCircleOfTransparencyRadius(0f);
+            batcher.SetRelief(0f);
             batcher.End();
 
             int flushes = batcher.FlushesDone;
             int switches = batcher.TextureSwitches;
-            batcher.GraphicsDevice.SetRenderTarget(null);
+            renderTargets.EndWorld(batcher.GraphicsDevice);
             Profiler.ExitContext(Profiler.ProfilerContext.RENDER_FRAME_WORLD);
         }
 
-        private bool PrepareLightsRendering(UltimaBatcher2D batcher, ref Matrix matrix, RenderTargets renderTargets)
-        {
-            InitializeRenderTargets(renderTargets);
-
-            if (
-                !UseLights && !UseAltLights
-                || _world.Player.IsDead && ProfileManager.CurrentProfile.EnableBlackWhiteEffect
-            )
-            {
-                batcher.GraphicsDevice.SetRenderTarget(renderTargets.LightRenderTarget);
-                batcher.GraphicsDevice.Clear(ClearOptions.Target, Color.Transparent, 0f, 0);
-                batcher.GraphicsDevice.SetRenderTarget(null);
-
-                return false;
-            }
-
-            batcher.GraphicsDevice.SetRenderTarget(renderTargets.LightRenderTarget);
-            batcher.GraphicsDevice.Clear(ClearOptions.Target, Color.Black, 0f, 0);
-
-            if (!UseAltLights)
-            {
-                float lightColor = _world.Light.IsometricLevel;
-
-                if (ProfileManager.CurrentProfile.UseDarkNights)
-                {
-                    lightColor -= 0.04f;
-                }
-
-                batcher.GraphicsDevice.Clear(
-                    ClearOptions.Target,
-                    new Vector4(lightColor, lightColor, lightColor, 1),
-                    0f,
-                    0
-                );
-            }
-
-            batcher.Begin(null, matrix);
-            batcher.SetBlendState(BlendState.Additive);
-
-            Vector3 hue = Vector3.Zero;
-
-            hue.Z = 1f;
-
-            for (int i = 0; i < _lightCount; i++)
-            {
-                ref LightData l = ref _lights[i];
-                ref readonly var lightInfo = ref Client.Game.UO.Lights.GetLight(l.ID);
-
-                if (lightInfo.Texture == null)
-                {
-                    continue;
-                }
-
-                hue.X = l.Color;
-                hue.Y =
-                    hue.X > 1.0f
-                        ? l.IsHue
-                            ? ShaderHueTranslator.SHADER_HUED
-                            : ShaderHueTranslator.SHADER_LIGHTS
-                        : ShaderHueTranslator.SHADER_NONE;
-
-                batcher.Draw(
-                    lightInfo.Texture,
-                    new Vector2(
-                        l.DrawX - lightInfo.UV.Width * 0.5f,
-                        l.DrawY - lightInfo.UV.Height * 0.5f
-                    ),
-                    lightInfo.UV,
-                    hue,
-                    0f
-                );
-            }
-
-            _lightCount = 0;
-
-            batcher.SetBlendState(null);
-            batcher.End();
-
-            batcher.GraphicsDevice.SetRenderTarget(null);
-
-            return true;
-        }
-
-        private void InitializeRenderTargets(RenderTargets renderTargets)
+        private void InitializeRenderTargets(RenderTargets renderTargets, bool daylightGlow)
         {
             renderTargets.SetLightsConfiguration(
-                UseAltLights ? _altLightsBlend : (UseLights ? _darknessBlend : () => null),
+                UseAltLights || daylightGlow ? _altLightsBlend : (UseLights ? _darknessBlend : () => null),
                 () =>
                 {
                     Vector3 v = Vector3.Zero;
-                    v.Z = UseAltLights ? 0.5f : 1f;
+                    v.Z = UseAltLights && !daylightGlow ? 0.5f : 1f;
                     return v;
                 }
             );
+        }
+
+        /// <summary>
+        /// Tells the particle system which part of the world is on screen, in the absolute pixel
+        /// space particles are laid out in, so weather spawns where the camera looks (zoom included).
+        /// </summary>
+        private void UpdateParticleView()
+        {
+            const int MARGIN = 48; // wind carries drops in from just outside the view
+
+            // Roofs and upper floors hidden while indoors: particles above them are removed.
+            _world.ParticleTerrain.SetHiddenSurfaces(_maxZ, _noDrawRoofs);
+            _world.Particles.SetCutZ(_maxZ >= 127 ? float.MaxValue : _maxZ);
+
+            Point topLeft = Camera.ScreenToWorld(Point.Zero);
+            Point bottomRight = Camera.ScreenToWorld(new Point(Camera.Bounds.Width, Camera.Bounds.Height));
+            Point offset = ComputeDrawOffset();
+
+            _world.Particles.SetView
+            (
+                new Rectangle
+                (
+                    topLeft.X + offset.X - MARGIN,
+                    topLeft.Y + offset.Y - MARGIN,
+                    bottomRight.X - topLeft.X + MARGIN * 2,
+                    bottomRight.Y - topLeft.Y + MARGIN * 2
+                )
+            );
+        }
+
+        private void DrawParticles(ref Matrix matrix, RenderTargets renderTargets)
+        {
+            ParticleLibrary library = ParticleLibrary.Instance;
+
+            if (library.Atlas == null || !_particleRenderer.IsAvailable)
+            {
+                return;
+            }
+
+            _world.Particles.BuildInstances(out ReadOnlySpan<ParticleInstance> additive, out ReadOnlySpan<ParticleInstance> alpha);
+
+            Matrix transform = _particleRenderer.BuildTransform(matrix, _offset.X, _offset.Y);
+
+            // Test against the world's depth but do not write, so particles never hide each other.
+            _particleRenderer.Draw(library.Atlas, alpha, transform, ParticleBlend.Alpha, DepthStencilState.DepthRead, library.Config.PixelSnap);
+
+            // Additive particles give off light, so they go to the emissive target, which is
+            // added after the light map: otherwise night darkness would dim fire like a wall.
+            // Smoke (alpha) stays in the world target and is lit like everything else.
+            if (!additive.IsEmpty)
+            {
+                GraphicsDevice device = Client.Game.GraphicsDevice;
+                Viewport viewport = device.Viewport; // re-binding targets resets it
+
+                if (renderTargets.BeginEmissive(device))
+                {
+                    device.Viewport = viewport;
+                    _particleRenderer.DrawEmissive(library.Atlas, additive, transform, DepthStencilState.DepthRead, library.Config.PixelSnap);
+                    renderTargets.EndEmissive(device);
+                    device.Viewport = viewport;
+                }
+                else
+                {
+                    _particleRenderer.Draw(library.Atlas, additive, transform, ParticleBlend.Additive, DepthStencilState.DepthRead, library.Config.PixelSnap);
+                }
+            }
+
+            if (library.Config.LogStats && Time.Ticks > _particleStatsTime)
+            {
+                _particleStatsTime = Time.Ticks + 5000;
+                Log.Info(
+                    $"Particles: {_world.Particles.ParticleCount} alive, {_world.Particles.EffectCount} effects, " +
+                    $"{_particleRenderer.InstancesDrawn} instances in {_particleRenderer.DrawCalls} calls, {_world.Particles.Dropped} dropped"
+                );
+            }
+
+            _particleRenderer.ResetStats();
         }
 
         public override void DrawUI(UltimaBatcher2D batcher)
@@ -1284,11 +1413,155 @@ namespace ClassicUO.Game.Scenes
             }
         }
 
+        /// <summary>
+        /// Records a classic light for windows: only lights inside (with a floor or roof over them),
+        /// with their reach from the size of their light.
+        /// </summary>
+        private void AddWindowLightSource(GameObject obj, byte lightId, bool onWall)
+        {
+            if (_lightSources.Count >= 4096 || !IsUnderCover(obj.X, obj.Y, obj.Z))
+            {
+                return;
+            }
+
+            ref readonly var info = ref Client.Game.UO.Lights.GetLight(lightId);
+
+            if (info.Texture != null)
+            {
+                float x = obj.X, y = obj.Y;
+
+                if (onWall)
+                {
+                    _world.Tiles.LightOrigin(obj.X, obj.Y, obj.Z + 1, ref x, ref y);
+                }
+
+                _lightSources.Add(new LightPoint(x, y, obj.Z, info.UV.Width * 0.5f, 1f));
+            }
+        }
+
+        /// <summary>Whether a floor or roof of the storey above is over a place: it is inside.</summary>
+        private bool IsUnderCover(int x, int y, int z)
+        {
+            for (GameObject o = _world.Map.GetTile(x, y, false); o != null; o = o.TNext)
+            {
+                if (o.Z < z + 10 || o.Z > z + 60)
+                {
+                    continue;
+                }
+
+                TileFlag flags = o switch
+                {
+                    Static st => st.ItemData.Flags,
+                    Multi m => m.ItemData.Flags,
+                    _ => 0
+                };
+
+                if ((flags & (TileFlag.Roof | TileFlag.Surface)) != 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// How strongly a window glows, 0 to 1: by the light reaching it from lights inside on its
+        /// floor (see WindowGlow). Hidden ones count: a lit room under the floor above still glows
+        /// through its windows.
+        /// </summary>
+        private float WindowGlowAt(int x, int y, int z)
+        {
+            WindowGlowSettings settings = ShapeLighting.Instance.Settings.Windows ?? new WindowGlowSettings();
+            float light = 0f;
+
+            foreach (LightPoint s in _lightSources)
+            {
+                float reaching = WindowGlow.From(s, x, y, z, settings.Reach);
+
+                // Walls between the light and the window stop it.
+                if (reaching > 0f)
+                {
+                    light += reaching * WindowTransmission(s, x, y, z);
+                }
+            }
+
+            return WindowGlow.Strength(light, settings.Gain, settings.Max);
+        }
+
+        /// <summary>Something solid stands right in front of the window (see <see cref="WindowCover"/>), so it does not glow.</summary>
+        private bool WindowCovered(int x, int y, int z)
+        {
+            bool alongX = TileHas(x - 1, y, z, false) || TileHas(x + 1, y, z, false);
+            bool alongY = TileHas(x, y - 1, z, false) || TileHas(x, y + 1, z, false);
+            (bool south, bool east) = WindowCover.FrontTiles(alongX, alongY);
+
+            return south && TileHas(x, y + 1, z, true) || east && TileHas(x + 1, y, z, true);
+        }
+
+        /// <summary>Whether a tile holds a wall piece beside a window at z or, with <paramref name="cover"/>, a piece covering it.</summary>
+        private bool TileHas(int x, int y, int z, bool cover)
+        {
+            for (GameObject o = _world.Map.GetTile(x, y, false); o != null; o = o.TNext)
+            {
+                if (!o.AllowedToDraw || o.IsDestroyed)
+                {
+                    continue;
+                }
+
+                TileFlag flags;
+                byte height;
+
+                switch (o)
+                {
+                    case Static s:
+                        (flags, height) = (s.ItemData.Flags, s.ItemData.Height);
+
+                        break;
+
+                    case Multi m:
+                        (flags, height) = (m.ItemData.Flags, m.ItemData.Height);
+
+                        break;
+
+                    // Placed items (a fireplace from a deed) can cover a window but are no part of its wall.
+                    case Item item when cover && item.OnGround && !item.IsMulti:
+                        (flags, height) = (item.ItemData.Flags, item.ItemData.Height);
+
+                        break;
+
+                    default:
+                        continue;
+                }
+
+                if (cover ? WindowCover.Covers(flags, height, o.Z, z) : WindowCover.IsWallPiece(flags, o.Z, z))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private struct LightData
         {
             public byte ID;
             public ushort Color;
             public bool IsHue;
+            public bool IsWindow;
+            public int TileX, TileY, TileZ;
+            // Where the light is drawn, as a fractional tile: follows a walking light smoothly.
+            public float WorldX, WorldY;
+            // Hung on a wall (sconce, wall torch, fireplace): it shines from the wall's front.
+            public bool OnWall;
+            // In a character's hand (a torch): it shines from their chest, not from the ground they stand on.
+            public bool Carried;
+            // Worked out when the light map is drawn: where it shines from, how strongly, and
+            // whether it is indoors (it then also fills its room, see DrawDarkLights).
+            public float OriginX, OriginY, Strength;
+            public bool Indoors;
+            // The floor or roof over the light that is drawn, WorldAnchor.NO_CEILING for none.
+            public float Ceiling;
             public int DrawX,
                 DrawY;
         }

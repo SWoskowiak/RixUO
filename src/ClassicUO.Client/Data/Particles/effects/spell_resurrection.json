@@ -1,0 +1,83 @@
+{
+  "description": "Resurrection (0x376A with sound 0x214): a column of warm gold light, motes spiralling up from the ground and a lingering glow.",
+  "duration": 1.2,
+  "light": {
+    "radius": 4.5,
+    "color": "#ffe0a0",
+    "intensity": 1.6,
+    "life": 1.8,
+    "intensityOverLife": [[0, 0], [0.1, 1], [0.7, 0.8], [1, 0]],
+    "z": 8
+  },
+  "emitters": [
+    {
+      "name": "column",
+      "texture": "soft8",
+      "blend": "additive",
+      "fade": "smooth",
+      "rate": 50,
+      "duration": 1.1,
+      "life": [0.25, 0.5],
+      "spawn": { "radius": [0, 0.18], "z": [0, 40] },
+      "velocity": { "up": [6, 12] },
+      "size": [0.8, 1.2],
+      "color": [
+        { "t": 0, "c": "#fffbe8" },
+        { "t": 0.5, "c": "#ffd870" },
+        { "t": 1, "c": "#ffa02000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.3, 1], [1, 0]]
+    },
+    {
+      "name": "risers",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 40,
+      "duration": 1.2,
+      "life": [0.8, 1.3],
+      "spawn": { "radius": [0.4, 0.7], "z": [0, 2] },
+      "velocity": { "up": [16, 26], "orbit": [80, 120] },
+      "drag": 0.3,
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 0.35, "c": "#ffe08a" },
+        { "t": 1, "c": "#c0801000" }
+      ],
+      "colorSteps": 4
+    },
+    {
+      "name": "glints",
+      "texture": "plus3",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [10, 14],
+      "delay": 0.2,
+      "life": [0.4, 0.8],
+      "spawn": { "radius": [0.2, 0.7], "z": [0, 30] },
+      "sizeOverLife": [[0, 0.4], [0.3, 1.2], [1, 0.6]],
+      "color": [
+        { "t": 0, "c": "#ffffff" },
+        { "t": 1, "c": "#ffe08a" }
+      ],
+      "alphaOverLife": [[0, 1], [0.6, 1], [1, 0]],
+      "brightness": 1.5
+    },
+    {
+      "name": "halo",
+      "texture": "soft16",
+      "blend": "additive",
+      "fade": "smooth",
+      "burst": [2],
+      "life": [1.4, 1.8],
+      "spawn": { "z": [0, 0.5] },
+      "size": [2.2, 2.6],
+      "color": [
+        { "t": 0, "c": "#ffd06060" },
+        { "t": 1, "c": "#c0801000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.2, 1], [1, 0]],
+      "depthBias": -0.05
+    }
+  ]
+}

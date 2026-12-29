@@ -110,6 +110,7 @@ namespace ClassicUO.Renderer
         public void Dispose()
         {
             _vertexInfo = null;
+            _flat?.Dispose();
             _basicUOEffect?.Dispose();
             _vertexBuffer.Dispose();
             _indexBuffer.Dispose();
@@ -124,6 +125,182 @@ namespace ClassicUO.Renderer
         public void SetCircleOfTransparencyRadius(float radius)
         {
             _basicUOEffect.CircleOfTransparencyRadius.SetValue(radius);
+        }
+
+        private WorldAnchor _anchor;
+        private bool _relief;
+        private Texture2D _flat;
+
+        /// <summary>
+        /// From now on surfaces lean as the relief of their art says, <paramref name="strength"/> times as
+        /// steep (see <see cref="TextureAtlas"/>), in the directions the world pass writes. 0 for flat.
+        /// </summary>
+        public void SetRelief(float strength)
+        {
+            Flush();
+            _relief = strength > 0f;
+            _basicUOEffect.ReliefStrength?.SetValue(strength);
+            GraphicsDevice.Textures[RELIEF_SLOT] = null;
+
+            if (_relief && _flat == null)
+            {
+                _flat = new Texture2D(GraphicsDevice, 1, 1, false, SurfaceFormat.NormalizedByte2);
+                _flat.SetData(new Microsoft.Xna.Framework.Graphics.PackedVector.NormalizedByte2[1]);
+            }
+        }
+
+        /// <summary>
+        /// The height floors and roofs are cut away from, for the chimneys going up through them (see
+        /// <see cref="WorldAnchor.Chimney"/>), or <see cref="float.MaxValue"/> when nothing is.
+        /// </summary>
+        public void SetCutZ(float z)
+        {
+            Flush();
+            _basicUOEffect.CutZ?.SetValue(Math.Min(z, 10000f));
+        }
+
+        private const int RELIEF_SLOT = 8, SUN_SLOT = 9;
+
+        /// <summary>
+        /// What the sun is kept off by from now on (<see cref="Lighting.WorldLightRenderer.SunMap"/> and its
+        /// view), for the shadows of characters: they end where another shadow lies. Null for nothing.
+        /// Set after <see cref="SetWorldGrid"/>, whose <paramref name="centre"/> it needs.
+        /// </summary>
+        public void SetSunShade(Texture2D sunMap, in Lighting.SunView view, Vector2 centre, float softness)
+        {
+            Flush();
+            _basicUOEffect.UseSunMap?.SetValue(sunMap != null ? 1f : 0f);
+            GraphicsDevice.Textures[SUN_SLOT] = sunMap;
+
+            if (sunMap == null)
+            {
+                return;
+            }
+
+            GraphicsDevice.SamplerStates[SUN_SLOT] = SamplerState.PointClamp;
+            _basicUOEffect.SunRight?.SetValue(view.Right);
+            _basicUOEffect.SunUp?.SetValue(view.Up);
+            _basicUOEffect.SunToward?.SetValue(view.Toward);
+            _basicUOEffect.SunCentre?.SetValue(view.Centre + new Vector3(view.Origin - centre, 0f));
+            _basicUOEffect.SunExtent?.SetValue(view.Extent);
+            _basicUOEffect.SunRange?.SetValue(view.Range);
+            _basicUOEffect.SunTexel?.SetValue(1f / sunMap.Width);
+            _basicUOEffect.SunSoftness?.SetValue(softness);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void BindRelief(Texture texture)
+        {
+            if (_relief)
+            {
+                GraphicsDevice.Textures[RELIEF_SLOT] = texture?.Tag as Texture2D ?? _flat;
+            }
+        }
+
+        /// <summary>
+        /// The world tile that world positions written by the world pass, and the light pass's wall
+        /// grid of <paramref name="gridSize"/> tiles a side, are centred on. Set before drawing the world.
+        /// </summary>
+        public void SetWorldGrid(Vector2 centre, float gridSize)
+        {
+            Flush();
+            _basicUOEffect.GridCentre.SetValue(centre);
+            _basicUOEffect.GridSize.SetValue(gridSize);
+        }
+
+        /// <summary>
+        /// Draws lights (sprites anchored with <see cref="WorldAnchorMode.Light"/>) dimmed by the walls
+        /// between each light and the world under each pixel, see <see cref="Lighting.LightOcclusion"/>.
+        /// Pass null to draw normally again.
+        /// </summary>
+        public void SetLightOcclusion(Lighting.LightOcclusion occlusion)
+        {
+            Flush();
+            bool on = occlusion != null && occlusion.IsComplete;
+
+            if (on)
+            {
+                _basicUOEffect.ShadowFill?.SetValue(occlusion.ShadowFill);
+                _basicUOEffect.ShadowSoftness?.SetValue(occlusion.ShadowSoftness);
+                _basicUOEffect.LightShape?.SetValue(occlusion.Shape);
+                occlusion.Bind(GraphicsDevice);
+            }
+            else
+            {
+                Lighting.LightOcclusion.Unbind(GraphicsDevice);
+            }
+
+            _basicUOEffect.UseLightTechnique(on, on && occlusion.Shaped);
+        }
+
+        // What stands behind a light rises further on screen than it is away: up to the square root
+        // of two times as far. A little more, for a light moved to the front of its wall.
+        private const float WORLD_LIGHT_TALL = 1.5f;
+
+        /// <summary>
+        /// Draws the light sprite at <paramref name="uv"/> over the world around the light anchored with
+        /// <see cref="SetWorldAnchor"/>, whose ground point is drawn at <paramref name="centre"/>: each
+        /// pixel reads the sprite as far out as the world there is from the light. For
+        /// <see cref="SetLightOcclusion"/> with a shaped occlusion. <paramref name="scale"/> widens the light.
+        /// </summary>
+        public void DrawWorldLight(Texture2D texture, Vector2 centre, Rectangle uv, Vector3 hue, float scale = 1f)
+        {
+            EnsureSize();
+
+            ref PositionNormalTextureColor4 vertex = ref _vertexInfo[_numSprites];
+            float halfWidth = uv.Width * 0.5f * scale;
+            float halfHeight = uv.Height * 0.5f * scale;
+            float tall = halfHeight * WORLD_LIGHT_TALL;
+
+            vertex.Position0 = new Vector3(centre.X - halfWidth, centre.Y - tall, 0f);
+            vertex.Position1 = new Vector3(centre.X + halfWidth, centre.Y - tall, 0f);
+            vertex.Position2 = new Vector3(centre.X - halfWidth, centre.Y + tall, 0f);
+            vertex.Position3 = new Vector3(centre.X + halfWidth, centre.Y + tall, 0f);
+
+            // See PixelShader_WorldLight: the sprite's middle and size, the same at every corner.
+            vertex.Normal0 = vertex.Normal1 = vertex.Normal2 = vertex.Normal3 = new Vector3
+            (
+                (uv.X + uv.Width * 0.5f) / texture.Width,
+                (uv.Y + uv.Height * 0.5f) / texture.Height,
+                1f / (texture.Width * scale)
+            );
+            vertex.TextureCoordinate0 = vertex.TextureCoordinate1 = vertex.TextureCoordinate2 = vertex.TextureCoordinate3 =
+                new Vector3(0f, 0f, MathF.Floor(halfWidth) + 4096f * MathF.Floor(halfHeight));
+            vertex.Hue0 = vertex.Hue1 = vertex.Hue2 = vertex.Hue3 = hue;
+
+            ApplyAnchor(ref vertex);
+            PushSprite(texture);
+        }
+
+        /// <summary>
+        /// Where the sprites drawn from now on stand in the world (see <see cref="WorldAnchor"/>);
+        /// each vertex gets its world position from it. Does not flush: it only changes vertex data.
+        /// </summary>
+        public void SetWorldAnchor(in WorldAnchor anchor)
+        {
+            _anchor = anchor;
+        }
+
+        /// <summary>Sprites drawn from now on have no world position.</summary>
+        public void ClearWorldAnchor()
+        {
+            _anchor = default;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void ApplyAnchor(ref PositionNormalTextureColor4 v)
+        {
+            if (_anchor.Mode == WorldAnchorMode.None)
+            {
+                v.World0 = v.World1 = v.World2 = v.World3 = Vector4.Zero;
+
+                return;
+            }
+
+            v.World0 = _anchor.At(v.Position0.X, v.Position0.Y);
+            v.World1 = _anchor.At(v.Position1.X, v.Position1.Y);
+            v.World2 = _anchor.At(v.Position2.X, v.Position2.Y);
+            v.World3 = _anchor.At(v.Position3.X, v.Position3.Y);
         }
 
         public void DrawString(SpriteFont spriteFont, ReadOnlySpan<char> text, int x, int y, Vector3 color, float layerDepth)
@@ -302,34 +479,109 @@ namespace ClassicUO.Renderer
 
             vertex.Hue0 = vertex.Hue1 = vertex.Hue2 = vertex.Hue3 = hue;
 
+            ApplyAnchor(ref vertex);
             PushSprite(texture);
         }
 
-        public void DrawShadow(Texture2D texture, Vector2 position, Rectangle sourceRect, bool flip, float depth)
+        /// <summary>
+        /// Draws one textured triangle: positions in pixels, texture coordinates normalized (0..1),
+        /// one depth. Either winding is accepted.
+        /// </summary>
+        public void DrawTriangle
+        (
+            Texture2D texture,
+            Vector2 p0,
+            Vector2 p1,
+            Vector2 p2,
+            Vector2 t0,
+            Vector2 t1,
+            Vector2 t2,
+            Vector3 hue,
+            float depth
+        )
         {
-            float width = sourceRect.Width;
-            float height = sourceRect.Height * 0.5f;
-            float translatedY = position.Y + height - 10;
-            float ratio = height / width;
+            // Sprites wind top-left, top-right, bottom-left; the other winding is culled.
+            if ((p1.X - p0.X) * (p2.Y - p0.Y) - (p1.Y - p0.Y) * (p2.X - p0.X) < 0f)
+            {
+                (p1, p2) = (p2, p1);
+                (t1, t2) = (t2, t1);
+            }
 
             EnsureSize();
 
             ref PositionNormalTextureColor4 vertex = ref _vertexInfo[_numSprites];
 
-            vertex.Position0.X = position.X + width * ratio;
-            vertex.Position0.Y = translatedY;
+            // A quad whose second triangle (1, 3, 2) is empty.
+            vertex.Position0 = new Vector3(p0, depth);
+            vertex.Position1 = new Vector3(p1, depth);
+            vertex.Position2 = new Vector3(p2, depth);
+            vertex.Position3 = new Vector3(p2, depth);
 
-            vertex.Position1.X = position.X + width * (ratio + 1f);
-            vertex.Position1.Y = translatedY;
+            vertex.TextureCoordinate0 = new Vector3(t0, 0f);
+            vertex.TextureCoordinate1 = new Vector3(t1, 0f);
+            vertex.TextureCoordinate2 = new Vector3(t2, 0f);
+            vertex.TextureCoordinate3 = new Vector3(t2, 0f);
 
-            vertex.Position2.X = position.X;
-            vertex.Position2.Y = translatedY + height;
+            SetDefaultNormals(ref vertex);
 
-            vertex.Position3.X = position.X + width;
-            vertex.Position3.Y = translatedY + height;
+            vertex.Hue0 = vertex.Hue1 = vertex.Hue2 = vertex.Hue3 = hue;
 
-            vertex.Position0.Z = depth;
-            vertex.Position1.Z = depth;
+            ApplyAnchor(ref vertex);
+            PushSprite(texture);
+        }
+
+        public void DrawShadow(Texture2D texture, Vector2 position, Rectangle sourceRect, bool flip, float depth)
+            => DrawShadow(texture, position, sourceRect, flip, depth, new Vector2(0.5f, -0.5f), 1f);
+
+        public void DrawShadow(Texture2D texture, Vector2 position, Rectangle sourceRect, bool flip, float depth, Vector2 shear, float opacity)
+            => DrawShadow(texture, position, sourceRect, flip, depth, shear, opacity, opacity, Vector2.Zero, 0f, Vector2.UnitX, position.X, depth);
+
+        /// <summary>
+        /// The sprite's shadow on the ground: its foot line stays, and its top falls
+        /// <paramref name="shear"/> times the sprite's height away (screen pixels; up and right is the
+        /// classic (0.5, -0.5)). <paramref name="opacity"/> scales the shadow's darkness at the feet,
+        /// 0..1, and <paramref name="tipOpacity"/> at its top, which also moves by <paramref name="tipOffset"/>.
+        /// <paramref name="sun"/> is the share of it (0..1) left out where the sun is already kept off the
+        /// ground, see <see cref="SetSunShade"/>. <paramref name="across"/> is the way it is wide (unit
+        /// length, (1, 0) for the sprite's own foot line), turned about <paramref name="pivotX"/>, and
+        /// <paramref name="tipDepth"/> the depth of its top.
+        /// </summary>
+        public void DrawShadow(Texture2D texture, Vector2 position, Rectangle sourceRect, bool flip, float depth, Vector2 shear, float opacity, float tipOpacity, Vector2 tipOffset, float sun, Vector2 across, float pivotX, float tipDepth)
+        {
+            float width = sourceRect.Width;
+            float height = sourceRect.Height;
+            float footY = position.Y + height - 10;
+
+            EnsureSize();
+
+            ref PositionNormalTextureColor4 vertex = ref _vertexInfo[_numSprites];
+
+            var pivot = new Vector2(pivotX, footY);
+            Vector2 left = pivot + across * (position.X - pivotX);
+            Vector2 right = pivot + across * (position.X + width - pivotX);
+            Vector2 tip = shear * height + tipOffset;
+
+            // Falling the other way its corners would go round backwards, and back faces are not drawn.
+            if (across.X * shear.Y - across.Y * shear.X > 0f)
+            {
+                (left, right) = (right, left);
+                flip = !flip;
+            }
+
+            vertex.Position0.X = left.X + tip.X;
+            vertex.Position0.Y = left.Y + tip.Y;
+
+            vertex.Position1.X = right.X + tip.X;
+            vertex.Position1.Y = right.Y + tip.Y;
+
+            vertex.Position2.X = left.X;
+            vertex.Position2.Y = left.Y;
+
+            vertex.Position3.X = right.X;
+            vertex.Position3.Y = right.Y;
+
+            vertex.Position0.Z = tipDepth;
+            vertex.Position1.Z = tipDepth;
             vertex.Position2.Z = depth;
             vertex.Position3.Z = depth;
 
@@ -356,8 +608,64 @@ namespace ClassicUO.Renderer
 
             vertex.Hue0.X = vertex.Hue1.X = vertex.Hue2.X = vertex.Hue3.X = 0;
             vertex.Hue0.Y = vertex.Hue1.Y = vertex.Hue2.Y = vertex.Hue3.Y = ShaderHueTranslator.SHADER_SHADOW;
-            vertex.Hue0.Z = vertex.Hue1.Z = vertex.Hue2.Z = vertex.Hue3.Z = 1f;
+            vertex.Hue0.Z = vertex.Hue1.Z = Math.Clamp(tipOpacity, 0f, 1f);
+            vertex.Hue2.Z = vertex.Hue3.Z = Math.Clamp(opacity, 0f, 1f);
 
+            // A shadow lies on the ground: the light pass keeps the ground's world positions, and its
+            // own are only for finding what shades the ground already.
+            WorldAnchor standing = _anchor;
+
+            if (sun > 0f && _anchor.Mode != WorldAnchorMode.None)
+            {
+                _anchor = new WorldAnchor(WorldAnchorMode.Ground, _anchor.X, _anchor.Y, _anchor.Z, _anchor.ScreenX, _anchor.ScreenY);
+                vertex.Hue0.X = vertex.Hue1.X = vertex.Hue2.X = vertex.Hue3.X = Math.Min(sun, 1f);
+            }
+            else
+            {
+                _anchor = default;
+            }
+
+            ApplyAnchor(ref vertex);
+            _anchor = standing;
+            PushSprite(texture);
+        }
+
+        /// <summary>
+        /// A soft shadow on the ground: the whole of <paramref name="texture"/> (its alpha is the
+        /// shadow) stretched to <paramref name="size"/> around <paramref name="centre"/>, as dark as
+        /// <paramref name="opacity"/> (0..1, 1 the classic shadow's darkness).
+        /// </summary>
+        public void DrawShadowBlob(Texture2D texture, Vector2 centre, Vector2 size, float opacity, float depth)
+        {
+            EnsureSize();
+
+            ref PositionNormalTextureColor4 vertex = ref _vertexInfo[_numSprites];
+
+            float left = centre.X - size.X * 0.5f, right = centre.X + size.X * 0.5f;
+            float top = centre.Y - size.Y * 0.5f, bottom = centre.Y + size.Y * 0.5f;
+
+            vertex.Position0.X = left;
+            vertex.Position0.Y = top;
+            vertex.Position1.X = right;
+            vertex.Position1.Y = top;
+            vertex.Position2.X = left;
+            vertex.Position2.Y = bottom;
+            vertex.Position3.X = right;
+            vertex.Position3.Y = bottom;
+            vertex.Position0.Z = vertex.Position1.Z = vertex.Position2.Z = vertex.Position3.Z = depth;
+
+            vertex.TextureCoordinate0 = new Vector3(0f, 0f, 0f);
+            vertex.TextureCoordinate1 = new Vector3(1f, 0f, 0f);
+            vertex.TextureCoordinate2 = new Vector3(0f, 1f, 0f);
+            vertex.TextureCoordinate3 = new Vector3(1f, 1f, 0f);
+
+            SetDefaultNormals(ref vertex);
+
+            vertex.Hue0.X = vertex.Hue1.X = vertex.Hue2.X = vertex.Hue3.X = 0;
+            vertex.Hue0.Y = vertex.Hue1.Y = vertex.Hue2.Y = vertex.Hue3.Y = ShaderHueTranslator.SHADER_SHADOW;
+            vertex.Hue0.Z = vertex.Hue1.Z = vertex.Hue2.Z = vertex.Hue3.Z = Math.Clamp(opacity, 0f, 1f);
+
+            vertex.World0 = vertex.World1 = vertex.World2 = vertex.World3 = Vector4.Zero;
             PushSprite(texture);
         }
 
@@ -473,6 +781,7 @@ namespace ClassicUO.Renderer
 
             vertex.Hue0 = vertex.Hue1 = vertex.Hue2 = vertex.Hue3 = hue;
 
+            ApplyAnchor(ref vertex);
             PushSprite(texture);
         }
 
@@ -551,6 +860,66 @@ namespace ClassicUO.Renderer
             Draw(texture, rect, null, hue, 0f, Vector2.Zero, SpriteEffects.None, depth);
 
             return true;
+        }
+
+        /// <summary>
+        /// Draws a filled convex quad whose corners are given in perimeter order (either winding).
+        /// Pass the same point for p2 and p3 to draw a triangle.
+        /// </summary>
+        public void DrawPolygonQuad
+        (
+            Texture2D texture,
+            Vector2 p0,
+            Vector2 p1,
+            Vector2 p2,
+            Vector2 p3,
+            Vector3 hue,
+            float depth
+        )
+        {
+            if (texture == null || texture.IsDisposed)
+            {
+                return;
+            }
+
+            // The index buffer draws (v0, v1, v2) and (v1, v3, v2), so perimeter order p0, p1, p2, p3
+            // maps to v0 = p0, v1 = p1, v3 = p2, v2 = p3. The rasterizer culls one winding,
+            // so match the winding regular sprites use.
+            float cross = (p1.X - p0.X) * (p3.Y - p0.Y) - (p1.Y - p0.Y) * (p3.X - p0.X);
+
+            if (cross < 0)
+            {
+                (p1, p3) = (p3, p1);
+            }
+
+            EnsureSize();
+
+            ref PositionNormalTextureColor4 vertex = ref _vertexInfo[_numSprites];
+
+            vertex.Position0.X = p0.X;
+            vertex.Position0.Y = p0.Y;
+            vertex.Position1.X = p1.X;
+            vertex.Position1.Y = p1.Y;
+            vertex.Position2.X = p3.X;
+            vertex.Position2.Y = p3.Y;
+            vertex.Position3.X = p2.X;
+            vertex.Position3.Y = p2.Y;
+
+            vertex.Position0.Z = depth;
+            vertex.Position1.Z = depth;
+            vertex.Position2.Z = depth;
+            vertex.Position3.Z = depth;
+
+            vertex.TextureCoordinate0 = new Vector3(0, 0, 0);
+            vertex.TextureCoordinate1 = new Vector3(1, 0, 0);
+            vertex.TextureCoordinate2 = new Vector3(0, 1, 0);
+            vertex.TextureCoordinate3 = new Vector3(1, 1, 0);
+
+            vertex.Hue0 = vertex.Hue1 = vertex.Hue2 = vertex.Hue3 = hue;
+
+            SetDefaultNormals(ref vertex);
+
+            PushSprite(texture);
         }
 
         public void DrawLine
@@ -885,6 +1254,7 @@ namespace ClassicUO.Renderer
                 depth, effects
             );
 
+            ApplyAnchor(ref _vertexInfo[_numSprites]);
             _textureInfo[_numSprites] = texture;
             ++_numSprites;
         }
@@ -1185,6 +1555,7 @@ namespace ClassicUO.Renderer
         public void DrawDirectIndexed(Texture2D texture, int startIndex, int primitiveCount, int numVertices)
         {
             GraphicsDevice.Textures[0] = texture;
+            BindRelief(texture);
             _basicUOEffect.Pass.Apply();
 
             if (_customEffect != null)
@@ -1243,6 +1614,12 @@ namespace ClassicUO.Renderer
             GraphicsDevice.SamplerStates[1] = SamplerState.PointClamp;
             GraphicsDevice.SamplerStates[2] = SamplerState.PointClamp;
             GraphicsDevice.SamplerStates[3] = SamplerState.PointClamp;
+            GraphicsDevice.SamplerStates[4] = SamplerState.PointClamp;
+            GraphicsDevice.SamplerStates[5] = SamplerState.PointClamp;
+            GraphicsDevice.SamplerStates[6] = SamplerState.PointClamp;
+            GraphicsDevice.SamplerStates[7] = SamplerState.PointClamp;
+            GraphicsDevice.SamplerStates[8] = SamplerState.PointClamp;
+            GraphicsDevice.SamplerStates[9] = SamplerState.PointClamp;
 
             GraphicsDevice.Indices = _indexBuffer;
             GraphicsDevice.SetVertexBuffer(_vertexBuffer);
@@ -1324,6 +1701,7 @@ namespace ClassicUO.Renderer
         private void InternalDraw(Texture texture, int baseSprite, int batchSize)
         {
             GraphicsDevice.Textures[0] = texture;
+            BindRelief(texture);
 
             if (_customEffect != null)
             {
@@ -1506,21 +1884,25 @@ namespace ClassicUO.Renderer
             public Vector3 Normal0;
             public Vector3 TextureCoordinate0;
             public Vector3 Hue0;
+            public Vector4 World0;
 
             public Vector3 Position1;
             public Vector3 Normal1;
             public Vector3 TextureCoordinate1;
             public Vector3 Hue1;
+            public Vector4 World1;
 
             public Vector3 Position2;
             public Vector3 Normal2;
             public Vector3 TextureCoordinate2;
             public Vector3 Hue2;
+            public Vector4 World2;
 
             public Vector3 Position3;
             public Vector3 Normal3;
             public Vector3 TextureCoordinate3;
             public Vector3 Hue3;
+            public Vector4 World3;
 
             VertexDeclaration IVertexType.VertexDeclaration => VertexDeclaration;
 
@@ -1529,10 +1911,11 @@ namespace ClassicUO.Renderer
                 new VertexElement(0, VertexElementFormat.Vector3, VertexElementUsage.Position, 0),                          // position
                 new VertexElement(sizeof(float) * 3, VertexElementFormat.Vector3, VertexElementUsage.Normal, 0),            // normal
                 new VertexElement(sizeof(float) * 6, VertexElementFormat.Vector3, VertexElementUsage.TextureCoordinate, 0), // tex coord
-                new VertexElement(sizeof(float) * 9, VertexElementFormat.Vector3, VertexElementUsage.TextureCoordinate, 1)  // hue
+                new VertexElement(sizeof(float) * 9, VertexElementFormat.Vector3, VertexElementUsage.TextureCoordinate, 1), // hue
+                new VertexElement(sizeof(float) * 12, VertexElementFormat.Vector4, VertexElementUsage.TextureCoordinate, 2) // world position, see WorldAnchor
             );
 
-            public const int SIZE_IN_BYTES = sizeof(float) * 12 * 4;
+            public const int SIZE_IN_BYTES = sizeof(float) * 16 * 4;
         }
     }
 

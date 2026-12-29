@@ -40,6 +40,11 @@ namespace ClassicUO.Game.GameObjects
         public bool IsClicked;
         public uint LastStepTime;
         public string Name;
+
+        // What the name floating overhead says and how tall it stands, bar and all. None while it isn't drawn.
+        public string NameplateText;
+        public int NameplateHeight;
+
         public uint Serial;
         public HitsRequestStatus HitsRequest;
 

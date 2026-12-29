@@ -1,7 +1,10 @@
 ﻿using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using ClassicUO.Renderer.Lighting;
+using Microsoft.Xna.Framework.Graphics.PackedVector;
 using StbRectPackSharp;
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 
 namespace ClassicUO.Renderer
@@ -13,10 +16,16 @@ namespace ClassicUO.Renderer
         private readonly SurfaceFormat _format;
         private readonly GraphicsDevice _device;
         private readonly List<Texture2D> _textureList;
+        private readonly bool _relief;
         private Packer _packer;
 
-        public TextureAtlas(GraphicsDevice device, int width, int height, SurfaceFormat format)
+        /// <summary>
+        /// With <paramref name="relief"/>, every page has another beside it (its <see cref="GraphicsResource.Tag"/>)
+        /// with the relief of its sprites (see <see cref="SpriteRelief"/>), for lighting the world.
+        /// </summary>
+        public TextureAtlas(GraphicsDevice device, int width, int height, SurfaceFormat format, bool relief = false)
         {
+            _relief = relief;
             _device = device;
             _width = width;
             _height = height;
@@ -31,7 +40,10 @@ namespace ClassicUO.Renderer
             ReadOnlySpan<uint> pixels,
             int width,
             int height,
-            out Rectangle pr
+            out Rectangle pr,
+            uint graphic = 0,
+            SpriteRelief.Source shape = null,
+            ReliefKind kind = ReliefKind.Surface
         )
         {
             var index = _textureList.Count - 1;
@@ -55,7 +67,37 @@ namespace ClassicUO.Renderer
                 texture.SetDataPointerEXT(0, pr, (IntPtr)src, sizeof(uint) * width * height);
             }
 
+            if (texture.Tag is Texture2D relief)
+            {
+                WriteRelief(relief, pr, pixels, width, height, graphic, shape, kind);
+            }
+
             return texture;
+        }
+
+        private static unsafe void WriteRelief(Texture2D page, Rectangle at, ReadOnlySpan<uint> pixels, int width, int height, uint graphic, SpriteRelief.Source shape, ReliefKind kind)
+        {
+            int n = width * height;
+            Vector2[] slopes = ArrayPool<Vector2>.Shared.Rent(n);
+            NormalizedByte2[] packed = ArrayPool<NormalizedByte2>.Shared.Rent(n);
+
+            if (shape == null || !shape(graphic, pixels, width, height, slopes, out kind))
+            {
+                SpriteRelief.Compute(pixels, width, height, kind, slopes);
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                packed[i] = SpriteRelief.Pack(slopes[i]);
+            }
+
+            fixed (NormalizedByte2* src = packed)
+            {
+                page.SetDataPointerEXT(0, at, (IntPtr)src, sizeof(NormalizedByte2) * n);
+            }
+
+            ArrayPool<Vector2>.Shared.Return(slopes);
+            ArrayPool<NormalizedByte2>.Shared.Return(packed);
         }
 
         private void CreateNewTexture2D()
@@ -63,6 +105,19 @@ namespace ClassicUO.Renderer
             Utility.Logging.Log.Trace($"creating texture: {_width}x{_height} {_format}");
             Texture2D texture = new Texture2D(_device, _width, _height, false, _format);
             _textureList.Add(texture);
+
+            if (_relief)
+            {
+                try
+                {
+                    texture.Tag = new Texture2D(_device, _width, _height, false, SurfaceFormat.NormalizedByte2);
+                }
+                catch (Exception ex)
+                {
+                    // Surfaces are lit flat without it.
+                    Utility.Logging.Log.Warn($"no relief for a texture page: {ex.Message}");
+                }
+            }
 
             _packer?.Dispose();
             _packer = new Packer(_width, _height);
@@ -85,6 +140,8 @@ namespace ClassicUO.Renderer
         {
             foreach (Texture2D texture in _textureList)
             {
+                (texture.Tag as Texture2D)?.Dispose();
+
                 if (!texture.IsDisposed)
                 {
                     texture.Dispose();

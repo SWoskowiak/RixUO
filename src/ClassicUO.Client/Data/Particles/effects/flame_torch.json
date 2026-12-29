@@ -1,0 +1,48 @@
+{
+  "description": "Lit wall torches and torches: lights the room in place of the classic torch light, with a slow, shallow flicker, a soft shimmer round the flame and the odd spark rising off it. The bindings lift the anchor to the flame.",
+  "duration": -1,
+  "light": {
+    "radius": 6.2,
+    "color": "#ffb070",
+    "intensity": 1,
+    "flicker": 0.1,
+    "flickerSpeed": 3,
+    "fadeIn": 0.3,
+    "fadeOut": 0.3,
+    "z": 0
+  },
+  "emitters": [
+    {
+      "name": "glow",
+      "texture": "soft16",
+      "blend": "additive",
+      "fade": "smooth",
+      "rate": 3,
+      "life": [1, 1.4],
+      "spawn": { "radius": [0, 0.02], "z": [0, 0.5] },
+      "size": [0.9, 1.1],
+      "color": [
+        { "t": 0, "c": "#ffa04028" },
+        { "t": 1, "c": "#ff802000" }
+      ],
+      "alphaOverLife": [[0, 0], [0.5, 1], [1, 0]]
+    },
+    {
+      "name": "sparks",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "rate": 1,
+      "life": [0.3, 0.6],
+      "spawn": { "radius": [0, 0.04], "z": [1, 2] },
+      "velocity": { "up": [8, 14] },
+      "turbulence": 2,
+      "color": [
+        { "t": 0, "c": "#ffe0a0" },
+        { "t": 1, "c": "#ff602000" }
+      ],
+      "burst": [1, 2],
+      "burstEvery": [1, 5]
+    }
+  ]
+}
