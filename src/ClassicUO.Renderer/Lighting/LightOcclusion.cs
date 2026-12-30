@@ -14,7 +14,7 @@ namespace ClassicUO.Renderer.Lighting
         private const int FIRST_SLOT = 3, SLOTS = 5;
 
         // After the art's relief (slot 8).
-        private const int OPENING_SLOT = 9;
+        private const int OPENING_SLOT = 9, WET_SLOT = 10;
 
         /// <summary>See RenderTargets.WorldInfoRenderTarget and WorldNormalRenderTarget.</summary>
         public Texture2D WorldInfo, WorldNormals;
@@ -24,6 +24,12 @@ namespace ClassicUO.Renderer.Lighting
 
         /// <summary>The windows in the wall grid's edges: where light gets through them (TileGrid.FillTextures).</summary>
         public Texture2D Openings;
+
+        /// <summary>
+        /// How wet each world pixel is (<see cref="WorldLightRenderer.DrawWet"/>), for shaped lights to leave
+        /// their gleam there in the light map's alpha. Null when nothing is.
+        /// </summary>
+        public Texture2D Wet;
 
         /// <summary>Share of a light still arriving where trees, furniture or windows dim it, 0..1.</summary>
         public float ShadowFill;
@@ -51,6 +57,8 @@ namespace ClassicUO.Renderer.Lighting
             device.Textures[7] = WorldNormals;
             device.Textures[OPENING_SLOT] = Openings;
             device.SamplerStates[OPENING_SLOT] = SamplerState.PointClamp;
+            device.Textures[WET_SLOT] = Wet;
+            device.SamplerStates[WET_SLOT] = SamplerState.PointClamp;
 
             for (int i = 0; i < SLOTS; i++)
             {
@@ -61,6 +69,7 @@ namespace ClassicUO.Renderer.Lighting
         internal static void Unbind(GraphicsDevice device)
         {
             device.Textures[OPENING_SLOT] = null;
+            device.Textures[WET_SLOT] = null;
 
             for (int i = 0; i < SLOTS; i++)
             {

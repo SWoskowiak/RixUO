@@ -28,6 +28,10 @@ sampler CentreHeightSampler : register(s6);
 // for no window. Light passes a window's wall only through its opening.
 sampler OpeningSampler : register(s9);
 
+// How wet each world pixel is (WorldLight.fx WetPixelShader), for its gleam in lamplight.
+sampler WetSampler : register(s10);
+float UseWet;   // 1: lights write that gleam into the light map's alpha
+
 #include "WorldShading.fxh"
 
 #define ANCHOR_LIGHT 6
@@ -279,7 +283,7 @@ float Occlusion(float4 lightWorld, float3 pixelPos)
 			// Above the floor or roof over the light, or a storey or more under the one it stands on.
 			lit = 0.0;
 		}
-		else if (tex2Dlod(WorldNormalSampler, float4(screenUv, 0.0, 0.0)).b < 0.5)
+		else if (!IsRoof(tex2Dlod(WorldNormalSampler, float4(screenUv, 0.0, 0.0))))
 		{
 			// Not a roof: one is a sprite per tile spanning several, which a walk would cut into steps.
 			lit = Transmission(float3(lightWorld.xy - GridCentre, lightWorld.z), info.xyz);
@@ -308,8 +312,9 @@ float3 LightShape;
 
 // Where in a light's sprite, in pixels from its middle, to read its light for the world under
 // pixelPos: as far out as that place truly is from the light, not as it looks on screen. In
-// facing, how the surface there takes the light (0 where no world was drawn).
-float2 LightOffset(float4 lightWorld, float3 pixelPos, out float facing)
+// facing, how the surface there takes the light (0 where no world was drawn), and in gleam, how it
+// throws it to the viewer when wet.
+float2 LightOffset(float4 lightWorld, float3 pixelPos, out float facing, out float gleam)
 {
 	float4 screenUv = float4(pixelPos.x * 0.5 + 0.5, 0.5 - pixelPos.y * 0.5, 0.0, 0.0);
 	float4 info = tex2Dlod(WorldInfoSampler, screenUv);
@@ -326,7 +331,7 @@ float2 LightOffset(float4 lightWorld, float3 pixelPos, out float facing)
 	facing = info.a > 0.5 ? Facing(normal, dir, LightShape) : 0.0;
 
 	// No light wraps round onto a roof from under its slope.
-	facing *= surface.b > 0.5 ? saturate(dot(normal, dir) * 6.0) : 1.0;
+	facing *= IsRoof(surface) ? saturate(dot(normal, dir) * 6.0) : 1.0;
 
 	// Nor through a wall onto its other face: a lamp inside shines out of a window, not onto the
 	// stones round it outside.
@@ -341,5 +346,13 @@ float2 LightOffset(float4 lightWorld, float3 pixelPos, out float facing)
 		facing = 1.0;
 	}
 
+	gleam = UseWet > 0.5 ? Gleam(normal, dir, tex2Dlod(WetSampler, screenUv).gb) * saturate(facing) : 0.0;
+
 	return flat > 0.5 ? to.xy / flat * far : float2(0.0, far);
+}
+
+// A light's colour where it falls, with the gleam it leaves on what is wet there in its alpha.
+float4 WithGleam(float4 light, float gleam)
+{
+	return float4(light.rgb, UseWet > 0.5 ? max(light.r, max(light.g, light.b)) * gleam : light.a);
 }

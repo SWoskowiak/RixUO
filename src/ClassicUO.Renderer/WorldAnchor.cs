@@ -41,6 +41,25 @@ namespace ClassicUO.Renderer
         Unoccluded = 7
     }
 
+    /// <summary>How snow lies on a thing (WorldShading.fxh SnowHoldOf).</summary>
+    public enum SnowHold : byte
+    {
+        /// <summary>As deep as it falls: ground, roofs, trees.</summary>
+        Deep = 0,
+
+        /// <summary>A dusting at most, for it to be told from the snow around it: furniture.</summary>
+        Dusting = 1,
+
+        /// <summary>None: what lies there to be picked up, and the bare wood of trees.</summary>
+        None = 2,
+
+        /// <summary>On its leaves only, told by their colour: a tree drawn in one piece with its trunk.</summary>
+        Leaves = 3,
+
+        /// <summary>A little at most: some of a mountain. The same number as <see cref="Leaves"/>, told apart by what it is made of.</summary>
+        Little = 3
+    }
+
     /// <summary>
     /// Where the sprite being drawn stands in the world. The batcher turns it into a world
     /// position for each vertex (tile units, tile centres on whole numbers, and z), which the
@@ -80,14 +99,41 @@ namespace ClassicUO.Renderer
         /// </summary>
         public bool Chimney;
 
+        /// <summary>
+        /// For a wall piece: a column on its own. Its top is a wall's, but its sides are lit as an upright
+        /// thing, by lamps behind it too, not as the two outer faces of a house's corner.
+        /// </summary>
+        public bool Column;
+
         /// <summary>For a roof: how much it rises a tile east (X) and a tile south (Y), in z.</summary>
         public Vector2 Slope;
+
+        /// <summary>What it is made of, as the light pass's table of materials numbers it, 0..15 (0 for nothing in particular). Not for lights.</summary>
+        public byte Material;
+
+        /// <summary>The <see cref="Material"/> of floors of stone laid smooth (WorldLight.fx PAVING): tiles, slabs.</summary>
+        public const byte PAVING = 15;
+
+        /// <summary>Added to w once for each step of <see cref="Material"/> (IsometricWorld.fx W_MATERIAL): over all a wall's w holds.</summary>
+        public const int W_MATERIAL = 16384;
+
+        /// <summary>How snow lies on it.</summary>
+        public SnowHold Snow;
+
+        /// <summary>Added to w once for each step of <see cref="Snow"/>, over the materials (IsometricWorld.fx W_SNOW).</summary>
+        public const int W_SNOW = W_MATERIAL * 16;
+
+        /// <summary>Added to w for a <see cref="Column"/>, over the snow (IsometricWorld.fx W_COLUMN_SNOWS).</summary>
+        public const int W_COLUMN = W_SNOW * 4;
+
+        /// <summary>The w of flat ground made of <paramref name="material"/>.</summary>
+        public static float GroundW(byte material, SnowHold snow = SnowHold.Deep) => (int)WorldAnchorMode.Ground + W_MATERIAL * material + W_SNOW * (int)snow;
 
         /// <summary>How far over its z the middle of a roof piece lies: it goes up from there by a roof's usual 3 z.</summary>
         public const float ROOF_MIDDLE = 1.5f;
 
-        // Lower walls (a foundation's lips) stay on one plane.
-        private const float MIN_TALL = 5f;
+        // Lower things stay on one plane.
+        private const float MIN_TALL = 3f;
 
         // How far under a wall's top its face is counted to reach, in z: what light is let over the
         // wall for its top does not spill down on its face.
@@ -105,7 +151,10 @@ namespace ClassicUO.Renderer
             Slope = Vector2.Zero;
             Covered = false;
             Chimney = false;
+            Column = false;
             Window = false;
+            Material = 0;
+            Snow = SnowHold.Deep;
             Mode = mode;
             X = x;
             Y = y;
@@ -173,9 +222,11 @@ namespace ClassicUO.Renderer
         /// <summary>
         /// The mode, and for a wall with a height what <see cref="Surface"/> needs: 8 times its top
         /// (z plus 128), 2048 when covered, 4096 when x - y is odd, and 8192 for a chimney. Of an upright
-        /// thing with a height only its top.
+        /// thing with a height only its top. Over it all, <see cref="W_MATERIAL"/> times the material <see cref="W_SNOW"/> times <see cref="Snow"/>, and <see cref="W_COLUMN"/> for a <see cref="Column"/>.
         /// </summary>
-        private readonly float ModeW()
+        private readonly float ModeW() => ShapeW() + W_MATERIAL * Material + W_SNOW * (int)Snow + (Column ? W_COLUMN : 0);
+
+        private readonly int ShapeW()
         {
             bool upright = Mode == WorldAnchorMode.Upright;
 
@@ -183,7 +234,7 @@ namespace ClassicUO.Renderer
 
             if (upright ? Height <= 0f : plane && !Chimney)
             {
-                return (float)Mode;
+                return (int)Mode;
             }
 
             int top = plane ? NO_TOP + 128 : Math.Clamp((int)MathF.Round(Z + Height) + 128, 1, NO_TOP + 127);
@@ -205,12 +256,12 @@ namespace ClassicUO.Renderer
         /// </summary>
         public static Vector4 Surface(Vector4 at, out bool covered, float cutZ = float.MaxValue)
         {
-            int w = (int)MathF.Round(at.W);
+            int w = (int)MathF.Round(at.W) % W_MATERIAL;
             covered = false;
 
-            if (w < W_TOP || w >= W_CHIMNEY * 2)
+            if (w < W_TOP)
             {
-                return at;
+                return new Vector4(at.X, at.Y, at.Z, w);
             }
 
             int mode = w % W_TOP;
@@ -289,13 +340,13 @@ namespace ClassicUO.Renderer
                     float t = (vy - ScreenY + (middle + across) * 4f) / (22f - along * 4f);
                     s = sum0 + t;
 
-                    return new Vector4((s + d) * 0.5f, (s - d) * 0.5f, Z + middle + across + along * t, (float)Mode);
+                    return new Vector4((s + d) * 0.5f, (s - d) * 0.5f, Z + middle + across + along * t, ModeW());
                 }
 
                 case WorldAnchorMode.Ground:
                     s = sum0 + (vy - ScreenY) / 22f;
 
-                    return new Vector4((s + d) * 0.5f, (s - d) * 0.5f, Z, (float)Mode);
+                    return new Vector4((s + d) * 0.5f, (s - d) * 0.5f, Z, ModeW());
 
                 case WorldAnchorMode.SouthEdge:
                 {

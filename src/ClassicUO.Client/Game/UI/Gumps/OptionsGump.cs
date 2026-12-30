@@ -111,9 +111,9 @@ namespace ClassicUO.Game.UI.Gumps
         // combat & spells
         private ClickableColorBox _innocentColorPickerBox, _friendColorPickerBox, _crimialColorPickerBox, _canAttackColorPickerBox, _enemyColorPickerBox, _murdererColorPickerBox, _neutralColorPickerBox, _beneficColorPickerBox, _harmfulColorPickerBox;
         private HSliderBar _lightBar;
-        private Combobox _lightingSystem, _timeOfDaySource, _weatherSystem, _weatherSource, _weatherFixed;
-        private HSliderBar _timeOfDaySlider, _illuminationSlider;
-        private Label _timeOfDayLabel, _illuminationLabel;
+        private Combobox _lightingSystem, _timeOfDaySource, _weatherSystem, _weatherSource;
+        private HSliderBar _timeOfDaySlider, _daytimeSlider, _nighttimeSlider;
+        private Label _timeOfDayLabel, _daytimeLabel, _nighttimeLabel;
         private Checkbox _particleEffects, _particleStatics, _particleSpells, _particleCombat;
         private SettingsSection[] _videoSections;
         private DataBox _videoBox;
@@ -152,7 +152,7 @@ namespace ClassicUO.Game.UI.Gumps
         private NiceButton _setAsNewDefault;
 
         // video
-        private Checkbox _use_old_status_gump, _statusGumpBarMutuallyExclusive, _windowBorderless, _enableDeathScreen, _enableBlackWhiteEffect, _altLights, _enableLight, _enableShadows, _enableShadowsStatics, _auraMouse, _runMouseInSeparateThread, _useColoredLights, _darkNights, _partyAura, _hideChatGradient, _animatedWaterEffect;
+        private Checkbox _use_old_status_gump, _statusGumpBarMutuallyExclusive, _windowBorderless, _enableDeathScreen, _enableBlackWhiteEffect, _altLights, _enableLight, _enableShadows, _enableShadowsStatics, _wetSurfaces, _snowSettles, _auraMouse, _runMouseInSeparateThread, _useColoredLights, _darkNights, _partyAura, _hideChatGradient, _animatedWaterEffect;
         private Combobox _lightLevelType;
         private Checkbox _use_smooth_boat_movement;
         private HSliderBar _terrainShadowLevel;
@@ -1902,11 +1902,8 @@ namespace ClassicUO.Game.UI.Gumps
             section.PopIndent();
 
             section.When(Dynamic);
-            section.Add(AddLabel(null, "Global illumination intensity", 0, 0));
-            section.PushIndent();
-            section.Add(_illuminationSlider = AddPlainSlider((int)(SkyAmbient.MIN_STRENGTH * 10f), (int)(SkyAmbient.MAX_STRENGTH * 10f), IlluminationStep(_currentProfile.GlobalIllumination)));
-            section.AddRight(_illuminationLabel = AddLabel(null, FormatIllumination(_illuminationSlider.Value), 0, 0), 8);
-            section.PopIndent();
+            (_daytimeSlider, _daytimeLabel) = AddIllumination(section, "Daytime illumination", _currentProfile.DaytimeIllumination);
+            (_nighttimeSlider, _nighttimeLabel) = AddIllumination(section, "Nighttime illumination", _currentProfile.NighttimeIllumination);
 
             section.When(() => !Dynamic());
             section.Add(_altLights = AddCheckBox(null, ResGumps.AlternativeLights, _currentProfile.UseAlternativeLights, 0, 0));
@@ -1919,6 +1916,10 @@ namespace ClassicUO.Game.UI.Gumps
 
             section.When(null);
             section.Add(_enableShadows = AddCheckBox(null, ResGumps.Shadows, _currentProfile.ShadowsEnabled, 0, 0));
+
+            section.When(Dynamic);
+            section.Add(_wetSurfaces = AddCheckBox(null, "Wet surfaces in rain", _currentProfile.WetSurfaces, 0, 0));
+            section.Add(_snowSettles = AddCheckBox(null, "Snow settles on surfaces", _currentProfile.SnowSettles, 0, 0));
 
             section.When(() => !Dynamic());
             section.PushIndent();
@@ -1933,32 +1934,38 @@ namespace ClassicUO.Game.UI.Gumps
             _lightingSystem.OnOptionSelected += (s, index) => ApplyLighting();
             _timeOfDaySource.OnOptionSelected += (s, index) => ApplyLighting();
             _timeOfDaySlider.ValueChanged += (s, e) => ApplyLighting();
-            _illuminationSlider.ValueChanged += (s, e) => ApplyLighting();
+            _daytimeSlider.ValueChanged += (s, e) => ApplyLighting();
+            _nighttimeSlider.ValueChanged += (s, e) => ApplyLighting();
         }
+
+        // The weathers to pick from, top to bottom.
+        private static readonly (WeatherPreview weather, string name)[] _weathers =
+        {
+            (WeatherPreview.Biomes, "RixUO Biomes"),
+            (WeatherPreview.Server, "Server weather"),
+            (WeatherPreview.RainLight, "Light rain"),
+            (WeatherPreview.RainHeavy, "Heavy rain"),
+            (WeatherPreview.SnowLight, "Light snow"),
+            (WeatherPreview.SnowHeavy, "Heavy snow"),
+            (WeatherPreview.None, "No weather")
+        };
 
         private void BuildWeather(SettingsSection section)
         {
             section.Add(AddLabel(null, "Weather system", 0, 0));
             section.AddRight(_weatherSystem = AddCombobox(null, new[] { "RixUO Weather", "ClassicUO Weather" }, _currentProfile.WeatherSystem == 1 ? 1 : 0, 0, 0, 200));
 
-            bool RixUO() => _weatherSystem.SelectedIndex == 0;
-            int preview = Math.Clamp(_currentProfile.WeatherPreview, 0, (int)WeatherPreview.SnowHeavy);
+            int picked = Array.FindIndex(_weathers, w => (int)w.weather == _currentProfile.WeatherPreview);
 
             section.PushIndent();
-            section.When(RixUO);
+            section.When(() => _weatherSystem.SelectedIndex == 0);
             section.Add(AddLabel(null, "Weather", 0, 0));
-            section.AddRight(_weatherSource = AddCombobox(null, new[] { "Use server weather", "Fixed weather" }, preview == 0 ? 0 : 1, 0, 0, 200));
-
-            section.PushIndent();
-            section.When(() => RixUO() && _weatherSource.SelectedIndex == 1);
-            section.Add(_weatherFixed = AddCombobox(null, new[] { "No weather", "Light rain", "Heavy rain", "Light snow", "Heavy snow" }, Math.Max(0, preview - 1), 0, 0, 150));
+            section.AddRight(_weatherSource = AddCombobox(null, Array.ConvertAll(_weathers, w => w.name), Math.Max(0, picked), 0, 0, 200));
             section.When(null);
-            section.PopIndent();
             section.PopIndent();
 
             _weatherSystem.OnOptionSelected += (s, index) => ApplyWeather();
             _weatherSource.OnOptionSelected += (s, index) => ApplyWeather();
-            _weatherFixed.OnOptionSelected += (s, index) => ApplyWeather();
         }
 
         private void BuildParticles(SettingsSection section)
@@ -1980,7 +1987,21 @@ namespace ClassicUO.Game.UI.Gumps
 
         private static HSliderBar AddPlainSlider(int min, int max, int value) => new HSliderBar(0, 0, 250, min, max, value, HSliderBarStyle.MetalWidgetRecessedBar);
 
-        // The slider goes in tenths.
+        private (HSliderBar, Label) AddIllumination(SettingsSection section, string name, float strength)
+        {
+            HSliderBar slider = AddPlainSlider((int)(SkyAmbient.MIN_STRENGTH * 10f), (int)(SkyAmbient.MAX_STRENGTH * 10f), IlluminationStep(strength));
+            Label label = AddLabel(null, FormatIllumination(slider.Value), 0, 0);
+
+            section.Add(AddLabel(null, name, 0, 0));
+            section.PushIndent();
+            section.Add(slider);
+            section.AddRight(label, 8);
+            section.PopIndent();
+
+            return (slider, label);
+        }
+
+        // The sliders go in tenths.
         private static int IlluminationStep(float strength) => (int)MathF.Round(strength * 10f);
         private static string FormatIllumination(int step) => (step / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -3612,10 +3633,12 @@ namespace ClassicUO.Game.UI.Gumps
             _currentProfile.LightingSystem = _lightingSystem.SelectedIndex;
             _currentProfile.UseTimeOfDay = _timeOfDaySource.SelectedIndex == 1;
             _currentProfile.TimeOfDay = TimeOfDayLight.HoursFromStep(_timeOfDaySlider.Value);
-            _currentProfile.GlobalIllumination = _illuminationSlider.Value / 10f;
+            _currentProfile.DaytimeIllumination = _daytimeSlider.Value / 10f;
+            _currentProfile.NighttimeIllumination = _nighttimeSlider.Value / 10f;
 
             _timeOfDayLabel.Text = TimeOfDayLight.Format(_currentProfile.TimeOfDay);
-            _illuminationLabel.Text = FormatIllumination(_illuminationSlider.Value);
+            _daytimeLabel.Text = FormatIllumination(_daytimeSlider.Value);
+            _nighttimeLabel.Text = FormatIllumination(_nighttimeSlider.Value);
             LightLevels.Apply(World, _currentProfile);
             TimeOfDayLight.Apply(World, _currentProfile);
             LayOutVideo();
@@ -3625,7 +3648,7 @@ namespace ClassicUO.Game.UI.Gumps
         private void ApplyWeather()
         {
             _currentProfile.WeatherSystem = _weatherSystem.SelectedIndex;
-            _currentProfile.WeatherPreview = _weatherSource.SelectedIndex == 0 ? 0 : _weatherFixed.SelectedIndex + 1;
+            _currentProfile.WeatherPreview = (int)_weathers[_weatherSource.SelectedIndex].weather;
             LayOutVideo();
         }
 
@@ -3801,10 +3824,10 @@ namespace ClassicUO.Game.UI.Gumps
                     _lightingSystem.SelectedIndex = 0;
                     _timeOfDaySource.SelectedIndex = 0;
                     _timeOfDaySlider.Value = TimeOfDayLight.StepFromHours(12f);
-                    _illuminationSlider.Value = IlluminationStep(1f);
+                    _daytimeSlider.Value = IlluminationStep(1f);
+                    _nighttimeSlider.Value = IlluminationStep(1f);
                     _weatherSystem.SelectedIndex = 0;
                     _weatherSource.SelectedIndex = 0;
-                    _weatherFixed.SelectedIndex = 0;
                     _particleEffects.IsChecked = true;
                     _particleStatics.IsChecked = true;
                     _particleSpells.IsChecked = true;
@@ -3813,6 +3836,8 @@ namespace ClassicUO.Game.UI.Gumps
                     _darkNights.IsChecked = false;
                     _enableShadows.IsChecked = true;
                     _enableShadowsStatics.IsChecked = true;
+                    _wetSurfaces.IsChecked = true;
+                    _snowSettles.IsChecked = true;
                     _terrainShadowLevel.Value = Constants.DEFAULT_TERRAIN_SHADOWS_LEVEL;
                     _runMouseInSeparateThread.IsChecked = true;
                     _auraMouse.IsChecked = true;
@@ -4244,6 +4269,8 @@ namespace ClassicUO.Game.UI.Gumps
             _currentProfile.UseDarkNights = _darkNights.IsChecked;
             _currentProfile.ShadowsEnabled = _enableShadows.IsChecked;
             _currentProfile.ShadowsStatics = _enableShadowsStatics.IsChecked;
+            _currentProfile.WetSurfaces = _wetSurfaces.IsChecked;
+            _currentProfile.SnowSettles = _snowSettles.IsChecked;
             _currentProfile.TerrainShadowsLevel = _terrainShadowLevel.Value;
             _currentProfile.AuraUnderFeetType = _auraType.SelectedIndex;
 

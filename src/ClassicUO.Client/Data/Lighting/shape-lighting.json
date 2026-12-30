@@ -52,6 +52,10 @@
   //                 moonCutLight, moonCutHeavy: the share rain takes at night, when light and when heavy;
   //                 sunCutLight, sunCutHeavy: the same by day; shadowCutLight, shadowCutHeavy: how much
   //                 fainter, and softer at the edges, the sun's and moon's shadows get under rain and snow, 0..1
+  //   wetSurfaces:  rain makes what it falls on darker and shiny, until it has dried. How much, and how
+  //                 long that takes, by what a thing is made of: materials.json. Needs spread and shading
+  //   snowSettles:  snow settles on the ground, roofs and trees while it falls, and melts afterwards, sooner
+  //                 around fires. How fast: materials.json. Needs spread
   //   artNormals:   surfaces get relief worked out from their art; relief: how deep, 1 = as worked out
   "world": {
     "enabled": true,
@@ -83,6 +87,8 @@
     "sunCutHeavy": 0.3,
     "shadowCutLight": 0.0,
     "shadowCutHeavy": 0.6,
+    "wetSurfaces": true,
+    "snowSettles": true,
     "artNormals": true,
     "relief": 1.0
   },

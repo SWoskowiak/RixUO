@@ -154,6 +154,12 @@ namespace ClassicUO.Game.Particles.Data
         public float[] Size { get; set; } = { 1f };
         public float[][] SizeOverLife { get; set; }
 
+        /// <summary>
+        /// How much of the texture stands out of the ground over the lifetime, 0..1, with its bottom
+        /// edge kept in place: things that push up out of the ground and sink back.
+        /// </summary>
+        public float[][] RiseOverLife { get; set; }
+
         /// <summary>Degrees.</summary>
         public float[] Rotation { get; set; }
 

@@ -3,6 +3,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using ClassicUO.Game.Managers;
+using ClassicUO.Game.Materials;
 using ClassicUO.Assets;
 using ClassicUO.Renderer;
 using ClassicUO.Utility;
@@ -36,6 +37,26 @@ namespace ClassicUO.Game.GameObjects
         public Vector3 NormalTop, NormalRight, NormalLeft, NormalBottom;
         public ushort OriginalGraphic;
         public UltimaBatcher2D.YOffsets YOffsets;
+
+        private SnowHold _snow;
+        private int _snowVersion = -1;
+
+        /// <summary>How snow lies on it: little on some of a mountain, none on the mouths of caves, as deep as it falls on the rest.</summary>
+        public SnowHold Snow
+        {
+            get
+            {
+                MaterialLibrary library = MaterialLibrary.Instance;
+
+                if (_snowVersion != library.Version)
+                {
+                    _snow = World.Map == null ? SnowHold.Deep : MountainSnow.At(X, Y, World.Map.LandAt, library);
+                    _snowVersion = library.Version;
+                }
+
+                return _snow;
+            }
+        }
 
         private Land(World world) : base(world) { }
 

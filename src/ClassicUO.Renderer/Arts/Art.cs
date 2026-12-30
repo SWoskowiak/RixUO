@@ -11,6 +11,9 @@ namespace ClassicUO.Renderer.Arts
 {
     public sealed class Art
     {
+        // A mesh, more holes than thread: the mouse takes it as one solid shape.
+        private const uint SPIDERS_SILK = 0x0F8D;
+
         private readonly SpriteInfo[] _spriteInfos;
         private readonly TextureAtlas _atlas;
         private readonly PixelPicker _picker = new PixelPicker();
@@ -77,7 +80,7 @@ namespace ClassicUO.Renderer.Arts
                 if (idx > 0x4000)
                 {
                     idx -= 0x4000;
-                    _picker.Set(idx, artInfo.Width, artInfo.Height, artInfo.Pixels);
+                    _picker.Set(idx, artInfo.Width, artInfo.Height, idx == SPIDERS_SILK ? PixelPicker.Grow(artInfo.Pixels, artInfo.Width, artInfo.Height) : artInfo.Pixels);
 
                     var pos1 = 0;
                     int minX = artInfo.Width,

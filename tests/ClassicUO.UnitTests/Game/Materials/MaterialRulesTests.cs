@@ -35,6 +35,22 @@ namespace ClassicUO.UnitTests.Game.Materials
         }
 
         [Theory]
+        [InlineData("red tiles", true)]
+        [InlineData("floor tile", true)]
+        [InlineData("marble floor", true)]
+        [InlineData("flagstones", true)]
+        [InlineData("sandstone paver", true)]
+        [InlineData("cobblestones", false)]
+        [InlineData("cave floor", false)]
+        [InlineData("wooden floor tile", false)]
+        [InlineData("grass", false)]
+        public void SmoothPavingIsToldFromOtherGround(string name, bool paving)
+        {
+            MaterialRules rules = Shipped();
+            rules.IsPaving(name, rules.ByName(name, out _)).Should().Be(paving);
+        }
+
+        [Theory]
         [InlineData("wooden gate", "wood")]
         [InlineData("iron fence", "metal")]
         [InlineData("stone wall", "stone")]

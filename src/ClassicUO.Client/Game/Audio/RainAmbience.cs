@@ -84,6 +84,7 @@ namespace ClassicUO.Game.Audio
                 case WeatherPreview.RainLight: return Math.Clamp(heavyAt * 0.5f / ParticleWeather.MAX_DENSITY, 0.01f, 1f);
                 case WeatherPreview.RainHeavy: return 1f;
                 case WeatherPreview.Server:
+                case WeatherPreview.Biomes:
                 case WeatherPreview.Classic: break;
                 default: return 0f;
             }

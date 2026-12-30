@@ -178,8 +178,12 @@ namespace ClassicUO.Configuration
         /// <summary>0 = RixUO dynamic lighting, 1 = ClassicUO's own; the light options above belong to the latter.</summary>
         public int LightingSystem { get; set; }
 
-        /// <summary>Strength of sunlight and moonlight with dynamic lighting, 0.1..2.</summary>
-        public float GlobalIllumination { get; set; } = 1f;
+        /// <summary>How bright day and night are with dynamic lighting, 0.1..2.</summary>
+        public float DaytimeIllumination { get; set; } = 1f;
+        public float NighttimeIllumination { get; set; } = 1f;
+
+        /// <summary>One strength for both, in profiles from before they were two. Only read.</summary>
+        public float GlobalIllumination { set => DaytimeIllumination = NighttimeIllumination = value; }
 
         /// <summary>With dynamic lighting, a time of day fixed locally in place of the server's light level.</summary>
         public bool UseTimeOfDay { get; set; }
@@ -191,7 +195,7 @@ namespace ClassicUO.Configuration
         public int WeatherSystem { get; set; }
 
         /// <summary>
-        /// What RixUO weather shows: 0 = the server's, 1 = none, 2/3 = light/heavy rain, 4/5 = light/heavy snow
+        /// What RixUO weather shows: 0 = the biomes', 1 = none, 2/3 = light/heavy rain, 4/5 = light/heavy snow, 6 = the server's
         /// (see ClassicUO.Game.Particles.WeatherPreview).
         /// </summary>
         public int WeatherPreview { get; set; }
@@ -280,6 +284,12 @@ namespace ClassicUO.Configuration
 
         public bool ShadowsEnabled { get; set; } = true;
         public bool ShadowsStatics { get; set; } = true;
+
+        /// <summary>Rain makes what it falls on darker and shiny until it dries. With RixUO lighting only.</summary>
+        public bool WetSurfaces { get; set; } = true;
+
+        /// <summary>Snow settles on the ground, roofs and trees until it melts. With RixUO lighting only.</summary>
+        public bool SnowSettles { get; set; } = true;
         public int TerrainShadowsLevel { get; set; } = Constants.DEFAULT_TERRAIN_SHADOWS_LEVEL;
         public int AuraUnderFeetType { get; set; } // 0 = NO, 1 = in warmode, 2 = ctrl+shift, 3 = always
         public bool AuraOnMouse { get; set; } = true;

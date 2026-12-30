@@ -31,6 +31,10 @@ namespace ClassicUO.Game
         private uint _timer, _windTimer, _lastTick;
         private readonly World _world;
 
+        // What the server last sent and when it runs out, kept while the client's own weather shows.
+        private (WeatherType type, byte count, byte temp, uint until)? _server;
+        private bool _own;
+
         public Weather(World world)
         {
             _world = world;
@@ -60,7 +64,68 @@ namespace ClassicUO.Game
         }
 
 
+        /// <summary>Ends the server's weather. The client's own (<see cref="ShowOwn"/>) goes on.</summary>
         public void Reset()
+        {
+            _server = null;
+
+            if (!_own)
+            {
+                Clear();
+            }
+        }
+
+        /// <summary>Ends all weather: you leave the game.</summary>
+        public void Stop()
+        {
+            _own = false;
+            Reset();
+        }
+
+        /// <summary>
+        /// Shows weather the client works out itself, null for a clear sky, in place of the server's.
+        /// Call it every frame; it does something only when the weather changes or has to be kept going.
+        /// </summary>
+        public void ShowOwn(WeatherType? type, byte count)
+        {
+            if (!_own)
+            {
+                _own = true;
+                Clear();
+            }
+
+            if (type == null)
+            {
+                if (CurrentWeather != null)
+                {
+                    Clear();
+                }
+            }
+            else if (CurrentWeather != type || Count != count || _timer < Time.Ticks + Constants.WEATHER_TIMER / 2)
+            {
+                Start(type.Value, count, 0);
+            }
+        }
+
+        /// <summary>Goes back to the server's weather, if it still lasts.</summary>
+        public void ShowServers()
+        {
+            if (!_own)
+            {
+                return;
+            }
+
+            _own = false;
+            Clear();
+
+            if (_server is { } s && s.until > Time.Ticks)
+            {
+                Start(s.type, s.count, s.temp);
+                _timer = Math.Min(_timer, s.until);
+            }
+        }
+
+        private void Clear()
         {
             Type = 0;
             Count = CurrentCount = Temperature = 0;
@@ -69,13 +134,24 @@ namespace ClassicUO.Game
             CurrentWeather = null;
         }
 
+        /// <summary>Weather from the server.</summary>
         public void Generate(WeatherType type, byte count, byte temp)
+        {
+            _server = (type, count, temp, Time.Ticks + Constants.WEATHER_TIMER);
+
+            if (!_own)
+            {
+                Start(type, count, temp);
+            }
+        }
+
+        private void Start(WeatherType type, byte count, byte temp)
         {
             bool extended = CurrentWeather.HasValue && CurrentWeather == type;
 
             if (!extended)
             {
-                Reset();
+                Clear();
             }
 
             Type = type;
@@ -244,7 +320,7 @@ namespace ClassicUO.Game
                 if (CurrentCount == 0 || HideEffects)
                 {
                     // Time for the weather has passed and all weather effects have disappeared
-                    Reset();
+                    Clear();
                     return;
                 }
 

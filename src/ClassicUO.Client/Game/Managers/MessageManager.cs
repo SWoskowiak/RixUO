@@ -4,6 +4,7 @@ using ClassicUO.Assets;
 using ClassicUO.Configuration;
 using ClassicUO.Game.Data;
 using ClassicUO.Game.GameObjects;
+using ClassicUO.Game.Materials;
 using ClassicUO.Game.UI.Controls;
 using ClassicUO.Game.UI.Gumps;
 using ClassicUO.Network;
@@ -98,6 +99,12 @@ namespace ClassicUO.Game.Managers
             }
 
             NameplateTools.OnMessage(_world, text);
+
+            // The answer to a click on a thing.
+            if (type == MessageType.Label && parent is Item labelled)
+            {
+                text = ItemNames.Shown(labelled.Graphic, text);
+            }
 
             Profile currentProfile = ProfileManager.CurrentProfile;
 

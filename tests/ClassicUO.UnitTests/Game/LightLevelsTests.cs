@@ -32,12 +32,28 @@ namespace ClassicUO.UnitTests.Game
             foreach (Profile p in new[] { new Profile(), JsonSerializer.Deserialize<Profile>("{ \"UseColoredLights\": true }") })
             {
                 p.DynamicLighting.Should().BeTrue();
-                p.GlobalIllumination.Should().Be(1f);
+                p.DaytimeIllumination.Should().Be(1f);
+                p.NighttimeIllumination.Should().Be(1f);
                 p.WeatherSystem.Should().Be(0);
                 (p.ParticleEffects && p.ParticleStatics && p.ParticleSpells && p.ParticleCombat).Should().BeTrue();
             }
 
             JsonSerializer.Serialize(new Profile()).Should().Contain("LightingSystem").And.NotContain("DynamicLighting", "what is worked out is not saved");
+        }
+
+        [Fact]
+        public void AnIlluminationFromBeforeCountsForDayAndNight()
+        {
+            Profile p = JsonSerializer.Deserialize("{ \"global_illumination\": 1.5 }", ProfileJsonContext.DefaultToUse.Profile);
+            p.DaytimeIllumination.Should().Be(1.5f);
+            p.NighttimeIllumination.Should().Be(1.5f);
+
+            p.NighttimeIllumination = 0.5f;
+            string json = JsonSerializer.Serialize(p, ProfileJsonContext.DefaultToUse.Profile);
+            json.Should().Contain("nighttime_illumination").And.NotContain("global_illumination", "it would set both again");
+            p = JsonSerializer.Deserialize(json, ProfileJsonContext.DefaultToUse.Profile);
+            p.DaytimeIllumination.Should().Be(1.5f);
+            p.NighttimeIllumination.Should().Be(0.5f);
         }
 
         [Fact]
@@ -65,7 +81,7 @@ namespace ClassicUO.UnitTests.Game
             p.StaticShadowsOn.Should().BeFalse();
             p.TerrainShadowsOn.Should().Be(25);
             p.FixedHour.Should().BeNull();
-            ClassicUO.Game.Lighting.SkyAmbient.Strength(p).Should().Be(1f);
+            ClassicUO.Game.Lighting.SkyAmbient.Strength(p, 1f).Should().Be(1f);
 
             LightLevels.Overall(p, 26).Should().Be(5);
             LightLevels.Personal(p, 12).Should().Be(0);

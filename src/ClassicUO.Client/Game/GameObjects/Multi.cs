@@ -29,7 +29,7 @@ namespace ClassicUO.Game.GameObjects
         private ushort _originalGraphic;
 
 
-        public string Name => ItemData.Name;
+        public string Name => Materials.MaterialLibrary.Instance.NameOf(Graphic) ?? ItemData.Name;
 
         public ref StaticTiles ItemData => ref Client.Game.UO.FileManager.TileData.StaticData[Graphic];
         public bool IsCustom;

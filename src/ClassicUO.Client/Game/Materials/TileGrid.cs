@@ -37,6 +37,18 @@ namespace ClassicUO.Game.Materials
 
         /// <summary>A door: it stops light only while shut, standing in line with the wall.</summary>
         public bool IsDoor;
+
+        /// <summary>A post or a column: it stops light only along a wall going on from it.</summary>
+        public bool IsPost;
+
+        /// <summary>Something that shines, on a wall or not.</summary>
+        public bool IsLamp;
+
+        /// <summary>The front edges a wall, or a block drawn like one, stands on: a lamp can stand on top of it.</summary>
+        public WallEdge Ledge;
+
+        /// <summary>How tall that is, in z: a block's whole height, though one steps up only half of it.</summary>
+        public byte LedgeHeight;
     }
 
     /// <summary>Lists what is on a tile; the world in the game, a table in tests.</summary>
@@ -123,6 +135,15 @@ namespace ClassicUO.Game.Materials
         // The front edges holding a wall (not a door) a light can hang on: 1 south, 2 east.
         private readonly byte[] _mount = new byte[GRID * GRID];
         private const byte MOUNT_SOUTH = 1, MOUNT_EAST = 2;
+
+        // The front edges with a wall a lamp stands on top of (LightOrigin), and the z of that top.
+        private readonly byte[] _ledge = new byte[GRID * GRID];
+        private readonly sbyte[] _ledgeTop = new sbyte[GRID * GRID];
+
+        // How far a lamp's foot may be under or over the top of the wall it stands on, how far its flame
+        // over that, in z, and where on the wall it shines from: just in front of its face.
+        private const int LEDGE_SLACK = 2, LEDGE_FLAME = 20;
+        private const float LEDGE_FRONT = 0.6f;
 
         // How much nearer one front edge a light must be, in tiles, to hang on that one alone.
         private const float MOUNT_SIDE = 0.2f;
@@ -282,13 +303,22 @@ namespace ClassicUO.Game.Materials
         /// the wall on its own tile, so it lights the room the wall faces rather than the one behind.
         /// Free-standing lights (no wall light on the tile) stay where they are. On a piece with two
         /// faces (a fireplace) a light nearer one of them is on that one; in the middle, on its corner.
+        /// A lamp standing on top of a low wall is put over that wall's line, where it is seen to stand:
+        /// from the middle of the tile, behind the wall, it would leave the stones under it dark.
+        /// <paramref name="onWall"/> is false for a light known not to hang on a wall.
         /// </summary>
-        public void LightOrigin(int tileX, int tileY, float z, ref float x, ref float y)
+        public void LightOrigin(int tileX, int tileY, float z, ref float x, ref float y, bool onWall = true)
         {
             int c = Lookup(tileX, tileY);
 
-            if (!_wallLight[c] || z < _edgeMin[c] || z > _edgeMax[c])
+            if (!onWall || !_wallLight[c] || z < _edgeMin[c] || z > _edgeMax[c])
             {
+                if (_ledge[c] != 0 && z >= _ledgeTop[c] - LEDGE_SLACK && z <= _ledgeTop[c] + LEDGE_FLAME)
+                {
+                    x = (_ledge[c] & MOUNT_EAST) != 0 ? Math.Max(x, tileX + LEDGE_FRONT) : x;
+                    y = (_ledge[c] & MOUNT_SOUTH) != 0 ? Math.Max(y, tileY + LEDGE_FRONT) : y;
+                }
+
                 return;
             }
 
@@ -619,6 +649,25 @@ namespace ClassicUO.Game.Materials
             return under;
         }
 
+        /// <summary>The height of the lowest house floor over z on tile (x, y), or float.MaxValue for none.</summary>
+        public float HouseFloorOver(int x, int y, float z)
+        {
+            int c = Lookup(x, y);
+            float over = float.MaxValue;
+
+            for (int i = 0; i < _floorCount[c]; i++)
+            {
+                float f = _floors[c * MAX_FLOORS + i];
+
+                if (f > z)
+                {
+                    over = Math.Min(over, f);
+                }
+            }
+
+            return over;
+        }
+
         private int Lookup(int x, int y)
         {
             int version = _source.Version;
@@ -686,9 +735,9 @@ namespace ClassicUO.Game.Materials
 
                     // A corner post stops light only along a wall that goes on from it: where two
                     // walls meet, or at a wall's end. Standing alone (a column) it lets light by.
-                    bool post = p.Edge == WallEdge.Corner && !p.IsDoor;
-                    bool eastStops = p.Edge == WallEdge.East || p.Edge == WallEdge.Corner && (!post || OnLine(x, y, p, false));
-                    bool southStops = p.Edge == WallEdge.South || p.Edge == WallEdge.Corner && (!post || OnLine(x, y, p, true));
+                    bool post = (p.Edge == WallEdge.Corner || p.IsPost) && !p.IsDoor;
+                    bool eastStops = p.Edge is WallEdge.East or WallEdge.Corner && (!post || OnLine(x, y, p, false));
+                    bool southStops = p.Edge is WallEdge.South or WallEdge.Corner && (!post || OnLine(x, y, p, true));
 
                     // A wall standing on the house's ground floor has the foundation under it: light
                     // from inside does not slip under its foot to what lies lower outside (steps, grass).
@@ -757,6 +806,70 @@ namespace ClassicUO.Game.Materials
             _surfaceCount[cell] = (byte)surfaces;
             _wallLight[cell] = wallLight;
             _mount[cell] = mount;
+            _ledge[cell] = Ledge(out _ledgeTop[cell]);
+        }
+
+        /// <summary>
+        /// The front edges (MOUNT_SOUTH, MOUNT_EAST) of the highest walls of the tile being built (in _pieces)
+        /// when a lamp stands on them, and their <paramref name="top"/>; 0 for none, or when a floor lies there.
+        /// </summary>
+        private byte Ledge(out sbyte top)
+        {
+            int high = int.MinValue;
+            byte edges = 0;
+            top = 0;
+
+            foreach (TilePiece p in _pieces)
+            {
+                if (p.Ledge != WallEdge.None)
+                {
+                    high = Math.Max(high, p.Z + p.LedgeHeight);
+                }
+            }
+
+            if (high == int.MinValue)
+            {
+                return 0;
+            }
+
+            bool lamp = false;
+
+            foreach (TilePiece p in _pieces)
+            {
+                // Such blocks count as floors too, being low and to stand on.
+                if (p.IsFloor && p.Ledge == WallEdge.None && p.Z >= high - LEDGE_SLACK)
+                {
+                    return 0;
+                }
+
+                lamp |= p.IsLamp && !p.WallLight && Math.Abs(p.Z - high) <= LEDGE_SLACK;
+
+                if (p.Ledge != WallEdge.None && p.Z + p.LedgeHeight == high)
+                {
+                    edges |= (byte)((p.Ledge != WallEdge.East ? MOUNT_SOUTH : 0) | (p.Ledge != WallEdge.South ? MOUNT_EAST : 0));
+                }
+            }
+
+            if (!lamp)
+            {
+                return 0;
+            }
+
+            top = (sbyte)Math.Clamp(high, sbyte.MinValue, sbyte.MaxValue);
+
+            return edges;
+        }
+
+        /// <summary>
+        /// Whether a wall stands on the line of either front edge of tile (x, y) beside it, somewhere from z
+        /// up to <paramref name="top"/>: a post there is part of it, without one it stands free.
+        /// </summary>
+        public bool WallBeside(int x, int y, int z, int top)
+        {
+            bool Stands(int c, byte[] light, sbyte[] low, sbyte[] high) => light[c] != OPEN && low[c] < top && high[c] > z;
+
+            return Stands(Lookup(x - 1, y), _south, _southMin, _southMax) || Stands(Lookup(x + 1, y), _south, _southMin, _southMax)
+                || Stands(Lookup(x, y - 1), _east, _eastMin, _eastMax) || Stands(Lookup(x, y + 1), _east, _eastMin, _eastMax);
         }
 
         private static void SetOpening(int cell, List<EdgePiece> pieces, sbyte[] sills, byte[] openings, byte[] glasses)

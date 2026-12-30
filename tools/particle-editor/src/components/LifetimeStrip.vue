@@ -82,24 +82,32 @@ function draw(): void {
     const frame = e.frameMode === 'random' || e.frameMode === 'fps' ? i % frames : Math.min(frames - 1, Math.floor(t * frames));
     const w = Math.max(1, Math.round(fw * scale)) * ZOOM;
     const h = Math.max(1, Math.round(fh * scale)) * ZOOM;
+    // Rising out of the ground: only the top rows show, above a bottom edge that stays put.
+    const rows = Math.round(fh * Math.min(1, Math.max(0, evaluateCurve(e.riseOverLife, t))));
+
+    if (rows <= 0) {
+      continue;
+    }
+
+    const shown = Math.max(1, Math.round((h * rows) / fh));
 
     // Tint the frame: copy it, then fill its opaque pixels with the colour.
     tmp.width = w;
-    tmp.height = h;
+    tmp.height = shown;
     tctx.imageSmoothingEnabled = false;
     tctx.globalCompositeOperation = 'source-over';
-    tctx.drawImage(img, frame * fw, 0, fw, fh, 0, 0, w, h);
+    tctx.drawImage(img, frame * fw, 0, fw, rows, 0, 0, w, shown);
     tctx.globalCompositeOperation = 'source-in';
     const b = Math.max(0, Number(e.brightness ?? 1));
     tctx.fillStyle = `rgb(${Math.min(255, col.r * b)}, ${Math.min(255, col.g * b)}, ${Math.min(255, col.b * b)})`;
-    tctx.fillRect(0, 0, w, h);
+    tctx.fillRect(0, 0, w, shown);
 
     ctx.globalAlpha = alpha;
     ctx.globalCompositeOperation = e.blend === 'alpha' || (e.blend as string) === 'normal' ? 'source-over' : 'lighter';
     ctx.imageSmoothingEnabled = false;
     const cx = i * CELL + CELL / 2;
     const cy = CELL / 2;
-    ctx.drawImage(tmp, Math.round(cx - w / 2), Math.round(cy - h / 2));
+    ctx.drawImage(tmp, Math.round(cx - w / 2), Math.round(cy + h / 2 - shown));
   }
 }
 

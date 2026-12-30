@@ -43,6 +43,29 @@ float CutZ;
 #define WALL_FACE_TOP 2.5
 #define MODE_UPRIGHT 2.0
 
+// What a sprite is made of, over the rest of its world w (WorldAnchor.W_MATERIAL).
+#define W_MATERIAL 16384.0
+// How snow lies on it (SnowHold), counted over the materials (WorldAnchor.W_SNOW).
+#define W_SNOW_MATERIALS 16.0
+// Counted over the kinds of snow: a column on its own (WorldAnchor.W_COLUMN).
+#define W_COLUMN_SNOWS 4.0
+
+// Over 0.5: snow lies. It is painted over the world once all of that is drawn, on whatever each pixel says
+// it is part of, as if that were solid. So as something snowed on turns see-through (leaves over the
+// player, a roof), its pixels go over one by one to what is behind it, instead of its snow staying
+// until the end and hiding that.
+float SnowFades;
+#define SNOW_GONE 0.32   // see-through leaves (Constants.FOLIAGE_ALPHA) have none
+#define SNOW_STAYS 0.69  // and what is always a little see-through all of its own
+
+// Whether a pixel seen this strongly (alpha) is still part of its own thing.
+bool KeepsSnow(float alpha, float material, float snow, float2 pixel)
+{
+	bool holds = material > 0.5 && abs(material - 8.0) > 0.5 && material < 12.5 && abs(snow - 2.0) > 0.5;   // not water, glass or lava
+
+	return SnowFades < 0.5 || !holds || saturate((alpha - SNOW_GONE) / (SNOW_STAYS - SNOW_GONE)) > frac(52.9829 * frac(dot(pixel, float2(0.06711, 0.00584)))) * 0.999;
+}
+
 // A box's top, by how straight up its relief faces.
 #define BOX_TOP 0.9
 
@@ -341,7 +364,21 @@ PS_WORLD_OUTPUT PixelShader_Hue(PS_INPUT IN)
 	PS_WORLD_OUTPUT OUT;
 	int hueMode = int(IN.Hue.y);
 	float boxTop;
+	float material = floor((IN.World.w + 0.5) / W_MATERIAL);
+	IN.World.w -= material * W_MATERIAL;
+	float snow = floor(material / W_SNOW_MATERIALS);
+	material -= snow * W_SNOW_MATERIALS;
+	float column = floor(snow / W_COLUMN_SNOWS);
+	snow -= column * W_COLUMN_SNOWS;
 	float cut = WallSurface(IN.World, boxTop);
+
+	// Light comes at a column from all round: its sides are lit as a thing standing there, with no snow
+	// on them (SnowHold.None).
+	if (column > 0.5 && IN.World.w > MODE_UPRIGHT + 0.5)
+	{
+		IN.World.w = MODE_UPRIGHT;
+		snow = 2.0;
+	}
 	float3 normal = WorldNormal(IN, IN.World.w, hueMode);
 
 	// A box's top is flat: all of it at one height, not rising up the screen as an upright thing does.
@@ -355,11 +392,13 @@ PS_WORLD_OUTPUT PixelShader_Hue(PS_INPUT IN)
 		OUT.Color *= lerp(1.0, lit, IN.Hue.x);
 	}
 
-	if (IN.World.w > 0.5 && (IN.World.w < ANCHOR_LIGHT - 0.5 || IN.World.w > ANCHOR_UNOCCLUDED - 0.5) && hueMode != SHADOW)
+	if (IN.World.w > 0.5 && (IN.World.w < ANCHOR_LIGHT - 0.5 || IN.World.w > ANCHOR_UNOCCLUDED - 0.5) && hueMode != SHADOW
+		&& KeepsSnow(OUT.Color.a, material, snow, floor(IN.PixelPos.xy * Viewport * 0.5)))
 	{
 		OUT.Info = float4(IN.World.xy - GridCentre, IN.World.z, 1.0);
 		float kind = IN.World.w > 2.5 && IN.World.w < 4.5 ? WALL_FACE : cut;
-		OUT.Normal = float4(normal.xy * 0.5 + 0.5, IN.World.w > ANCHOR_UNOCCLUDED - 0.5 ? 1.0 : kind, 1.0);
+		kind = IN.World.w > ANCHOR_UNOCCLUDED - 0.5 ? ROOF : kind;
+		OUT.Normal = float4(normal.xy * 0.5 + 0.5, kind + material * MATERIAL + snow / 255.0, 1.0);
 	}
 	else
 	{
@@ -389,8 +428,8 @@ float4 PixelShader_Light(PS_INPUT IN) : COLOR0
 // units a pixel; TexCoord.z: half its width plus 4096 times half its height, in pixels.
 float4 PixelShader_WorldLight(PS_INPUT IN) : COLOR0
 {
-	float facing;
-	float2 offset = LightOffset(IN.World, IN.PixelPos, facing);
+	float facing, gleam;
+	float2 offset = LightOffset(IN.World, IN.PixelPos, facing, gleam);
 	float halfHeight = floor(IN.TexCoord.z / 4096.0);
 	float2 halfSize = float2(IN.TexCoord.z - halfHeight * 4096.0, halfHeight);
 
@@ -404,7 +443,7 @@ float4 PixelShader_WorldLight(PS_INPUT IN) : COLOR0
 
 	IN.TexCoord.xy = IN.Normal.xy + offset * inside * IN.Normal.z;
 
-	return Shade(IN) * lit;
+	return WithGleam(Shade(IN) * lit, gleam);
 }
 
 technique HueTechnique

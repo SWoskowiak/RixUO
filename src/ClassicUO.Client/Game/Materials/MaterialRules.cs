@@ -4,6 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using ClassicUO.Assets;
+using ClassicUO.Game.Lighting;
+using ClassicUO.Renderer;
 
 namespace ClassicUO.Game.Materials
 {
@@ -44,21 +46,59 @@ namespace ClassicUO.Game.Materials
             1f     // lava
         };
 
+        /// <summary>How each material looks wet when nothing in the file says otherwise. What isn't there stays as it is.</summary>
+        private static readonly WetLook[] _defaultWet = new WetLook[MaterialNames.COUNT];
+
+        static MaterialRules()
+        {
+            Array.Fill(_defaultWet, new WetLook(0f, 0f, 0f, 12f));
+            _defaultWet[(int)TileMaterial.Stone] = new WetLook(0.2f, 0.85f, 0.6f, 18f);
+            _defaultWet[(int)TileMaterial.Wood] = new WetLook(0.22f, 0.95f, 0.5f, 30f);
+            _defaultWet[(int)TileMaterial.Dirt] = new WetLook(0.26f, 0.4f, 0.35f, 42f);
+            _defaultWet[(int)TileMaterial.Mud] = new WetLook(0.22f, 0.9f, 0.5f, 60f);
+            _defaultWet[(int)TileMaterial.Grass] = new WetLook(0.12f, 0.55f, 0.5f, 30f);
+            _defaultWet[(int)TileMaterial.Sand] = new WetLook(0.24f, 0.2f, 0.2f, 24f);
+            _defaultWet[(int)TileMaterial.Cloth] = new WetLook(0.2f, 0.1f, 0f, 48f);
+            _defaultWet[(int)TileMaterial.Metal] = new WetLook(0.05f, 1f, 0.9f, 12f);
+            _defaultWet[(int)TileMaterial.Foliage] = new WetLook(0.06f, 0.4f, 0.6f, 20f);
+            _defaultWet[(int)TileMaterial.Thatch] = new WetLook(0.18f, 0.25f, 0.2f, 48f);
+            _defaultWet[(int)TileMaterial.Glass] = new WetLook(0.03f, 1f, 0.9f, 12f);
+        }
+
         private readonly List<(TileMaterial Material, Phrase Phrase)> _materialWords = new List<(TileMaterial, Phrase)>();
         private readonly List<(TileMaterial Material, Phrase Phrase)> _objectWords = new List<(TileMaterial, Phrase)>();
         private readonly List<(float Light, Phrase Phrase)> _openWalls = new List<(float, Phrase)>();
+        private readonly List<(float Tiles, bool Lit, Phrase Phrase)> _warm = new List<(float, bool, Phrase)>();
+        private readonly List<Phrase> _paving = new List<Phrase>();
+        private readonly List<Phrase> _trees = new List<Phrase>();
+        private readonly List<Phrase> _mountains = new List<Phrase>();
+        private readonly HashSet<ushort> _mountainEdges;
+        private readonly HashSet<ushort> _openings;
         private readonly float[] _light = (float[])_defaultLight.Clone();
+        private readonly WetLook[] _wet = (WetLook[])_defaultWet.Clone();
 
         public MaterialRules(MaterialSettings settings, Action<string> warn = null)
         {
             settings ??= new MaterialSettings();
             FoliageMinHeight = settings.FoliageMinHeight;
+            SoakSeconds = Math.Max(0.1f, settings.SoakSeconds);
+            SnowSettleSeconds = Math.Max(0.1f, settings.SnowSettleSeconds);
+            SnowMeltSeconds = Math.Max(0.1f, settings.SnowMeltSeconds);
 
             foreach (KeyValuePair<string, MaterialProperties> pair in settings.Materials ?? new Dictionary<string, MaterialProperties>())
             {
                 if (MaterialNames.TryParse(pair.Key, out TileMaterial m) && pair.Value != null)
                 {
-                    _light[(int)m] = Math.Clamp(pair.Value.Light, 0f, 1f);
+                    MaterialProperties p = pair.Value;
+                    WetLook wet = _wet[(int)m];
+                    _light[(int)m] = Math.Clamp(p.Light, 0f, 1f);
+                    _wet[(int)m] = new WetLook
+                    (
+                        Math.Clamp(p.WetDarken ?? wet.Darken, 0f, 1f),
+                        Math.Clamp(p.WetShine ?? wet.Shine, 0f, 1f),
+                        Math.Clamp(p.WetSharp ?? wet.Sharp, 0f, 1f),
+                        Math.Max(0.1f, p.DrySeconds ?? wet.Dry)
+                    );
                 }
                 else
                 {
@@ -79,9 +119,102 @@ namespace ClassicUO.Game.Materials
                     }
                 }
             }
+
+            foreach (WarmRule rule in settings.Warm ?? new List<WarmRule>())
+            {
+                foreach (string w in rule?.Words ?? new List<string>())
+                {
+                    if (Phrase.TryParse(w, out Phrase p))
+                    {
+                        _warm.Add((Math.Clamp(rule.Tiles, 0f, 12f), rule.Lit, p));
+                    }
+                }
+            }
+
+            AddPhrases(settings.PavingWords, _paving);
+            AddPhrases(settings.TreeWords, _trees);
+
+            MountainRule mountains = settings.Mountains ?? new MountainRule();
+            AddPhrases(mountains.Words, _mountains);
+            _mountainEdges = Graphics(mountains.Edges);
+            _openings = Graphics(mountains.Openings);
+            MountainFoot = Math.Clamp(mountains.FootTiles, 0, 8);
+            MountainSteep = Math.Clamp(mountains.Steep, 0f, 90f);
         }
 
         public int FoliageMinHeight { get; }
+
+        /// <summary>How many tiles in from other land, and from which angle on (degrees), only a little snow lies on a mountain.</summary>
+        public int MountainFoot { get; }
+        public float MountainSteep { get; }
+
+        private static HashSet<ushort> Graphics(List<string> ranges) =>
+            new HashSet<ushort>(new ShapeEntry { Graphics = ranges ?? new List<string>() }.EnumerateGraphics());
+
+        /// <summary>Whether land is mountain, drawn half rock and half something else, or the mouth of a cave.</summary>
+        public LandKind KindOfLand(ushort graphic, string name) =>
+            _openings.Contains(graphic) ? LandKind.Opening : AnyMatches(_mountains, name) ? LandKind.Mountain : _mountainEdges.Contains(graphic) ? LandKind.MountainEdge : LandKind.Other;
+
+        /// <summary>Whether a floor of <paramref name="material"/> named <paramref name="name"/> is stone laid smooth.</summary>
+        public bool IsPaving(string name, TileMaterial material)
+        {
+            return material == TileMaterial.Stone && AnyMatches(_paving, name);
+        }
+
+        /// <summary>Whether a thing of <paramref name="material"/> named <paramref name="name"/> is a tree or a piece of one.</summary>
+        public bool IsTree(string name, TileMaterial material) => material == TileMaterial.Foliage && AnyMatches(_trees, name);
+
+        // With less than this share of its art green, a piece of a tree has no green leaves. The client's
+        // bare trunks have 3% at most, trees drawn in one piece with their leaves 50% and more.
+        private const float GREEN_LEAVES = 0.25f;
+
+        /// <summary>
+        /// How snow lies on a piece of a tree, by the share of its art that is green. Most trees are two
+        /// pieces, a bare trunk and, told by their flag, the leaves; others are one.
+        /// </summary>
+        public static SnowHold TreeSnow(TileFlag flags, float green)
+        {
+            if (green >= GREEN_LEAVES)
+            {
+                return SnowHold.Leaves;
+            }
+
+            // Red, pink or grey leaves; or no leaves.
+            return (flags & TileFlag.Foliage) != 0 ? SnowHold.Deep : SnowHold.None;
+        }
+
+        /// <summary>How long heavy rain takes to soak what it falls on, in seconds.</summary>
+        public float SoakSeconds { get; }
+
+        /// <summary>How long heavy snow takes to cover everything, and that to melt, in seconds.</summary>
+        public float SnowSettleSeconds { get; }
+        public float SnowMeltSeconds { get; }
+
+        /// <summary>
+        /// How many tiles around a thing named <paramref name="name"/> no snow stays; 0 for most.
+        /// <paramref name="fire"/>: it is one of the things with a fire, lit or not, that none lies on.
+        /// </summary>
+        public float Warmth(string name, TileFlag flags, out bool fire)
+        {
+            string[] words = Words(name);
+
+            foreach ((float tiles, bool lit, Phrase p) in _warm)
+            {
+                if (p.Matches(words))
+                {
+                    fire = true;
+
+                    return lit && (flags & TileFlag.LightSource) == 0 ? 0f : tiles;
+                }
+            }
+
+            fire = false;
+
+            return 0f;
+        }
+
+        /// <summary>What water does to things of <paramref name="material"/>.</summary>
+        public WetLook Wet(TileMaterial material) => _wet[(int)material];
 
         /// <summary>Light passing through a wall piece, door or tree made of <paramref name="material"/>, 0..1.</summary>
         public float Light(TileMaterial material) => _light[(int)material];
@@ -118,6 +251,11 @@ namespace ClassicUO.Game.Materials
 
             return TileMaterial.None;
         }
+
+        private static readonly Phrase _wall = Phrase.TryParse("wall", out Phrase p) ? p : default;
+
+        /// <summary>Whether a thing is called a wall.</summary>
+        public static bool IsWallByName(string name) => _wall.Matches(Words(name));
 
         /// <summary>Light through a wall piece named <paramref name="name"/> if an open-wall rule names it.</summary>
         public bool TryOpenWall(string name, out float light)
@@ -242,6 +380,32 @@ namespace ClassicUO.Game.Materials
             }
 
             return TileMaterial.None;
+        }
+
+        private static bool AnyMatches(List<Phrase> phrases, string name)
+        {
+            string[] words = Words(name);
+
+            foreach (Phrase p in phrases)
+            {
+                if (p.Matches(words))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static void AddPhrases(List<string> words, List<Phrase> into)
+        {
+            foreach (string w in words ?? new List<string>())
+            {
+                if (Phrase.TryParse(w, out Phrase p))
+                {
+                    into.Add(p);
+                }
+            }
         }
 
         private static void AddWords(List<WordRule> rules, List<(TileMaterial, Phrase)> into, Action<string> warn)

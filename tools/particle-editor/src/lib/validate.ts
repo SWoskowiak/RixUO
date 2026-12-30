@@ -189,6 +189,7 @@ export function validateEffect(data: any, textures: TextureSizes, report: Report
     }
 
     checkCurve(e, 'sizeOverLife', at, report);
+    checkCurve(e, 'riseOverLife', at, report);
     checkCurve(e, 'alphaOverLife', at, report);
     checkString(e, 'name', at, report);
     checkString(e, 'texture', at, report);
@@ -230,7 +231,7 @@ export function validateEffect(data: any, textures: TextureSizes, report: Report
     checkBool(e.velocity, 'radial', `${at}velocity.`, report);
 
     if (e.spawn && typeof e.spawn === 'object') {
-      checkEnum(e.spawn, 'shape', ['point', 'view', 'area', 'edge'], `${at}spawn.`, report);
+      checkEnum(e.spawn, 'shape', ['point', 'view', 'area', 'edge', 'tiles'], `${at}spawn.`, report);
     }
 
     if (e.color !== undefined && e.color !== null) {

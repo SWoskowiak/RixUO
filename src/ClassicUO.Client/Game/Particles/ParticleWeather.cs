@@ -6,16 +6,22 @@ using Microsoft.Xna.Framework;
 
 namespace ClassicUO.Game.Particles
 {
-    /// <summary>What the Video options' weather preview shows. Stored in the profile as an int.</summary>
+    /// <summary>
+    /// The weather picked in the Video options. Stored in the profile as an int. 0 used to be the
+    /// server's: profiles from then get the biomes, the default now, and keep a weather they had fixed.
+    /// </summary>
     internal enum WeatherPreview
     {
-        /// <summary>Whatever the server sends.</summary>
-        Server,
+        /// <summary>That of the biomes painted on the map (see ClassicUO.Game.Biomes).</summary>
+        Biomes,
         None,
         RainLight,
         RainHeavy,
         SnowLight,
         SnowHeavy,
+
+        /// <summary>Whatever the server sends.</summary>
+        Server,
 
         /// <summary>The server's, with ClassicUO's lines and flakes (WeatherSystem, not a choice of the preview's own).</summary>
         Classic
@@ -31,7 +37,7 @@ namespace ClassicUO.Game.Particles
 
     /// <summary>
     /// Shows the weather with particle effects. Picks an effect from the editor's preview, the
-    /// options' preview or the server's weather, and keeps it running attached to the player.
+    /// options' fixed weather or the weather of the server or the biomes, and keeps it running attached to the player.
     /// While it shows something the legacy line/flake weather is hidden; if the effect files
     /// are missing (or particles are off) the legacy weather draws as before.
     /// </summary>
@@ -62,7 +68,7 @@ namespace ClassicUO.Game.Particles
                 return WeatherPreview.Server;
             }
 
-            return profile.WeatherSystem == 1 ? WeatherPreview.Classic : (WeatherPreview)Math.Clamp(profile.WeatherPreview, 0, (int)WeatherPreview.SnowHeavy);
+            return profile.WeatherSystem == 1 ? WeatherPreview.Classic : (WeatherPreview)Math.Clamp(profile.WeatherPreview, 0, (int)WeatherPreview.Server);
         }
 
         /// <summary>Effect played by the particle editor's ▶ Play; overrides everything until cleared.</summary>
@@ -113,7 +119,7 @@ namespace ClassicUO.Game.Particles
                 }
 
                 // A preview hides the server's weather even if its effect file is missing.
-                if (preview != WeatherPreview.Server)
+                if (preview is not (WeatherPreview.Server or WeatherPreview.Biomes))
                 {
                     hideLegacy = true;
 
@@ -158,7 +164,7 @@ namespace ClassicUO.Game.Particles
         {
             string id = !string.IsNullOrEmpty(EditorEffect) ? EditorEffect : preview switch
             {
-                WeatherPreview.Server => FromServer(serverWeather, serverCount, heavyAt),
+                WeatherPreview.Server or WeatherPreview.Biomes => FromServer(serverWeather, serverCount, heavyAt),
                 WeatherPreview.RainLight => RAIN_LIGHT,
                 WeatherPreview.RainHeavy => RAIN_HEAVY,
                 WeatherPreview.SnowLight => SNOW_LIGHT,

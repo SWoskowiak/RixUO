@@ -47,13 +47,15 @@ export interface EmitterFile {
   burstEvery?: number | Range;
   life?: Range;
   /** shape "view" spawns across the visible world (weather); rate/burst are then per 1280x720. */
-  spawn?: { shape?: 'point' | 'view' | 'area' | 'edge'; radius?: Range; z?: Range; across?: number; behind?: number };
+  spawn?: { shape?: 'point' | 'view' | 'area' | 'edge' | 'tiles'; radius?: Range; z?: Range; across?: number; behind?: number };
   velocity?: { speed?: Range; angle?: Range; up?: Range; inherit?: number; radial?: boolean; orbit?: Range };
   gravity?: number;
   drag?: number;
   turbulence?: number;
   size?: Range;
   sizeOverLife?: Curve;
+  /** Share of the texture out of the ground, its bottom edge fixed. */
+  riseOverLife?: Curve;
   rotation?: Range;
   spin?: Range;
   color?: GradientKey[];

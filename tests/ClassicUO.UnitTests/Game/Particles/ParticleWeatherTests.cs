@@ -300,6 +300,9 @@ namespace ClassicUO.UnitTests.Game.Particles
         public void TheOptionsPickTheWeather()
         {
             var profile = new Profile();
+            ParticleWeather.Choice(profile).Should().Be(WeatherPreview.Biomes, "the default, also for profiles that had the server's as theirs");
+
+            profile.WeatherPreview = 6;
             ParticleWeather.Choice(profile).Should().Be(WeatherPreview.Server);
 
             profile.WeatherPreview = 5;
@@ -308,7 +311,22 @@ namespace ClassicUO.UnitTests.Game.Particles
             profile.WeatherSystem = 1;
             ParticleWeather.Choice(profile).Should().Be(WeatherPreview.Classic, "a fixed weather is the RixUO system's");
 
-            ParticleWeather.Choice(new Profile { WeatherPreview = 99 }).Should().Be(WeatherPreview.SnowHeavy, "never the classic one by a bad number");
+            ParticleWeather.Choice(new Profile { WeatherPreview = 99 }).Should().Be(WeatherPreview.Server, "never the classic one by a bad number");
+        }
+
+        [Fact]
+        public void BiomeWeatherShowsAndSoundsLikeTheServers()
+        {
+            var (weather, _) = CreateWeather(ParticleWeather.RAIN_HEAVY);
+
+            weather.Resolve(WeatherPreview.Biomes, WeatherType.WT_STORM_APPROACH, 70, 40, out bool hide, out float intensity).Should().Be(ParticleWeather.RAIN_HEAVY);
+            hide.Should().BeTrue();
+            intensity.Should().Be(1f);
+            weather.Cover(WeatherPreview.Biomes, WeatherType.WT_RAIN, 70, 40, out _).Should().Be(WeatherCover.Heavy);
+            RainAmbience.RainAmount(WeatherPreview.Biomes, WeatherType.WT_RAIN, 70, 40).Should().Be(1f);
+
+            weather.Resolve(WeatherPreview.Biomes, WeatherType.WT_SNOW, 10, 40, out hide, out _).Should().BeNull("that effect is missing");
+            hide.Should().BeFalse("so the old flakes stand in");
         }
 
         [Fact]

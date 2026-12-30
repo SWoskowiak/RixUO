@@ -16,8 +16,10 @@ namespace ClassicUO.Renderer.Effects
             ShadowFill = Parameters["ShadowFill"];
             ShadowSoftness = Parameters["ShadowSoftness"];
             LightShape = Parameters["LightShape"];
+            UseWet = Parameters["UseWet"];
             ReliefStrength = Parameters["ReliefStrength"];
             CutZ = Parameters["CutZ"];
+            SnowFades = Parameters["SnowFades"];
             UseSunMap = Parameters["UseSunMap"];
             SunRight = Parameters["SunRight"];
             SunUp = Parameters["SunUp"];
@@ -59,8 +61,10 @@ namespace ClassicUO.Renderer.Effects
         public EffectParameter ShadowFill { get; }
         public EffectParameter ShadowSoftness { get; }
         public EffectParameter LightShape { get; }
+        public EffectParameter UseWet { get; }
         public EffectParameter ReliefStrength { get; }
         public EffectParameter CutZ { get; }
+        public EffectParameter SnowFades { get; }
         public EffectParameter UseSunMap { get; }
         public EffectParameter SunRight { get; }
         public EffectParameter SunUp { get; }

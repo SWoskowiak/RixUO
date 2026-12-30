@@ -273,6 +273,7 @@ Data
 !/src/ClassicUO.Client/Data/Sounds/
 !/src/ClassicUO.Client/Data/Lighting/
 !/src/ClassicUO.Client/Data/Materials/
+!/src/ClassicUO.Client/Data/Weather/
 
 # Source code, not data.
 !/src/ClassicUO.Client/Game/Particles/Data/

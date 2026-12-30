@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using ClassicUO.Assets;
 using ClassicUO.Game.Materials;
+using ClassicUO.Renderer;
 using FluentAssertions;
 using Xunit;
 
@@ -18,6 +19,7 @@ namespace ClassicUO.UnitTests.Game.Materials
             public readonly Dictionary<ushort, (string Name, TileFlag Flags, byte Height)> Statics = new Dictionary<ushort, (string, TileFlag, byte)>();
             public readonly Dictionary<ushort, (string Name, TileFlag Flags)> Land = new Dictionary<ushort, (string, TileFlag)>();
             public readonly HashSet<ushort> SouthWalls = new HashSet<ushort>();
+            public readonly Dictionary<ushort, float> Green = new Dictionary<ushort, float>();
 
             public bool TryGetStatic(ushort graphic, out string name, out TileFlag flags, out byte height)
             {
@@ -36,6 +38,8 @@ namespace ClassicUO.UnitTests.Game.Materials
             }
 
             public ushort RadarColour(int index) => 0;
+
+            public float Greenness(ushort graphic) => Green.GetValueOrDefault(graphic);
 
             public bool TryGetOpacity(ushort graphic, out bool[] opaque, out int width, out int height)
             {
@@ -84,6 +88,19 @@ namespace ClassicUO.UnitTests.Game.Materials
         }
 
         [Fact]
+        public void PavedLandIsStoneButToldApartForTheRenderer()
+        {
+            (MaterialLibrary library, Data data) = Library();
+            data.Land[1] = ("tile", 0);
+            data.Land[2] = ("cobblestones", 0);
+
+            library.Land(1).Should().Be(TileMaterial.Stone);
+            library.LandSurface(1).Should().Be(WorldAnchor.PAVING);
+            library.LandSurface(2).Should().Be((byte)TileMaterial.Stone);
+            ((int)WorldAnchor.PAVING).Should().BeGreaterThanOrEqualTo(MaterialNames.COUNT, "no material has its number");
+        }
+
+        [Fact]
         public void WindowsLatticesAndOddlyNamedWallsGetTheirOwnLight()
         {
             (MaterialLibrary library, Data data) = Library();
@@ -120,6 +137,101 @@ namespace ClassicUO.UnitTests.Game.Materials
             library.Static(5).Block.Should().Be(LightBlock.Centre);
             library.Static(5).Light.Should().BeApproximately(0.5f, 0.001f);
             library.Static(6).Block.Should().Be(LightBlock.None);
+        }
+
+        [Fact]
+        public void SnowLiesOnTheLeavesOfTreesNotOnTheirWood()
+        {
+            (MaterialLibrary library, Data data) = Library();
+            data.Statics[1] = ("oak tree", TileFlag.Impassable, 20);
+            data.Statics[2] = ("oak leaves", TileFlag.Foliage, 2);
+            data.Statics[3] = ("coconut palm", TileFlag.Impassable, 20);
+            data.Statics[4] = ("maple tree", TileFlag.Foliage, 20); // red leaves, no trunk
+            data.Statics[5] = ("fallen branch", 0, 0);
+            data.Statics[6] = ("cotton", 0, 1);
+            data.Statics[7] = ("tree", TileFlag.Foliage, 20); // leaves with a limb among them
+            data.Statics[8] = ("wooden tree house", TileFlag.Surface, 3);
+            data.Green[2] = 0.8f;
+            data.Green[3] = 0.7f;
+            data.Green[7] = 0.45f;
+
+            library.Static(1).Snow.Should().Be(SnowHold.None, "a trunk, its leaves are another piece");
+            library.Static(2).Snow.Should().Be(SnowHold.Deep);
+            library.Static(3).Snow.Should().Be(SnowHold.Leaves, "leaves and trunk in one piece");
+            library.Static(4).Snow.Should().Be(SnowHold.Deep, "leaves need not be green");
+            library.Static(5).Snow.Should().Be(SnowHold.None);
+            library.Static(6).Snow.Should().Be(SnowHold.Deep, "not a tree");
+            library.Static(7).Snow.Should().Be(SnowHold.Leaves);
+            library.Static(8).Snow.Should().Be(SnowHold.Deep, "made of wood, no tree");
+        }
+
+        [Fact]
+        public void NoSnowLiesOnFireplacesAndChimneysLitOrNot()
+        {
+            (MaterialLibrary library, Data data) = Library();
+            data.Statics[1] = ("fireplace", TileFlag.Wall | TileFlag.LightSource, 24);
+            data.Statics[2] = ("oven", TileFlag.Wall, 35);
+            data.Statics[3] = ("chimney", TileFlag.Wall, 16);
+            data.Statics[4] = ("stone wall", TileFlag.Wall, 20);
+
+            library.Static(1).Snow.Should().Be(SnowHold.None);
+            library.Static(1).Warmth.Should().BeGreaterThan(0f);
+            library.Static(2).Snow.Should().Be(SnowHold.None);
+            library.Static(2).Warmth.Should().Be(0f, "out");
+            library.Static(3).Snow.Should().Be(SnowHold.None);
+            library.Static(4).Snow.Should().Be(SnowHold.Deep);
+        }
+
+        [Fact]
+        public void ThingsGoByTheNamesTheSettingsGiveThem()
+        {
+            (MaterialLibrary library, Data data) = Library();
+            data.Statics[0x0FB1] = ("forge", 0, 3);
+            data.Statics[0x197B] = ("bellows", 0, 3);
+            data.Statics[0x197E] = ("forge", 0, 3);
+            library.Apply(MaterialRulesTests.ShippedSettings());
+
+            library.NameOf(0x0FB1).Should().Be("small forge");
+            library.NameOf(0x197B).Should().Be("forge and bellows");
+            library.NameOf(0x197E).Should().BeNull("it keeps its own");
+
+            library.Static(0x197B).Material.Should().Be(TileMaterial.Wood);
+            library.Static(0x197B).Warmth.Should().BeGreaterThan(0f);
+
+            // By the words of the new name, and not of the old.
+            library.Apply(new MaterialSettings
+            {
+                Warm = new List<WarmRule> { new WarmRule { Tiles = 2f, Words = new List<string> { "small forge" } } },
+                Statics = new Dictionary<string, MaterialOverride> { ["0x0FB1"] = new MaterialOverride { Name = "small forge" } }
+            });
+
+            library.Static(0x0FB1).Warmth.Should().Be(2f);
+            library.Static(0x197E).Warmth.Should().Be(0f);
+        }
+
+        [Theory]
+        [InlineData("forge", "small forge")]
+        [InlineData("Forge ", "small forge")]
+        [InlineData("Old Tom's forge", "Old Tom's forge")]
+        [InlineData("", "")]
+        [InlineData(null, null)]
+        public void OnlyTheUsualNameIsReplaced(string said, string shown)
+        {
+            ItemNames.Rename("small forge", said, "forge", null).Should().Be(shown);
+        }
+
+        [Fact]
+        public void FoundationBlocksDrawnAsWallsAreSeenAsWalls()
+        {
+            (MaterialLibrary library, Data data) = Library();
+            data.Statics[1] = ("wall", TileFlag.Surface | TileFlag.Bridge, 3);
+            data.Statics[2] = ("stone stairs", TileFlag.Surface | TileFlag.Bridge, 3);
+            data.SouthWalls.UnionWith(new ushort[] { 1, 2 });
+
+            library.Static(1).ArtEdge.Should().Be(WallEdge.South);
+            library.Static(1).Edge.Should().Be(WallEdge.None);
+            library.Static(1).Block.Should().Be(LightBlock.None, "it stops no light");
+            library.Static(2).ArtEdge.Should().Be(WallEdge.None, "its top is ground");
         }
 
         [Fact]

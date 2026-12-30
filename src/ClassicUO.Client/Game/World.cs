@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using ClassicUO.IO.Audio;
+using ClassicUO.Game.Biomes;
 using ClassicUO.Game.Data;
 using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.Managers;
@@ -69,6 +70,9 @@ namespace ClassicUO.Game
 
         /// <summary>Rain and snow drawn with particle effects (see <see cref="Weather"/> for the server state).</summary>
         public ParticleWeather ParticleWeather { get; }
+
+        /// <summary>The weather of the biomes painted on the map (Data/Weather).</summary>
+        public BiomeWeather BiomeWeather { get; } = new BiomeWeather();
 
         /// <summary>Effects shown on the player while a buff is up (buff bindings).</summary>
         public ParticleBuffs ParticleBuffs { get; }
@@ -377,9 +381,67 @@ namespace ClassicUO.Game
             return ParticleWeather.Cover(preview, Weather.CurrentWeather, Weather.Count, Particles.WeatherHeavyAt, out snow);
         }
 
+        /// <summary>
+        /// The weather where you are at another moment (UTC): how much it snows, and how much it rains (0..1).
+        /// False when it cannot be known, as only the biomes' can.
+        /// </summary>
+        internal bool TryGetPastWeather(System.DateTime utc, out WeatherCover snow, out float rain)
+        {
+            snow = WeatherCover.None;
+            rain = 0f;
+
+            if (!string.IsNullOrEmpty(ParticleWeather.EditorEffect)
+                || ParticleWeather.Choice(ProfileManager.CurrentProfile) != WeatherPreview.Biomes
+                || !BiomeWeather.TryGet(MapIndex, Player.X, Player.Y, utc, out BiomeWeatherKind? kind))
+            {
+                return false;
+            }
+
+            if (kind != null)
+            {
+                int heavyAt = Particles.WeatherHeavyAt;
+                (WeatherType type, byte count) = BiomeWeather.ToPacket(kind.Value, heavyAt);
+                WeatherCover cover = ParticleWeather.Cover(WeatherPreview.Biomes, type, count, heavyAt, out bool snows);
+                snow = snows ? cover : WeatherCover.None;
+                rain = Audio.RainAmbience.RainAmount(WeatherPreview.Biomes, type, count, heavyAt);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Has the biomes make the weather when they are picked, and else the server. On facets with no
+        /// biomes painted it stays the server's.
+        /// </summary>
+        private void UpdateBiomeWeather(bool biomes)
+        {
+            if (biomes)
+            {
+                BiomeWeather.Update(Time.Delta);
+
+                if (BiomeWeather.TryGet(MapIndex, Player.X, Player.Y, System.DateTime.UtcNow, out BiomeWeatherKind? kind))
+                {
+                    if (kind == null)
+                    {
+                        Weather.ShowOwn(null, 0);
+                    }
+                    else
+                    {
+                        (WeatherType type, byte count) = BiomeWeather.ToPacket(kind.Value, Particles.WeatherHeavyAt);
+                        Weather.ShowOwn(type, count);
+                    }
+
+                    return;
+                }
+            }
+
+            Weather.ShowServers();
+        }
+
         private void UpdateParticleWeather()
         {
             WeatherPreview preview = ParticleWeather.Choice(ProfileManager.CurrentProfile);
+            UpdateBiomeWeather(preview == WeatherPreview.Biomes);
             string effect = ParticleWeather.Resolve
             (
                 preview,

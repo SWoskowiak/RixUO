@@ -108,7 +108,7 @@ With **ClassicUO** picked as the lighting system, effects still show but give no
 | `burst` | | Number of particles emitted once when the emitter starts. |
 | `burstEvery` | 0 | Repeat the burst every this many seconds while the emitter runs, each where the effect is at that moment: pulses and ripples (the Energy Bolt trail). A number, or `[min, max]` for a new random wait before each repeat so copies of the effect (every torch) drift out of step. 0 bursts once. |
 | `life` | `[0.5]` | Seconds. |
-| `spawn.shape` | `point` | `point` spawns around the effect. `view` spawns anywhere on screen, `spawn.z` above the effect (weather); `rate` and `burst` are then per 1280×720 pixels of visible world and scale with the window and zoom. `area` spawns anywhere in the square of tiles a sound binding's `area` sets, and `edge` along its border; `rate` and `burst` are then per tile of the square or of its border, `spawn.radius` jitters each point, and without an area they cover the effect's own tile. |
+| `spawn.shape` | `point` | `point` spawns around the effect. `view` spawns anywhere on screen, `spawn.z` above the effect (weather); `rate` and `burst` are then per 1280×720 pixels of visible world and scale with the window and zoom. `area` spawns anywhere in the square of tiles a sound binding's `area` sets, and `edge` along its border; `rate` and `burst` are then per tile of the square or of its border, `spawn.radius` jitters each point, and without an area they cover the effect's own tile. `tiles` puts particles on the middle of each tile of that square, standing on that tile's own ground; `rate` and `burst` are per tile (a `burst` of 1 puts one on every tile), and tiles with a wall or another solid thing on them are left out. |
 | `spawn.radius`, `spawn.z` | | Spawn offset: radius in tiles, z in z units. |
 | `spawn.across` | 0 | Screen pixels. Above 0, particles spawn at the two tips of a line this far either side of the effect, square to the way it moves: the ends of a flying sprite drawn across its path, like the Energy Bolt. `velocity.orbit` turns opposite ways at the two tips, like wingtip vortices. |
 | `spawn.behind` | 0 | Screen pixels. Particles spawn this far back along the way the effect moves, so a trail starts at the end of a flying sprite (an arrow's feathers) rather than over its middle. No effect while it stands still. |
@@ -122,6 +122,7 @@ With **ClassicUO** picked as the lighting system, effects still show but give no
 | `drag` | 0 | Speed loss per second. |
 | `turbulence` | 0 | Random jitter, tiles/s². |
 | `size`, `sizeOverLife` | 1 | Scale of the texture. |
+| `riseOverLife` | | Share of the texture that is out of the ground, 0 to 1, with its bottom edge kept in place: `[[0, 0], [0.12, 1], [0.8, 1], [1, 0]]` pushes it up fast, holds it and pulls it back. Left out, all of it shows. For unrotated particles. |
 | `rotation`, `spin` | | Degrees, and degrees per second. Rotated particles are not pixel-snapped. |
 | `color` | | Gradient, e.g. `[{ "t": 0, "c": "#fff6c8" }, { "t": 1, "c": "#7a1a0800" }]`. |
 | `colorSteps` | 0 | Splits the gradient into this many flat steps, for a palette look. |
@@ -152,7 +153,7 @@ The server's density (0-70) also scales how much of the effect you see. Each eff
 
 Rain and snow land on roofs. When you go indoors and the client hides the roofs and upper floors, every colliding particle above a hidden surface is removed, including flakes already lying on the roof, so nothing falls into or hangs over the cut-away building. Particles without collision ignore roofs. While one of these effects shows the weather, the old blue lines and white squares are hidden; the server's messages, timers and thunder or wind sounds stay. If an effect file is missing, that weather falls back to the old drawing.
 
-**Options → Video → Weather** picks the weather system. *RixUO Weather* shows these effects, for the server's weather or for a fixed one of your choice (none, light or heavy rain or snow). *ClassicUO Weather* shows the server's weather with the old lines and flakes, which neither dim the world nor soften its shadows. In the editor, ▶ Play on an effect with a `view` emitter shows it as the weather until ■ Stop; saved edits apply while it runs.
+**Options → Video → Weather** picks the weather system. *RixUO Weather* shows these effects, for the weather you pick: *RixUO Biomes* (the default), the weather of the biomes painted on the map (`Data/Weather/biomes.json`, see `tools/biome-editor`); *Server weather*; or always light or heavy rain or snow, or none. Biome weather goes by the same table: its light rain and snow have a density just under `weatherHeavyAt`, the heavy ones and storms 70. *ClassicUO Weather* shows the server's weather with the old lines and flakes, which neither dim the world nor soften its shadows. In the editor, ▶ Play on an effect with a `view` emitter shows it as the weather until ■ Stop; saved edits apply while it runs.
 
 ## Bindings
 
@@ -205,7 +206,7 @@ Magery only. Every effect is layered on top of the classic sprite. Graphics and 
 | Fire, Poison, Paralyze and Energy Field | items 0x398C/0x3996, 0x3915/0x3922, 0x3967/0x3979, 0x3946/0x3956 | `spell_*_field` while the field stands |
 | Moongates | items 0xF6C, 0xDDA | `moongate`, `moongate_red` |
 | Resurrection | 0x376A + 0x214 | `spell_resurrection`: a gold light column |
-| Earthquake | sound 0x220 | yours: `spell_earthquake`, dust over the true area and a glowing edge; anyone else's: `spell_earthquake_rumble` |
+| Earthquake | sound 0x220 | yours: `spell_earthquake`, stone spikes on every tile of the true area, dust and a glowing edge; anyone else's: `spell_earthquake_rumble` |
 
 Auras: `bless aura`, `curse aura`, the six single-stat auras (yours only, from your stats) and `poison aura`, `paralyze aura` (anyone).
 

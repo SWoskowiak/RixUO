@@ -7,6 +7,7 @@ using System.Text.Json;
 using ClassicUO.Assets;
 using ClassicUO.Game.Lighting;
 using ClassicUO.Game.Particles;
+using ClassicUO.Renderer;
 using ClassicUO.Utility.Logging;
 
 namespace ClassicUO.Game.Materials
@@ -43,11 +44,27 @@ namespace ClassicUO.Game.Materials
         /// <summary>A plant or hanging with no height in tiledata whose art stands up from its tile (see <see cref="WallPlacement.Rising"/>).</summary>
         public readonly bool Stands;
 
+        /// <summary>A wall piece that is a post or a column (<see cref="WallPlacement.IsPost"/>).</summary>
+        public readonly bool Post;
+
+        /// <summary>Stone laid smooth, where it is a floor (<see cref="MaterialRules.IsPaving"/>).</summary>
+        public readonly bool Paving;
+
+        /// <summary>How many tiles around it no snow stays: a fire's (<see cref="MaterialRules.Warmth"/>).</summary>
+        public readonly float Warmth;
+
+        /// <summary>How snow lies on it, as far as what it is decides: none on the wood of trees (<see cref="MaterialRules.TreeSnow"/>) and on things with a fire.</summary>
+        public readonly SnowHold Snow;
+
         /// <summary>A window's opening, in z over its foot (see <see cref="WallPlacement.Opening"/>); both 0 for anything else.</summary>
         public readonly byte Sill, Head;
 
-        public StaticMaterial(TileMaterial material, MaterialSource source, LightBlock block, WallEdge edge, float light, WallEdge artEdge = WallEdge.None, bool stands = false, int sill = 0, int head = 0)
+        public StaticMaterial(TileMaterial material, MaterialSource source, LightBlock block, WallEdge edge, float light, WallEdge artEdge = WallEdge.None, bool stands = false, int sill = 0, int head = 0, bool paving = false, float warmth = 0f, SnowHold snow = SnowHold.Deep, bool post = false)
         {
+            Post = post;
+            Snow = snow;
+            Warmth = warmth;
+            Paving = paving;
             Sill = (byte)sill;
             Head = (byte)head;
             Material = material;
@@ -64,6 +81,9 @@ namespace ClassicUO.Game.Materials
     internal interface ITileArtData
     {
         bool TryGetStatic(ushort graphic, out string name, out TileFlag flags, out byte height);
+
+        /// <summary>The share of a static's art that is green, 0..1.</summary>
+        float Greenness(ushort graphic);
 
         bool TryGetLand(ushort graphic, out string name, out TileFlag flags);
 
@@ -109,6 +129,8 @@ namespace ClassicUO.Game.Materials
         private readonly bool[] _staticKnown = new bool[STATICS];
         private readonly TileMaterial[] _land = new TileMaterial[LANDS];
         private readonly MaterialSource[] _landSource = new MaterialSource[LANDS];
+        private readonly bool[] _landPaving = new bool[LANDS];
+        private readonly LandKind[] _landKind = new LandKind[LANDS];
         private readonly bool[] _landKnown = new bool[LANDS];
         private DateTime _settingsTime;
         private float _sinceCheck = SETTINGS_CHECK_SECONDS;
@@ -212,13 +234,29 @@ namespace ClassicUO.Game.Materials
 
             if (!_landKnown[graphic])
             {
-                _land[graphic] = ResolveLand(graphic, out _landSource[graphic]);
+                _land[graphic] = ResolveLand(graphic, out _landSource[graphic], out _landPaving[graphic]);
+                _landKind[graphic] = _rules.KindOfLand(graphic, _data.TryGetLand(graphic, out string name, out TileFlag _) ? name : null);
                 _landKnown[graphic] = true;
             }
 
             source = _landSource[graphic];
 
             return _land[graphic];
+        }
+
+        /// <summary>The land tile's material as the renderer is told it (<see cref="WorldAnchor.Material"/>): paving is told apart.</summary>
+        public byte LandSurface(ushort graphic)
+        {
+            TileMaterial m = Land(graphic, out _);
+
+            return _landPaving[graphic & (LANDS - 1)] ? WorldAnchor.PAVING : (byte)m;
+        }
+
+        public LandKind KindOfLand(ushort graphic)
+        {
+            Land(graphic, out _);
+
+            return _landKind[graphic & (LANDS - 1)];
         }
 
         public ref readonly StaticMaterial Static(ushort graphic)
@@ -232,7 +270,11 @@ namespace ClassicUO.Game.Materials
             return ref _statics[graphic];
         }
 
-        private TileMaterial ResolveLand(ushort graphic, out MaterialSource source)
+        /// <summary>The name <see cref="Settings"/> give a static in place of its own; null for none.</summary>
+        public string NameOf(ushort graphic) =>
+            _staticOverrides.TryGetValue(graphic, out MaterialOverride o) && !string.IsNullOrWhiteSpace(o.Name) ? o.Name : null;
+
+        private TileMaterial ResolveLand(ushort graphic, out MaterialSource source, out bool paving)
         {
             TileMaterial m = TileMaterial.None;
             source = MaterialSource.None;
@@ -248,6 +290,8 @@ namespace ClassicUO.Game.Materials
                 source = MaterialSource.Override;
             }
 
+            paving = _rules.IsPaving(name, m);
+
             return m;
         }
 
@@ -258,6 +302,7 @@ namespace ClassicUO.Game.Materials
                 return default;
             }
 
+            name = NameOf(graphic) ?? name;
             TileMaterial material = _rules.ClassifyStatic(name, flags, _data.RadarColour(LANDS + graphic), out MaterialSource source);
             _staticOverrides.TryGetValue(graphic, out MaterialOverride o);
 
@@ -273,6 +318,7 @@ namespace ClassicUO.Game.Materials
             WallEdge edge = WallEdge.None;
             bool wallLike = (flags & (TileFlag.Wall | TileFlag.Door | TileFlag.Window)) != 0;
             WallEdge artEdge = WallEdge.None;
+            bool post = false;
 
             if (wallLike || string.Equals(o?.Block, "edge", StringComparison.OrdinalIgnoreCase))
             {
@@ -280,6 +326,7 @@ namespace ClassicUO.Game.Materials
                 {
                     edge = WallPlacement.Classify(opaque, w, h, height);
                     artEdge = WallPlacement.ArtEdge(opaque, w, h, height);
+                    post = (flags & (TileFlag.Wall | TileFlag.Door | TileFlag.Window)) == TileFlag.Wall && WallPlacement.IsPost(opaque, w, h);
                 }
 
                 block = edge != WallEdge.None ? LightBlock.Edge : LightBlock.None;
@@ -287,6 +334,14 @@ namespace ClassicUO.Game.Materials
             else if (material == TileMaterial.Foliage && height >= _rules.FoliageMinHeight)
             {
                 block = LightBlock.Centre;
+            }
+
+            // A foundation's blocks to stand on, some drawn just like its walls: seen from in front they are
+            // walls, though they stop no light. As ground, their faces would be rained and snowed on.
+            if (!wallLike && height > 2 && (flags & (TileFlag.Surface | TileFlag.Roof)) == TileFlag.Surface && MaterialRules.IsWallByName(name)
+                && _data.TryGetOpacity(graphic, out bool[] face, out int faceWidth, out int faceHeight))
+            {
+                artEdge = WallPlacement.Classify(face, faceWidth, faceHeight, height);
             }
 
             if (o?.Block != null)
@@ -354,7 +409,10 @@ namespace ClassicUO.Game.Materials
                 && _data.TryGetOpacity(graphic, out bool[] art, out int artWidth, out int artHeight)
                 && WallPlacement.Rising(art, artWidth, artHeight) > (material == TileMaterial.Foliage ? PLANT_RISES : THING_RISES);
 
-            return new StaticMaterial(material, source, block, edge, light, artEdge, stands, sill, head);
+            float warmth = _rules.Warmth(name, flags, out bool fire);
+            SnowHold snow = fire ? SnowHold.None : _rules.IsTree(name, material) ? MaterialRules.TreeSnow(flags, _data.Greenness(graphic)) : SnowHold.Deep;
+
+            return new StaticMaterial(material, source, block, edge, light, artEdge, stands, sill, head, _rules.IsPaving(name, material), warmth, snow, post);
         }
 
         private static Dictionary<ushort, MaterialOverride> ParseOverrides(Dictionary<string, MaterialOverride> entries, string section)
@@ -441,6 +499,30 @@ namespace ClassicUO.Game.Materials
             public ushort RadarColour(int index)
             {
                 return Client.Game?.UO?.FileManager?.Hues?.GetRadarColorData(index) ?? 0;
+            }
+
+            public float Greenness(ushort graphic)
+            {
+                if (Client.Game?.UO?.FileManager?.Arts == null)
+                {
+                    return 0f;
+                }
+
+                int all = 0, green = 0;
+
+                foreach (uint pixel in Client.Game.UO.FileManager.Arts.GetArt((uint)graphic + 0x4000).Pixels)
+                {
+                    if (pixel == 0)
+                    {
+                        continue;
+                    }
+
+                    uint r = pixel & 0xFF, g = (pixel >> 8) & 0xFF, b = (pixel >> 16) & 0xFF;
+                    all++;
+                    green += g > r && g >= b ? 1 : 0;
+                }
+
+                return all == 0 ? 0f : green / (float)all;
             }
 
             public bool TryGetOpacity(ushort graphic, out bool[] opaque, out int width, out int height)

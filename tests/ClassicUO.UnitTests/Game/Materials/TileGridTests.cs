@@ -50,6 +50,125 @@ namespace ClassicUO.UnitTests.Game.Materials
             return (new TileGrid(pieces, () => now), pieces);
         }
 
+        private static TilePiece Lamp(sbyte z) => new TilePiece { Z = z, Height = 5, IsLamp = true, Light = 1f };
+
+        // A parapet over a flat roof: a wall, and a block to stand on (so low that it counts as a floor) on it.
+        private static void Parapet(Pieces pieces)
+        {
+            TilePiece wall = Wall(WallEdge.East, z: 26, height: 3);
+            wall.Ledge = WallEdge.East;
+            wall.LedgeHeight = 3;
+            pieces.Add(10, 10, wall);
+            pieces.Add(10, 10, new TilePiece { Z = 29, Height = 1, Material = TileMaterial.Stone, IsSurface = true, IsFloor = true, Ledge = WallEdge.East, LedgeHeight = 3, Light = 1f });
+        }
+
+        [Fact]
+        public void ALampOnTopOfAWallShinesFromOverIt()
+        {
+            (TileGrid grid, Pieces pieces) = Grid();
+            Parapet(pieces);
+            pieces.Add(10, 10, Lamp(32));
+
+            float x = 10f, y = 10f;
+            grid.LightOrigin(10, 10, 37, ref x, ref y, onWall: false);
+
+            x.Should().BeInRange(10.55f, 10.7f, "just in front of the wall's face, so the stones under it are lit");
+            y.Should().Be(10f);
+        }
+
+        [Fact]
+        public void OtherLampsStayInTheMiddleOfTheirTile()
+        {
+            (TileGrid grid, Pieces pieces) = Grid();
+            Parapet(pieces);
+            pieces.Add(10, 10, Lamp(20));
+            pieces.Add(20, 20, Lamp(0));
+
+            // On the floor a wall's top ends at, over the room it closes.
+            TilePiece wall = Wall(WallEdge.East, z: 6);
+            wall.Ledge = WallEdge.East;
+            wall.LedgeHeight = 20;
+            pieces.Add(30, 30, wall);
+            pieces.Add(30, 30, new TilePiece { Z = 26, IsSurface = true, IsFloor = true, Light = 1f });
+            pieces.Add(30, 30, Lamp(26));
+
+            foreach ((int tile, float z) in new[] { (10, 25f), (20, 5f), (30, 31f) })
+            {
+                float x = tile, y = tile;
+                grid.LightOrigin(tile, tile, z, ref x, ref y);
+                x.Should().Be(tile);
+                y.Should().Be(tile);
+            }
+        }
+
+        [Fact]
+        public void AColumnOnOneEdgeStopsLightOnlyInLineWithAWall()
+        {
+            (TileGrid grid, Pieces pieces) = Grid();
+            TilePiece column = Wall(WallEdge.East);
+            column.IsPost = true;
+            pieces.Add(10, 10, column);
+
+            grid.Transmission(10, 10, 10, 12, 10, 5).Should().Be(1f, "it stands alone");
+            grid.WallBeside(10, 10, 0, 20).Should().BeFalse();
+
+            pieces.Add(10, 11, Wall(WallEdge.East));
+            pieces.Version++;
+
+            grid.Transmission(10, 10, 10, 12, 10, 5).Should().Be(0f, "the wall goes on from it");
+            grid.WallBeside(10, 10, 0, 20).Should().BeTrue();
+            grid.WallBeside(10, 10, 20, 40).Should().BeFalse("the wall ends under it");
+        }
+
+        [Fact]
+        public void AFireWarmsNothingOnAFloorRightOverIt()
+        {
+            (TileGrid grid, Pieces pieces) = Grid();
+            var floor = new TilePiece { Z = 20, IsSurface = true, IsFloor = true, Light = 1f };
+            const float high = 14f; // the shader warms what is less than this higher or lower
+
+            // A torch at z 13 under a walkway at z 20.
+            pieces.Add(10, 10, floor);
+            Microsoft.Xna.Framework.Vector4 torch = SnowCover.WarmFrom(grid, 10, 10, 13, 0.6f);
+
+            (20f - torch.Z).Should().BeGreaterThanOrEqualTo(high);
+            (torch.Z - 0f).Should().BeInRange(0f, high, "the ground under it is still warm");
+
+            // Outside: what lies behind its wall, a floor or a roof, is warmed as before, and so is a roof over it.
+            pieces.Add(19, 20, Wall(WallEdge.East));
+            pieces.Add(19, 20, floor);
+            pieces.Add(20, 20, new TilePiece { Z = 20, Height = 3, IsRoof = true, Light = 1f });
+            SnowCover.WarmFrom(grid, 20, 20, 13, 0.6f).Should().Be(new Microsoft.Xna.Framework.Vector4(20, 20, 13, 0.6f));
+
+            // On a floor, and under one a storey over it.
+            pieces.Add(50, 50, floor);
+            SnowCover.WarmFrom(grid, 50, 50, 20, 3f).Z.Should().Be(20f);
+            SnowCover.WarmFrom(grid, 50, 50, 0, 3f).Z.Should().Be(0f);
+        }
+
+        [Fact]
+        public void ColumnsAreToldFromWallsByTheirArt()
+        {
+            const int w = 44, h = 100;
+
+            bool[] Art(System.Func<int, int, bool> on)
+            {
+                var art = new bool[w * h];
+
+                for (int i = 0; i < art.Length; i++)
+                {
+                    art[i] = on(i % w, i / w);
+                }
+
+                return art;
+            }
+
+            // A shaft 20 pixels wide ending in a point, a wall on the east edge, and a corner on both.
+            WallPlacement.IsPost(Art((x, y) => System.Math.Abs(x - 22) <= System.Math.Min(10, h - 1 - y)), w, h).Should().BeTrue();
+            WallPlacement.IsPost(Art((x, y) => x >= 13 && y <= h - 1 - System.Math.Abs(x - 22)), w, h).Should().BeFalse();
+            WallPlacement.IsPost(Art((x, y) => y <= h - 1 - System.Math.Abs(x - 22)), w, h).Should().BeFalse();
+        }
+
         [Fact]
         public void AFenceIsNoTallerForAWallOnTheTilesOtherEdge()
         {

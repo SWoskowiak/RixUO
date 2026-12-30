@@ -171,14 +171,51 @@ namespace ClassicUO.UnitTests.Renderer
         }
 
         [Fact]
+        public void AColumnIsToldFromACornerOverEverythingElseInW()
+        {
+            var corner = new WorldAnchor(WorldAnchorMode.Corner, 11f, 20f, 6f, 100f, 300f) { Height = 20f, Material = 15, Snow = SnowHold.Leaves };
+            WorldAnchor column = corner;
+            column.Column = true;
+
+            Vector4 a = corner.At(100f, 250f), b = column.At(100f, 250f);
+
+            b.W.Should().Be(a.W + WorldAnchor.W_COLUMN);
+            a.W.Should().BeLessThan(WorldAnchor.W_COLUMN);
+            WorldAnchor.Surface(b, out _).Should().Be(WorldAnchor.Surface(a, out _), "its top and sides are where a corner's are");
+        }
+
+        [Fact]
         public void LowWallsAndOtherThingsStayAsTheyAre()
         {
-            var lip = new WorldAnchor(WorldAnchorMode.SouthEdge, 11f, 20f, 0f, 100f, 300f) { Height = 3f };
+            var lip = new WorldAnchor(WorldAnchorMode.SouthEdge, 11f, 20f, 0f, 100f, 300f) { Height = 2f };
             Vector4 at = lip.At(89f, 290f);
             WorldAnchor.Surface(at, out _).Should().Be(at);
 
-            Vector4 light = WorldAnchor.ForLight(1f, 2f, 3f, 26f, 6f).At(0f, 0f);
+            Vector4 light = WorldAnchor.ForLight(1f, 2f, 3f).At(0f, 0f);
             WorldAnchor.Surface(light, out _).Should().Be(light);
+        }
+
+        [Theory]
+        [InlineData(WorldAnchorMode.Ground, 0f)]
+        [InlineData(WorldAnchorMode.Unoccluded, 0f)]
+        [InlineData(WorldAnchorMode.Upright, 0f)]
+        [InlineData(WorldAnchorMode.Upright, 8f)]
+        [InlineData(WorldAnchorMode.SouthEdge, 20f)]
+        [InlineData(WorldAnchorMode.EastEdge, 3f)]
+        [InlineData(WorldAnchorMode.Corner, 20f)]
+        public void WhatAThingIsMadeOfDoesNotMoveIt(WorldAnchorMode mode, float height)
+        {
+            var plain = new WorldAnchor(mode, 11f, 20f, 60f, 100f, 300f) { Height = height, Covered = true, Chimney = height >= 20f };
+            WorldAnchor made = plain;
+            made.Material = 15;
+            made.Snow = SnowHold.Leaves;
+
+            Vector4 at = plain.At(92f, 270f), with = made.At(92f, 270f);
+            with.W.Should().Be(at.W + 15 * WorldAnchor.W_MATERIAL + 3 * WorldAnchor.W_SNOW);
+            WorldAnchor.W_SNOW.Should().BeGreaterThan(15 * WorldAnchor.W_MATERIAL + WorldAnchor.W_MATERIAL - 1, "they do not run into each other");
+            ((int)at.W / WorldAnchor.W_MATERIAL).Should().Be(0, "all else in w stays under the material");
+            WorldAnchor.Surface(with, out bool covered).Should().Be(WorldAnchor.Surface(at, out bool before));
+            covered.Should().Be(before);
         }
 
         [Fact]

@@ -1,7 +1,7 @@
 // The light every pixel gets without a lamp near it: the sky (less indoors), the sun or moon
 // (stopped by whatever casts a shadow in the sun's depth map) and lamp light spread around rooms.
 // Drawn once over the whole view into the light map, before the lamps. Also here: drawing the
-// sun's depth map, and joining the world with its light.
+// sun's depth map, working out what the rain has wet, and joining the world with its light.
 
 #include "WorldShading.fxh"
 
@@ -31,8 +31,19 @@ float AddWorld;         // 1: light is added to the lit world (daylight glow), 0
 
 sampler WorldSampler : register(s0);      // composite: the world's colours; casters: the art
 sampler WorldInfoSampler : register(s3);  // composite: the light map (s1 and s2 hold the client's hues)
+sampler PlaceSampler : register(s9);      // composite: the world's positions
 sampler VolumeSampler : register(s4);
 sampler LinkSampler : register(s5);
+
+// What rain does to the world. While drawing what is wet: the table of materials (r how much darker
+// each is now, g how much it gleams, b how sharply). After that: the same for every pixel.
+sampler WetSampler : register(s8);
+float UseWet;       // over 0.5: some of the world is wet
+sampler SnowSampler : register(s10); // composite: how deep the snow lies (SnowPixelShader)
+float UseSnow;      // over 0.5: snow lies on some of the world
+float2 WetTexel;    // one pixel of the art, in texture units
+float2 PixelOrigin; // where on the endless map of art pixels the view's corner is, within DROP_MAP
+float UseGleam;     // over 0.5: the light map's alpha holds the gleam of wet surfaces
 
 struct QUAD
 {
@@ -105,8 +116,413 @@ float4 Volume(float3 p)
 // A place seeing this share less of the sky than open ground (1 over it) is fully indoors.
 #define INDOORS 2.5
 
+// The spread light on a surface.
+float4 SpreadOn(float3 at, float3 normal, float2 out2, bool cutTop)
+{
+	// Where a roof or floor is cut away, the tops of the walls under it are lit as the rooms
+	// they stand between: from whichever side is further indoors, and has more light.
+	float4 spread = Volume(cutTop ? float3(at.xy, at.z - 3.0) : float3(at.xy + out2 * 0.3, at.z + READ_UP + normal.z * 2.0));
+
+	if (cutTop)
+	{
+		float4 front = Volume(float3(at.xy + 0.6, at.z - 3.0));
+		spread = float4(max(spread.rgb, front.rgb), min(spread.a, front.a));
+	}
+
+	return spread;
+}
+
+// Rain falls where the sky is open: from full to none between these shares of it, so a doorway is
+// damp a step in and a room is dry.
+#define DRY_SKY 0.84
+#define WET_SKY 0.97
+
+// Upright things and walls are rained on less than what lies flat.
+#define UPRIGHT_WET 0.6
+
+// TileMaterial
+#define STONE 1.0
+#define WOOD 2.0
+#define GRASS 5.0
+#define FOLIAGE 11.0
+#define DIRT 3.0
+#define MUD 4.0
+#define SNOW 7.0
+#define WATER 8.0
+#define GLASS 13.0
+#define LAVA 14.0
+#define PAVING 15.0   // stone laid smooth (WorldAnchor.PAVING)
+
+// What shines in a way of its own: 1 what grows, -1 stone ground, 0 all else.
+float KindOf(float4 surface)
+{
+	float material = MaterialOf(surface);
+	float stone = (abs(material - STONE) < 0.5 || abs(material - PAVING) < 0.5) && surface.b < WALL_FACE - 0.002 ? 1.0 : 0.0;
+
+	return abs(material - GRASS) < 0.5 || abs(material - FOLIAGE) < 0.5 ? 1.0 : -stone;
+}
+
+bool LiesFlat(float4 surface, float3 normal)
+{
+	return surface.b < WALL_FACE - 0.002 && normal.z > 0.78;
+}
+
+// What rain does to the ground at a place: the materials within some 20 pixels of it run together, or a
+// patch of dirt in a road, tile by tile in one material or the other, would end in steps.
+#define AROUND 13
+static const float2 RoundAbout[AROUND] = {
+	float2(0.0, 0.0), float2(9.0, 0.0), float2(2.8, 8.6), float2(-7.3, 5.3), float2(-7.3, -5.3), float2(2.8, -8.6),
+	float2(21.0, 5.0), float2(11.7, 18.2), float2(-6.4, 20.6), float2(-19.7, 8.8), float2(-19.7, -8.8), float2(-6.4, -20.6), float2(14.6, -15.9)
+};
+
+// kind: in, its own (KindOf); out, that of the ground around it on the whole.
+float4 GroundMade(float2 uv, float4 own, inout float kind)
+{
+	float kinds = kind * 0.5;
+	float4 sum = float4(own.rgb, 1.0) * 0.5;
+
+	for (int i = 0; i < AROUND; i++)
+	{
+		float4 there = tex2Dlod(WorldNormalSampler, float4(uv + RoundAbout[i] * WetTexel, 0.0, 0.0));
+
+		// Only other ground, of a material that is known: not who stands on it.
+		float counts = LiesFlat(there, DecodeNormal(there)) && MaterialOf(there) > 0.5 ? 1.0 : 0.0;
+		sum += float4(tex2Dlod(WetSampler, MaterialUv(there)).rgb, 1.0) * counts;
+		kinds += KindOf(there) * counts;
+	}
+
+	kind = kinds / sum.a;
+
+	return sum / sum.a;
+}
+
+float Hash(float2 at)
+{
+	at = fmod(at, 512.0);
+	float3 p = frac(at.xyx * 0.1031);
+	p += dot(p, p.yzx + 33.33);
+
+	return frac((p.x + p.y) * p.z);
+}
+
+// Smooth noise, 0..1, about a step of at across.
+float Noise(float2 at)
+{
+	float2 low = floor(at);
+	float2 f = at - low;
+	f = f * f * (3.0 - 2.0 * f);
+
+	return lerp(lerp(Hash(low), Hash(low + float2(1.0, 0.0)), f.x), lerp(Hash(low + float2(0.0, 1.0)), Hash(low + 1.0), f.x), f.y);
+}
+
+// Water does not lie evenly on planks and roofs: how much of it there is to shine at a place, FILM_LEAST to 1. In
+// soft pools, drawn out a little toward the viewer as reflections are; down walls, in runs. Held to
+// the world, by where on the screen a place would be drawn.
+#define FILM_LEAST 0.15
+
+float Film(float3 at, bool wall)
+{
+	float2 p = float2(at.x - at.y, at.x + at.y) * TILE_HALF - float2(0.0, at.z * Z_PIXELS) + 65536.0;
+	p.x += wall ? 311.0 : 0.0;
+	float pool = Noise(p / float2(83.0, 61.0)) * 0.6 + Noise(p / float2(31.0, 27.0) + 57.0) * 0.4;
+	float streak = Noise(p / float2(wall ? 5.0 : 9.0, 64.0) + 91.0);
+
+	return lerp(FILM_LEAST, 1.0, smoothstep(0.36, 0.7, lerp(pool, streak, wall ? 0.6 : 0.36)));
+}
+
+// On all else it does, and shows on what stands out (see CompositePixelShader). On what grows it hangs
+// in drops besides, a pixel of the art each, on this share of them.
+#define EVEN_FILM 0.7
+#define PATCH_LEAST 0.25
+#define DROPS 0.035
+#define DROP_MAP 512.0
+
+float Drop(float2 uv)
+{
+	return step(1.0 - DROPS, Hash(floor(uv / WetTexel + PixelOrigin)));
+}
+
+// How much shines on stone ground: soft round patches, held to the world as Film is.
+float Patches(float3 at)
+{
+	float2 p = float2(at.x - at.y, at.x + at.y) * TILE_HALF - float2(0.0, at.z * Z_PIXELS) + 65536.0;
+	p = float2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6);
+	float pool = Noise(p / 78.0) * 0.62 + Noise(p / 29.0 + 57.0) * 0.38;
+
+	return lerp(PATCH_LEAST, 1.0, smoothstep(0.36, 0.7, pool));
+}
+
+// Which look it has, in the wet target's alpha: 1 the film of planks and roofs; below that its kind (KindOf),
+// from 0 to twice KIND, and DROP more where a drop hangs.
+#define KIND 0.2
+#define DROP 0.5
+#define IS_FILM 0.95
+
+// How the rain has left each pixel: r how much darker, g how much it gleams, b how sharply, a its look.
+float4 WetPixelShader(QUAD IN) : COLOR0
+{
+	float4 info = tex2Dlod(WorldInfoSampler, float4(IN.Uv, 0.0, 0.0));
+	float4 surface = tex2Dlod(WorldNormalSampler, float4(IN.Uv, 0.0, 0.0));
+	float4 wet = float4(0.0, 0.0, 0.0, 1.0);
+
+	if (info.a > 0.5 && UseVolume > 0.5 && !IsCutTop(surface))
+	{
+		float3 normal = DecodeNormal(surface);
+		float2 out2 = float2(normal.x + normal.y, normal.y - normal.x) * 0.7071;
+		float open = IsRoof(surface) ? 1.0 : smoothstep(DRY_SKY, WET_SKY, SpreadOn(info.xyz, normal, out2, false).a);
+		float4 made = tex2Dlod(WetSampler, MaterialUv(surface));
+		float kind = KindOf(surface);
+
+		if (LiesFlat(surface, normal) && MaterialOf(surface) > 0.5)
+		{
+			made = GroundMade(IN.Uv, made, kind);
+		}
+
+		bool film = IsRoof(surface) || abs(MaterialOf(surface) - WOOD) < 0.5;
+		float3 place = float3(info.xy + GridCentre, info.z);
+		float shine = made.g * (film ? Film(place, IsWallFace(surface)) : lerp(EVEN_FILM, Patches(place), saturate(-kind)));
+		float look = film ? 1.0 : (kind + 1.0) * KIND + Drop(IN.Uv) * step(0.5, kind) * DROP;
+		wet = float4(float2(made.r, shine) * open * lerp(UPRIGHT_WET, 1.0, normal.z), made.b, look);
+	}
+
+	return wet;
+}
+
+// Snow. It settles in stages as SnowDepth goes from 0 to 1. Ground: flecks, then soft patches, then all of
+// it. Roofs: a cap on each tile, then the gaps between. Trees: on top of their clumps of leaves.
+// Every stage only ever adds to the one before, so nothing it has covered comes bare again as it falls.
+// How deep it lies is told by a number, SNOW_LIES where it starts to, and worked out here for each pixel;
+// CompositePixelShader draws it.
+float SnowDepth;
+float2 ArtOrigin;   // where on the endless map of art pixels the view's corner is
+
+#define SNOW_LIES 0.5
+#define WARM 12
+float WarmPlaces;   // over 0.5: there are any
+float4 Warm[WARM];  // where it melts: x, y (from GridCentre), z, and how many tiles around (0 for none)
+
+// Snow lies further in under eaves and in doorways than rain wets, but not in rooms.
+#define BARE_SKY 0.72
+#define SNOW_SKY 0.93
+
+// A fire warms what is this much higher or lower (z) at most (SnowCover.WARM_HIGH).
+#define WARM_HIGH 14.0
+
+// The most that lies on furniture, as a share of all that can: flecks.
+#define DUSTING 0.34
+
+// And on the foot and the steep sides of mountains (SnowHold.Little), as a depth of snow (SnowDepth).
+#define LITTLE 0.3
+
+// The depth of snow (SnowDepth) at which it starts on the last of the leaves it lies on.
+#define LAST_LEAVES 0.55
+
+float Grey(float2 uv)
+{
+	return dot(tex2Dlod(WorldSampler, float4(uv, 0.0, 0.0)).rgb, float3(0.299, 0.587, 0.114));
+}
+
+// How bright the art is at uv; grey where another thing is seen there, or it would leave rings around things.
+// Read a dozen times a pixel, so it goes by as little as will do.
+float ArtAt(float2 uv, float grey, float4 surface, bool flat)
+{
+	float4 there = tex2Dlod(WorldNormalSampler, float4(uv, 0.0, 0.0));
+	float material = MaterialOf(there);
+	float held = SnowHoldOf(there), hold = SnowHoldOf(surface);
+	bool same = floor(there.b * 255.0 / 64.0 + 0.01) == floor(surface.b * 255.0 / 64.0 + 0.01) && (held == hold || flat && fmod(held, 3.0) + fmod(hold, 3.0) < 0.5)
+		&& (flat ? material > 0.5 && LiesFlat(there, DecodeNormal(there)) : abs(material - MaterialOf(surface)) < 0.5);
+
+	return same ? Grey(uv) : grey;
+}
+
+// The same of the pixels around it too: clumps of leaves, not leaves.
+float ClumpAt(float2 uv, float grey, float4 surface)
+{
+	float2 x = float2(1.6, 0.6) * WetTexel, y = float2(-0.6, 1.2) * WetTexel;
+
+	return (ArtAt(uv + x, grey, surface, false) + ArtAt(uv - x, grey, surface, false) + ArtAt(uv + y, grey, surface, false) + ArtAt(uv - y, grey, surface, false)) * 0.25;
+}
+
+// How much sooner than on stone snow lies on a material.
+float Holds(float material)
+{
+	return abs(material - GRASS) < 0.5 || abs(material - SNOW) < 0.5 ? 0.14
+		: abs(material - DIRT) < 0.5 ? 0.04
+		: abs(material - MUD) < 0.5 ? -0.05
+		: abs(material - WOOD) < 0.5 ? 0.06 : 0.0;
+}
+
+// Five ways round a pixel.
+static const float2 Ring[5] = { float2(1.0, 0.0), float2(0.31, 0.95), float2(-0.81, 0.59), float2(-0.81, -0.59), float2(0.31, -0.95) };
+
+// From low to high while so much snow falls that s goes from one to the other.
+float Grows(float s, float from, float to, float low, float high)
+{
+	return lerp(low, high, saturate((s - from) / (to - from)));
+}
+
+// Whether a pixel of a tree drawn in one piece is of its leaves: green, or too dark to tell and not brown.
+bool IsLeaf(float3 colour)
+{
+	return colour.g > max(colour.r, colour.b) + 0.004 || max(colour.r, max(colour.g, colour.b)) < 0.14 && colour.r <= colour.g + 0.004;
+}
+
+// r: how deep the snow lies, SNOW_LIES where it starts to. b: on what: 0 most things, 0.5 trees, 1 furniture. a: 1 where it can.
+float4 SnowPixelShader(QUAD IN) : COLOR0
+{
+	float2 uv = IN.Uv;
+	float4 info = tex2Dlod(WorldInfoSampler, float4(uv, 0.0, 0.0));
+	float4 surface = tex2Dlod(WorldNormalSampler, float4(uv, 0.0, 0.0));
+	float material = MaterialOf(surface);
+	float hold = SnowHoldOf(surface);
+	bool bare = material < 0.5 || abs(material - WATER) < 0.5 || abs(material - GLASS) < 0.5 || abs(material - LAVA) < 0.5;
+
+	[branch]
+	if (info.a < 0.5 || UseVolume < 0.5 || bare || abs(hold - 2.0) < 0.5 || IsWallFace(surface) || IsCutTop(surface))
+	{
+		return float4(0.0, 0.0, 0.0, 0.0);
+	}
+
+	float3 normal = DecodeNormal(surface);
+	float2 out2 = float2(normal.x + normal.y, normal.y - normal.x) * 0.7071;
+	bool roof = IsRoof(surface), flat = LiesFlat(surface, normal), furniture = abs(hold - 1.0) < 0.5;
+	float open = roof ? 1.0 : smoothstep(BARE_SKY, SNOW_SKY, SpreadOn(info.xyz, normal, out2, false).a);
+
+	float3 colour = tex2Dlod(WorldSampler, float4(uv, 0.0, 0.0)).rgb;
+
+	[branch]
+	if (open <= 0.0 || hold > 2.5 && abs(material - FOLIAGE) < 0.5 && !IsLeaf(colour))
+	{
+		return float4(0.0, 0.0, 0.0, 1.0);
+	}
+
+	// Drifts, and flecks, held to the world.
+	float2 p = uv / WetTexel + ArtOrigin;
+	float pool = Noise(p / float2(90.0, 64.0)) * 0.6 + Noise(p / float2(34.0, 25.0) + 57.0) * 0.4 - 0.5;
+	float grain = Noise(p / 2.3 + 13.0) * 0.6 + Noise(p / 5.0 + 71.0) * 0.4 - 0.5;
+
+	// Less of it around fires, down to none beside them.
+	float warmth = 0.0;
+
+	[branch]
+	if (WarmPlaces > 0.5)
+	{
+		for (int w = 0; w < WARM; w++)
+		{
+			float away = length(info.xy - Warm[w].xy) / max(Warm[w].w, 0.01);
+			warmth = max(warmth, abs(info.z - Warm[w].z) < WARM_HIGH ? 1.0 - away : 0.0);
+		}
+
+		float ragged = (Noise(p / float2(19.0, 14.0) + 33.0) - 0.5) * 0.9 + pool * 0.6 + grain * 0.3;
+		warmth = warmth > 0.0 ? smoothstep(0.0, 1.0, warmth * 1.4 + ragged * saturate(warmth * 4.0)) : 0.0;
+	}
+
+	float s = SnowDepth * (1.0 - warmth);
+
+	// What stands out of the art around, over 0, and what lies between.
+	float grey = Grey(uv), near = 0.0, wide = 0.0;
+
+	for (int i = 0; i < 5; i++)
+	{
+		wide += ArtAt(uv + Ring[i] * 7.0 * WetTexel, grey, surface, flat) / 5.0;
+	}
+
+	for (int n = 0; n < 3; n++)
+	{
+		near += ArtAt(uv - Ring[n * 2] * 3.0 * WetTexel, grey, surface, flat) / 3.0;
+	}
+
+	float stands = clamp((grey * 0.6 + near * 0.4 - wide) / (wide + 0.05), -0.8, 0.8);
+	float depth;
+
+	[branch]
+	if (abs(material - FOLIAGE) < 0.5)
+	{
+		// On what is bright over dark, and where nothing of the tree is over it. Less on brown leaves, and twigs among them.
+		float self = ClumpAt(uv, grey, surface);
+		float over = ClumpAt(uv - float2(0.0, 5.0) * WetTexel, self, surface);
+		float under = ClumpAt(uv + float2(0.0, 4.0) * WetTexel, self, surface);
+		float top = clamp((under * 0.3 + self * 0.7 - over) / (wide + 0.05), -0.9, 0.9);
+		float edge = 0.0;
+
+		for (int j = 1; j <= 3; j++)
+		{
+			float2 off = abs(tex2Dlod(WorldInfoSampler, float4(uv - float2(0.0, j * 3.0) * WetTexel, 0.0, 0.0)).xy - info.xy);
+			edge += off.x + off.y > 0.02 ? 0.18 : 0.0;
+		}
+
+		float bark = saturate((colour.r - colour.g) * 14.0) * saturate(1.0 - (grey - 0.35) * 4.0);
+
+		// How deep it lies in the end. The deeper, the sooner it starts there; and everywhere it starts from
+		// nothing, slowly, or it would pop up all at once on the tops of trees and on small plants.
+		float most = top * 0.75 + clamp((self - wide) / (wide + 0.05), -0.8, 0.8) * 0.55 + edge + grain * 0.12 + pool * 0.2 - bark * 0.35 + 0.3;
+		float since = max(s - LAST_LEAVES * saturate(1.0 - most / 0.9), 0.0);
+		depth = min(most, since * (0.4 + since * 0.7));
+	}
+	else if (roof)
+	{
+		float caps = Grows(s, 0.0, 0.5, -0.12, 0.55) + pool * 0.25 + grain * 0.16 + stands * 0.9;
+		float all = Grows(s, 0.4, 1.0, -0.15, 0.86) + pool * 0.35 + grain * 0.1 + stands * 0.3;
+		depth = max(caps, all) - 0.38;
+	}
+	else
+	{
+		float holds = Holds(material);
+
+		if (flat && !furniture)
+		{
+			// Ground of more than one kind runs together, as it does wet (GroundMade).
+			float counted = 1.0;
+
+			for (int r = 6; r < AROUND; r += 2)
+			{
+				float4 there = tex2Dlod(WorldNormalSampler, float4(uv + RoundAbout[r] * 1.4 * WetTexel, 0.0, 0.0));
+				float counts = LiesFlat(there, DecodeNormal(there)) && MaterialOf(there) > 0.5 ? 1.0 : 0.0;
+				holds += Holds(MaterialOf(there)) * counts;
+				counted += counts;
+			}
+
+			holds /= counted;
+		}
+
+		// Where a mountain keeps only a little, that runs out into the snow around it, not along the edges of tiles.
+		float little = hold > 2.5 ? 1.0 : 0.0, asked = 1.0;
+
+		for (int l = 1; l < AROUND; l += 2)
+		{
+			float4 there = tex2Dlod(WorldNormalSampler, float4(uv + RoundAbout[l] * 1.7 * WetTexel, 0.0, 0.0));
+			float counts = abs(SnowHoldOf(there) - 2.0) > 0.5 ? 1.0 : 0.0;
+			little += SnowHoldOf(there) > 2.5 && abs(MaterialOf(there) - FOLIAGE) > 0.5 ? 1.0 : 0.0;
+			asked += counts;
+		}
+
+		float ragged = (Noise(p / float2(15.0, 11.0) + 21.0) - 0.5) * 0.8 + grain * 0.35 - stands * 0.3;
+		little = furniture ? 0.0 : smoothstep(0.1, 0.9, little / asked + ragged * (little > 0.5 && little < asked - 0.5 ? 1.0 : 0.0));
+		s = furniture ? min(s * 0.7, DUSTING) : lerp(s, min(s * 0.7, LITTLE), little);
+
+		// Little stays on what stands upright; but a dusting clings to the steepest rock.
+		float slope = flat ? 0.0 : lerp(-0.55, 0.05, saturate((normal.z - 0.55) * 3.0));
+		holds += lerp(slope, max(slope, -0.07) + 0.09 * saturate(s / LITTLE), little) - 0.48;
+		float flecks = Grows(s, 0.0, 0.3, 0.04, 0.36) + holds + pool * 0.22 + grain * 0.36 + stands * 0.22;
+		float patches = Grows(s, 0.1, 0.5, 0.05, 0.47) + Grows(s, 0.5, 1.0, 0.0, 0.51) + holds + pool * 0.85 + grain * 0.12 - stands * 0.17;
+		depth = max(flecks, patches * 0.6);
+	}
+
+	depth = min(depth, lerp(-0.5, 0.6, open)) - (1.0 - open) * 0.12;
+
+	return float4(saturate(depth + SNOW_LIES), 0.0, furniture ? 1.0 : abs(material - FOLIAGE) < 0.5 ? 0.5 : 0.0, 1.0);
+}
+
+// How much of the sky's own light a wet surface shows: on flat ground, and where it mirrors it best.
+#define SHEEN 0.21
+#define SHEEN_MOST 0.36
+
+// How brightly the sun (or moon) gleams, against a lamp.
+#define SUN_GLEAM 0.8
+
 float4 SkyPixelShader(QUAD IN) : COLOR0
 {
+	float gleam = 0.0;
 	float4 info = tex2Dlod(WorldInfoSampler, float4(IN.Uv, 0.0, 0.0));
 	float4 surface = tex2Dlod(WorldNormalSampler, float4(IN.Uv, 0.0, 0.0));
 	float3 light = Ambient * lerp(1.0, SunColour, SunShare);
@@ -121,21 +537,13 @@ float4 SkyPixelShader(QUAD IN) : COLOR0
 
 		if (UseVolume > 0.5)
 		{
-			// Where a roof or floor is cut away, the tops of the walls under it are lit as the rooms
-			// they stand between: from whichever side is further indoors, and has more light.
-			spread = Volume(cutTop ? float3(info.xy, info.z - 3.0) : float3(info.xy + out2 * 0.3, info.z + READ_UP + normal.z * 2.0));
-
-			if (cutTop)
-			{
-				float4 front = Volume(float3(info.xy + 0.6, info.z - 3.0));
-				spread = float4(max(spread.rgb, front.rgb), min(spread.a, front.a));
-			}
+			spread = SpreadOn(info.xyz, normal, out2, cutTop);
 		}
 
 		if (UseSunMap > 0.5)
 		{
 			float3 p = float3(info.xy + out2 * 0.12, info.z * Z_TILES + normal.z * 0.1);
-			sun *= SunReaching(p, surface.b > 0.5 ? 0.45 : 0.25);
+			sun *= SunReaching(p, IsRoof(surface) ? 0.45 : 0.25);
 
 			// What was on them keeps the sun off, evenly.
 			sun = cutTop ? 0.0 : sun;
@@ -145,15 +553,174 @@ float4 SkyPixelShader(QUAD IN) : COLOR0
 		// The less sky a place sees, the more walls and ceiling round it throw its light back.
 		float bounce = lerp(Bounce, BounceIndoor, saturate((1.0 - spread.a) * INDOORS));
 		light = Ambient * (sky * (1.0 - SunShare) + sun * SunShare * SunColour) + spread.rgb * bounce;
+
+		if (UseWet > 0.5)
+		{
+			float2 gloss = tex2Dlod(WetSampler, float4(IN.Uv, 0.0, 0.0)).gb;
+			float mirrored = saturate(2.0 * dot(normal, TO_VIEWER) * normal.z - TO_VIEWER.z);
+			float day = max(Ambient.r, max(Ambient.g, Ambient.b));
+			gleam = day * (Gleam(normal, SunDirection, gloss) * saturate(sun) * SunShare * SUN_GLEAM + gloss.x * min(mirrored * SHEEN / 0.7, SHEEN_MOST));
+		}
 	}
 
-	return float4(light, 1.0);
+	return float4(light, UseWet > 0.5 ? gleam : 1.0);
+}
+
+// How much of the gleam shows where the art is smooth, where it is rough, and on its brightest edges.
+#define SMOOTH_SHINE 1.25
+#define ROUGH_SHINE 0.3
+#define EDGE_SHINE 2.6
+
+// The same off planks and roofs: where it is even; on the upper edges of stones; and on a drop.
+#define EVEN_SHINE 0.2
+#define RIM_SHINE 3.0
+#define DROP_SHINE 5.0
+
+// In the patches on stone ground: where it is smooth, and where it is rough; its upper edges shine besides.
+#define PATCH_SMOOTH 0.97
+#define PATCH_ROUGH 0.27
+
+// How much of that edge shine slabs and tiles have: their joints are drawn as thin dark lines, and
+// would all be lined in white.
+#define PAVED_RIM 0.2
+
+#define NEAR 8
+static const float2 NearBy[NEAR] = {
+	float2(3.0, 0.0), float2(-3.0, 0.0), float2(0.0, 3.0), float2(0.0, -3.0), float2(4.0, 4.0), float2(-4.0, 4.0), float2(4.0, -4.0), float2(-4.0, -4.0)
+};
+
+// How much of a thing's own colour its gleam has: wet grass gleams green, not white.
+#define OWN_COLOUR 0.45
+
+// The sky's reflection is a little cooler than its light.
+#define COOL float3(0.95, 0.99, 1.05)
+
+// Whether what lies on the ground is ground itself: not wood, cloth, metal, thatch or glass, nor a person (0).
+bool IsEarth(float material)
+{
+	return (material > 0.5 && material < 8.5 && abs(material - WOOD) > 0.5) || material > 13.5;
+}
+
+// How bright the art is at uv, for telling what stands out beside a pixel (grey) of a surface; as bright
+// as that where another thing is seen there. The dark boots of someone on a pale floor are no crack in it.
+float Beside(float2 uv, float grey, float3 place, float4 surface, float3 normal)
+{
+	float4 there = tex2Dlod(WorldNormalSampler, float4(uv, 0.0, 0.0));
+	float3 off = abs(tex2Dlod(PlaceSampler, float4(uv, 0.0, 0.0)).xyz - place);
+	float material = MaterialOf(surface), other = MaterialOf(there);
+	bool flat = LiesFlat(surface, normal);
+
+	// Of the same make, and the same part of a building: roof, wall or neither.
+	bool same = floor(there.b * 255.0 / 64.0 + 0.01) == floor(surface.b * 255.0 / 64.0 + 0.01)
+		&& (abs(material - other) < 0.5 || (flat && IsEarth(material) && IsEarth(other)));
+
+	// Ground goes on at its own height, more or less where it slopes; else, no further off or nearer.
+	float slope = length(normal.xy) / max(normal.z, 0.2);
+	same = same && (flat ? LiesFlat(there, DecodeNormal(there)) && off.z < 1.5 + 12.0 * slope : dot(off.xy, 1.0) < 1.1 + 2.0 * slope);
+
+	return same ? dot(tex2Dlod(WorldSampler, float4(uv, 0.0, 0.0)).rgb, float3(0.299, 0.587, 0.114)) : grey;
+}
+
+// Over how much depth snow goes from none to hiding what is under it, and how well it does: less on furniture.
+#define SNOW_SOFT 0.12
+#define SNOW_HIDES 0.94
+#define SNOW_HIDES_LESS 0.75
+
+// How dark the shadow is that it throws where it ends.
+#define SNOW_EDGE 0.32
+
+// How deep snow lies at uv, or on this pixel where that is another thing.
+float SnowBy(float2 uv, float4 snow)
+{
+	float4 there = tex2Dlod(SnowSampler, float4(uv, 0.0, 0.0));
+
+	return min(there.a > 0.5 && abs(there.b - snow.b) < 0.1 ? there.r : snow.r, 0.8);
+}
+
+// The world's colour under the snow that lies on it; cover: how much it hides.
+float3 UnderSnow(float3 colour, float2 uv, out float cover)
+{
+	float4 snow = tex2Dlod(SnowSampler, float4(uv, 0.0, 0.0));
+	float depth = snow.r - SNOW_LIES;
+	cover = smoothstep(0.0, SNOW_SOFT, depth) * (snow.b > 0.75 ? SNOW_HIDES_LESS : SNOW_HIDES);
+
+	// Shaded as if lit from the upper left, by how its depth runs.
+	float2 way = float2(1.0, 1.5) * WetTexel;
+	float over = (SnowBy(uv - way, snow) + SnowBy(uv - way * 2.0, snow)) * 0.5;
+	float under = (SnowBy(uv + way, snow) + SnowBy(uv + way * 2.0, snow)) * 0.5;
+	float slope = clamp((under - over) * 1.1, -0.3, 0.16);
+
+	// The thinner, the more what is under it shows. Never full white: it would blind, and hide names.
+	float thin = saturate(1.0 - depth * 2.2);
+	float tone = 0.8 + slope + (dot(colour, float3(0.299, 0.587, 0.114)) - 0.35) * 0.35 * lerp(0.25, 1.0, thin);
+	float3 white = lerp(float3(0.70, 0.80, 0.98), float3(1.0, 1.0, 1.0), saturate(tone * 1.6 - 0.55)) * clamp(tone, 0.42, 0.95);
+	float shade = (1.0 - cover) * smoothstep(SNOW_LIES, SNOW_LIES + 0.1, over) * SNOW_EDGE * snow.a;
+
+	return lerp(colour * (1.0 - shade), white, cover);
 }
 
 float4 CompositePixelShader(QUAD IN) : COLOR0
 {
 	float4 world = tex2Dlod(WorldSampler, float4(IN.Uv, 0.0, 0.0));
-	float3 light = tex2Dlod(WorldInfoSampler, float4(IN.Uv, 0.0, 0.0)).rgb + AddWorld;
+	float4 map = tex2Dlod(WorldInfoSampler, float4(IN.Uv, 0.0, 0.0));
+	float3 light = map.rgb + AddWorld;
+	float3 gleam = float3(0.0, 0.0, 0.0);
+
+	if (UseWet > 0.5)
+	{
+		// Water in a surface makes it darker and its colours deeper.
+		// Less so in the dark, where little enough can be seen.
+		float4 rain = tex2Dlod(WetSampler, float4(IN.Uv, 0.0, 0.0));
+		float wet = rain.r;
+		wet *= lerp(0.35, 1.0, saturate(max(light.r, max(light.g, light.b)) * 1.6));
+		float grey = dot(world.rgb, float3(0.299, 0.587, 0.114));
+
+		// Water shines on what stands out, the tops of stones and blades of grass, not in the cracks
+		// between: on what is brighter than the art around it.
+		// Smooth things, slabs and planks, mirror all over instead.
+		float4 surface = tex2Dlod(WorldNormalSampler, float4(IN.Uv, 0.0, 0.0));
+		float3 normal = DecodeNormal(surface);
+		float3 place = tex2Dlod(PlaceSampler, float4(IN.Uv, 0.0, 0.0)).xyz;
+		float around = 0.0, square = 0.0;
+
+		for (int i = 0; i < NEAR; i++)
+		{
+			float near = Beside(IN.Uv + NearBy[i] * WetTexel, grey, place, surface, normal);
+			around += near / NEAR;
+			square += near * near / NEAR;
+		}
+
+		float rough = sqrt(max(square - around * around, 0.0)) / (around + 0.06);
+		float even = lerp(SMOOTH_SHINE, ROUGH_SHINE, smoothstep(0.08, 0.38, rough));
+		float stands = lerp(even, EDGE_SHINE, smoothstep(0.05, 0.85, (grey - around) / (around + 0.06)));
+
+		if (rain.a < IS_FILM)
+		{
+			float drop = step(DROP - 0.02, rain.a);
+			float kind = (rain.a - drop * DROP) / KIND - 1.0;
+
+			// Glints all over; stones and clods shine along the edge that is turned up to the sky, just
+			// under a darker gap, and leaves and grass where drops hang.
+			float over = Beside(IN.Uv + float2(-1.0, -2.0) * WetTexel, grey, place, surface, normal);
+			float rim = RIM_SHINE * smoothstep(0.25, 0.9, (grey - over) / (around + 0.06)) * (1.0 - saturate(kind));
+			rim *= abs(MaterialOf(surface) - PAVING) < 0.5 ? PAVED_RIM : 1.0;
+			float patches = lerp(PATCH_SMOOTH, PATCH_ROUGH, smoothstep(0.08, 0.38, rough)) + rim;
+			stands = max(lerp(EVEN_SHINE, EDGE_SHINE, smoothstep(0.05, 0.85, (grey - around) / (around + 0.06))), rim) + drop * DROP_SHINE;
+			stands = lerp(stands, patches, saturate(-kind));
+		}
+		world.rgb = max(lerp(grey.xxx, world.rgb, 1.0 + wet * 0.6), 0.0) * (1.0 - wet);
+
+		// What it mirrors has the light's colour more than its own, and nears full brightness but never passes it.
+		float3 own = lerp(float3(1.0, 1.0, 1.0), world.rgb / max(max(world.r, world.g), max(world.b, 0.02)), OWN_COLOUR);
+		gleam = COOL * own * light / max(max(light.r, light.g), max(light.b, 0.0001)) * (1.0 - exp(-max(map.a, 0.0) * stands)) * step(0.5, UseGleam);
+	}
+
+	if (UseSnow > 0.5)
+	{
+		float cover;
+		world.rgb = UnderSnow(world.rgb, IN.Uv, cover) * world.a;
+		gleam *= 1.0 - cover;
+	}
 
 	if (HighRange > 0.5)
 	{
@@ -167,7 +734,7 @@ float4 CompositePixelShader(QUAD IN) : COLOR0
 		light *= rolled * lerp(1.0, 1.0 / one, saturate(peak)) / peak;
 	}
 
-	return float4(world.rgb * light, world.a);
+	return float4(world.rgb * light + gleam * world.a, world.a);
 }
 
 // The sun's depth map: the art itself stood up in the world and seen from the sun.
@@ -228,6 +795,24 @@ technique SkyTechnique
 	{
 		VertexShader = compile vs_3_0 QuadVertexShader();
 		PixelShader = compile ps_3_0 SkyPixelShader();
+	}
+}
+
+technique WetTechnique
+{
+	pass p0
+	{
+		VertexShader = compile vs_3_0 QuadVertexShader();
+		PixelShader = compile ps_3_0 WetPixelShader();
+	}
+}
+
+technique SnowTechnique
+{
+	pass p0
+	{
+		VertexShader = compile vs_3_0 QuadVertexShader();
+		PixelShader = compile ps_3_0 SnowPixelShader();
 	}
 }
 

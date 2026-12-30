@@ -109,6 +109,10 @@ namespace ClassicUO.Game.Map
         public bool IsDirty = true;
 
         private bool _animatedWaterEffect;
+        private int _materials = -1;
+
+        /// <summary>Whether it was built from what the materials' file said before it changed.</summary>
+        public bool IsOutdated => _materials != Materials.MaterialLibrary.Instance.Version;
         private TextureBucketTracker _landBuckets = new(16);
         private TextureBucketTracker _staticsBuckets = new(32);
 
@@ -130,6 +134,7 @@ namespace ClassicUO.Game.Map
                 return;
 
             _animatedWaterEffect = profile.AnimatedWaterEffect;
+            _materials = Materials.MaterialLibrary.Instance.Version;
 
             // Pass 1: count sprites per texture
             _landBuckets.Clear();
@@ -347,7 +352,9 @@ namespace ClassicUO.Game.Map
                         hueVec,
                         depth,
                         land.X,
-                        land.Y
+                        land.Y,
+                        Materials.MaterialLibrary.Instance.LandSurface(land.Graphic),
+                        land.Snow
                     );
                     land.InChunkMesh = true;
                 }
@@ -478,7 +485,7 @@ namespace ClassicUO.Game.Map
             ref YOffsets yOffsets,
             ref Vector3 normalTop, ref Vector3 normalRight,
             ref Vector3 normalLeft, ref Vector3 normalBottom,
-            Vector3 hue, float depth, int tileX, int tileY)
+            Vector3 hue, float depth, int tileX, int tileY, byte material, SnowHold snow)
         {
             ref var vertex = ref Land.Vertices[index];
 
@@ -519,11 +526,13 @@ namespace ClassicUO.Game.Map
 
             vertex.Hue0 = vertex.Hue1 = vertex.Hue2 = vertex.Hue3 = hue;
 
+            float w = WorldAnchor.GroundW(material, snow);
+
             // Each corner's own place and height, so every pixel of the slope knows where it is.
-            vertex.World0 = new Vector4(tileX - 0.5f, tileY - 0.5f, yOffsets.Top / 4f, (float)WorldAnchorMode.Ground);
-            vertex.World1 = new Vector4(tileX + 0.5f, tileY - 0.5f, yOffsets.Right / 4f, (float)WorldAnchorMode.Ground);
-            vertex.World2 = new Vector4(tileX - 0.5f, tileY + 0.5f, yOffsets.Left / 4f, (float)WorldAnchorMode.Ground);
-            vertex.World3 = new Vector4(tileX + 0.5f, tileY + 0.5f, yOffsets.Bottom / 4f, (float)WorldAnchorMode.Ground);
+            vertex.World0 = new Vector4(tileX - 0.5f, tileY - 0.5f, yOffsets.Top / 4f, w);
+            vertex.World1 = new Vector4(tileX + 0.5f, tileY - 0.5f, yOffsets.Right / 4f, w);
+            vertex.World2 = new Vector4(tileX - 0.5f, tileY + 0.5f, yOffsets.Left / 4f, w);
+            vertex.World3 = new Vector4(tileX + 0.5f, tileY + 0.5f, yOffsets.Bottom / 4f, w);
 
             Land.Textures[index] = texture;
         }

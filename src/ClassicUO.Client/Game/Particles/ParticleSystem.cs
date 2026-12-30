@@ -130,6 +130,10 @@ namespace ClassicUO.Game.Particles
         private ParticlePool _pool;
         private ParticleInstance[] _additive = Array.Empty<ParticleInstance>();
         private ParticleInstance[] _alpha = Array.Empty<ParticleInstance>();
+
+        // Solid sprites standing on the ground, and how far down the screen each stands.
+        private ParticleInstance[] _standing = new ParticleInstance[64];
+        private float[] _standingRow = new float[64];
         private ParticleInstance[] _lights = Array.Empty<ParticleInstance>();
         private LightPoint[] _lightPoints = Array.Empty<LightPoint>();
         private int _lightPointCount;
@@ -631,14 +635,15 @@ namespace ClassicUO.Game.Particles
                     continue; // spawned by another emitter's ground hits
                 }
 
-                // View emitters are authored per 1280x720 of visible world, area emitters per tile
-                // covered and edge emitters per tile of edge.
+                // View emitters are authored per 1280x720 of visible world, area and tiles emitters per
+                // tile covered and edge emitters per tile of edge.
                 float side = 2f * fx.Area + 1f;
                 float scale = def.Shape switch
                 {
                     SpawnShape.View => _viewScale,
                     SpawnShape.Area => side * side,
                     SpawnShape.Edge => side * 4f,
+                    SpawnShape.Tiles => TilesAcross(fx.Area) * TilesAcross(fx.Area),
                     _ => 1f
                 } * fx.Intensity;
                 float start = def.Delay;
@@ -736,8 +741,24 @@ namespace ClassicUO.Game.Particles
                 return; // no view yet
             }
 
+            int across = TilesAcross(fx.Area);
+            int everyTile = count - count % (across * across);
+
             for (int k = 0; k < count; k++)
             {
+                Vector3 tile = default;
+
+                // Every tile gets its share in turn; what does not go round lands on random ones.
+                if (def.Shape == SpawnShape.Tiles)
+                {
+                    int n = (k < everyTile ? k : (int)(NextFloat() * across * across)) % (across * across);
+
+                    if (!StandOnTile(Tile(fx.Position.X) + n % across - across / 2, Tile(fx.Position.Y) + n / across - across / 2, fx.Position.Z, out tile))
+                    {
+                        continue;
+                    }
+                }
+
                 int i = pool.Spawn();
 
                 if (i < 0)
@@ -764,12 +785,57 @@ namespace ClassicUO.Game.Particles
                     at += BehindOffset(fx.Velocity, def.SpawnBehind);
                 }
 
+                if (def.Shape == SpawnShape.Tiles)
+                {
+                    at = tile;
+                }
+
                 InitParticle(i, def, at, fx.Velocity * def.Inherit, (1f - f) * dt, fx.Area);
                 pool.Orbit[i] *= side;
                 pool.Cover[i] = fx.CoverZ;
                 pool.ObjectZ[i] = fx.ObjectZ;
                 pool.ObjectTop[i] = ObjectTop(fx);
             }
+        }
+
+        /// <summary>Tiles along one side of the square a tiles emitter covers.</summary>
+        private static int TilesAcross(float area) => 2 * (int)MathF.Max(0f, area) + 1;
+
+        /// <summary>
+        /// The middle of a tile, on the ground there, for an effect at height <paramref name="z"/>:
+        /// the highest surface up to most of a storey above it, so slopes and steps are followed but
+        /// roofs and upper floors are not climbed. On steeper hills it is the next surface up. False
+        /// where a wall or another solid thing stands, and where the scene hides the surface.
+        /// </summary>
+        private bool StandOnTile(int x, int y, float z, out Vector3 at)
+        {
+            const float STEP = 12f;
+            at = new Vector3(x, y, z);
+
+            if (_terrain == null)
+            {
+                return true;
+            }
+
+            float ground = ParticleTerrainConstants.NO_GROUND;
+            bool hidden = false;
+
+            for (float top = z + STEP; ground <= ParticleTerrainConstants.NO_GROUND + 1f && top < sbyte.MaxValue + STEP; top += STEP)
+            {
+                ground = _terrain.GetGroundZ(x, y, top, out hidden);
+            }
+
+            if (hidden)
+            {
+                return false;
+            }
+
+            if (ground > ParticleTerrainConstants.NO_GROUND + 1f)
+            {
+                at.Z = ground;
+            }
+
+            return !_terrain.IsBlocked(x, y, at.Z + 1f);
         }
 
         /// <summary>
@@ -1202,7 +1268,7 @@ namespace ClassicUO.Game.Particles
 
             EmitterDefinition[] slots = _library.Slots;
             bool[] hidden = HiddenSlots();
-            int addCount = 0, alphaCount = 0;
+            int addCount = 0, alphaCount = 0, standingCount = 0;
 
             for (int i = 0; i < p.Count; i++)
             {
@@ -1245,15 +1311,50 @@ namespace ClassicUO.Game.Particles
                     };
 
                 ref readonly AtlasRegion r = ref regions[(int)((uint)frame % (uint)regions.Length)];
+                int rows = r.Height;
 
-                ref ParticleInstance inst = ref def.Blend == ParticleBlend.Alpha ? ref _alpha[alphaCount++] : ref _additive[addCount++];
+                if (def.RiseOverLife != null)
+                {
+                    // Only the top of the sprite is out of the ground yet; its bottom edge stays put.
+                    rows = (int)MathF.Round(Math.Clamp(def.RiseOverLife.Sample(t), 0f, 1f) * r.Height);
+
+                    if (rows <= 0)
+                    {
+                        continue;
+                    }
+                }
 
                 float x = p.X[i], y = p.Y[i], z = p.Z[i];
-                inst.PosRot = new Vector4((x - y) * 22f, (x + y) * 22f - z * 4f, Depth(x, y, z) + def.DepthBias, p.Rotation[i]);
-                inst.UV = new Short4(r.X, r.Y, r.Width, r.Height);
+                bool standing = def.Blend == ParticleBlend.Alpha && (def.Shape == SpawnShape.Tiles || def.RiseOverLife != null);
+
+                if (standing)
+                {
+                    if (standingCount == _standing.Length)
+                    {
+                        Array.Resize(ref _standing, standingCount * 2);
+                        Array.Resize(ref _standingRow, standingCount * 2);
+                    }
+
+                    _standingRow[standingCount] = x + y;
+                }
+
+                ref ParticleInstance inst = ref standing ? ref _standing[standingCount++] : ref def.Blend == ParticleBlend.Alpha ? ref _alpha[alphaCount++] : ref _additive[addCount++];
+
+                inst.PosRot = new Vector4((x - y) * 22f, (x + y) * 22f - z * 4f + (r.Height - rows) * 0.5f * scale, Depth(x, y, z) + def.DepthBias, p.Rotation[i]);
+                inst.UV = new Short4(r.X, r.Y, r.Width, rows);
                 inst.SizeFlags = new HalfVector4(scale, scale, def.Dither ? ParticleInstance.FLAG_DITHER : ParticleInstance.FLAG_NONE, def.Brightness);
                 c.A = (byte)(a * 255f);
                 inst.Color = c;
+            }
+
+            if (standingCount > 0)
+            {
+                // Particles do not write depth, so solid things standing on the ground are drawn far to
+                // near to hide each other, and before the rest: dust and stones fly over them.
+                Array.Sort(_standingRow, _standing, 0, standingCount);
+                Array.Copy(_alpha, 0, _alpha, standingCount, alphaCount);
+                Array.Copy(_standing, 0, _alpha, 0, standingCount);
+                alphaCount += standingCount;
             }
 
             additive = new ReadOnlySpan<ParticleInstance>(_additive, 0, addCount);

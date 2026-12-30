@@ -6,13 +6,20 @@
 // direction, one z of height is 4). A ground step (dx, dy) in tiles is ((dx - dy), (dx + dy)) * 22.
 //
 // The world pass writes each pixel's direction beside its position (RenderTargets.WorldNormal):
-// rg the x and y of its normal (0..1 for -1..1; z is what is left, never down), b 1 on a roof and
-// CUT_TOP on the top of a wall whose roof or floor above is cut away, WALL_FACE on a wall's face.
+// rg the x and y of its normal (0..1 for -1..1; z is what is left, never down), b what it is part of,
+// ROOF, CUT_TOP (the top of a wall whose roof or floor above is cut away), WALL_FACE (a wall's face) or
+// 0, plus MATERIAL times what it is made of (TileMaterial, 0..15), plus how snow lies on it (0..3, in 255ths).
 
 #define TILE_HALF 22.0
 #define Z_PIXELS 4.0
-#define CUT_TOP 0.4
-#define WALL_FACE 0.15
+#define WALL_FACE (64.0 / 255.0)
+#define CUT_TOP (128.0 / 255.0)
+#define ROOF (192.0 / 255.0)
+#define MATERIAL (4.0 / 255.0)
+#define MATERIALS 16.0
+
+// To the viewer, in the screen frame.
+#define TO_VIEWER float3(0.0, 0.7071, 0.7071)
 
 sampler WorldNormalSampler : register(s7);
 
@@ -25,12 +32,35 @@ float3 DecodeNormal(float4 texel)
 
 bool IsWallFace(float4 texel)
 {
-	return abs(texel.b - WALL_FACE) < 0.1;
+	return abs(texel.b - WALL_FACE - 0.118) < 0.122;
 }
 
 bool IsCutTop(float4 texel)
 {
-	return abs(texel.b - CUT_TOP) < 0.2;
+	return abs(texel.b - CUT_TOP - 0.118) < 0.122;
+}
+
+bool IsRoof(float4 texel)
+{
+	return texel.b > ROOF - 0.008;
+}
+
+// What it is made of (TileMaterial), 0..15.
+float MaterialOf(float4 texel)
+{
+	return floor(fmod(floor(texel.b * 255.0 + 0.5), 64.0) / 4.0);
+}
+
+// How snow lies on it (SnowHold): 0 as it falls, 1 a dusting at most, 2 none, 3 on leaves only, or a little at most where it is not a tree (some of a mountain).
+float SnowHoldOf(float4 texel)
+{
+	return fmod(floor(texel.b * 255.0 + 0.5), 4.0);
+}
+
+// Its place in a table with a column for each material.
+float4 MaterialUv(float4 texel)
+{
+	return float4((MaterialOf(texel) + 0.5) / MATERIALS, 0.5, 0.0, 0.0);
 }
 
 // A step in tiles and z, in the screen frame.
@@ -48,4 +78,14 @@ float Facing(float3 normal, float3 dir, float3 shape)
 	float ground = saturate((dir.z + shape.x) / (1.0 + shape.x));
 
 	return clamp(surface / max(ground, 0.5), shape.y, shape.z);
+}
+
+// How brightly a wet surface facing normal gleams in a light from direction dir: where it would
+// mirror the light to the viewer. gloss: how much it gleams, and how sharply (0..1). The gleam of a
+// sharp one is smaller and brighter. It is drawn out toward the viewer, as a lamp's is on a wet road.
+float Gleam(float3 normal, float3 dir, float2 gloss)
+{
+	float3 off = (normal - normalize(dir + TO_VIEWER)) * float3(1.0, 0.6, 1.0);
+
+	return gloss.x * lerp(1.0, 2.6, gloss.y) * exp(-dot(off, off) * lerp(4.0, 32.0, gloss.y)) * saturate(dot(normal, dir) * 4.0);
 }

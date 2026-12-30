@@ -82,9 +82,23 @@ namespace ClassicUO.UnitTests.Game.Lighting
         [Fact]
         public void TheStrengthStaysInItsRange()
         {
-            SkyAmbient.Strength(null).Should().Be(1f);
-            SkyAmbient.Strength(new Profile { GlobalIllumination = 0f }).Should().Be(SkyAmbient.MIN_STRENGTH);
-            SkyAmbient.Strength(new Profile { GlobalIllumination = 50f }).Should().Be(SkyAmbient.MAX_STRENGTH);
+            SkyAmbient.Strength(null, 1f).Should().Be(1f);
+            var profile = new Profile { DaytimeIllumination = 0f, NighttimeIllumination = 50f };
+            SkyAmbient.Strength(profile, 1f).Should().BeApproximately(SkyAmbient.MIN_STRENGTH, 0.0001f);
+            SkyAmbient.Strength(profile, 0f).Should().Be(SkyAmbient.MAX_STRENGTH);
+            SkyAmbient.Strength(new Profile { DaytimeIllumination = float.NaN }, 1f).Should().Be(1f);
+        }
+
+        [Fact]
+        public void DayAndNightHaveAStrengthEach()
+        {
+            var profile = new Profile { DaytimeIllumination = 0.8f, NighttimeIllumination = 1.6f };
+            SkyAmbient.Strength(profile, 1f).Should().Be(0.8f);
+            SkyAmbient.Strength(profile, 0f).Should().Be(1.6f);
+            SkyAmbient.Strength(profile, 0.5f).Should().BeApproximately(1.2f, 0.0001f, "dusk goes from one to the other");
+
+            profile.LightingSystem = 1;
+            SkyAmbient.Strength(profile, 0f).Should().Be(1f, "ClassicUO's lighting has neither");
         }
 
         [Fact]

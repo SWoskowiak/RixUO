@@ -282,6 +282,13 @@ describe('validate', () => {
     expect(issues.filter((i) => i.at === 'id')).toHaveLength(2);
   });
 
+  it('knows the tiles shape and the rise curve', () => {
+    const check = (emitter: any) => collect((r) => validateEffect({ emitters: [{ name: 'a', burst: [1], ...emitter }] }, textureSizes([]), r));
+
+    expect(check({ spawn: { shape: 'tiles' }, riseOverLife: [[0, 0], [0.1, 1], [1, 0]] })).toEqual([]);
+    expect(check({ riseOverLife: [0, 1] }).map((i) => i.at)).toContain('emitters[0].riseOverLife');
+  });
+
   it('reports bad spawn shapes and onHit links like the game', () => {
     const issues = collect((r) =>
       validateEffect(

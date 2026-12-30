@@ -576,6 +576,7 @@ namespace ClassicUO.Game.Particles
                 Turbulence = MathF.Max(0f, e.Turbulence),
                 Size = Range(e.Size, 1f, $"{ctx}.size", errors),
                 SizeOverLife = Curve(e.SizeOverLife, $"{ctx}.sizeOverLife", errors),
+                RiseOverLife = e.RiseOverLife == null || e.RiseOverLife.Length == 0 ? null : Curve(e.RiseOverLife, $"{ctx}.riseOverLife", errors),
                 RotationRadians = Scale(Range(e.Rotation, 0f, $"{ctx}.rotation", errors), DEG2RAD),
                 SpinRadians = Scale(Range(e.Spin, 0f, $"{ctx}.spin", errors), DEG2RAD),
                 Color = Gradient(e.Color, e.ColorSteps, $"{ctx}.color", errors),
@@ -604,7 +605,8 @@ namespace ClassicUO.Game.Particles
                 "view" => SpawnShape.View,
                 "area" => SpawnShape.Area,
                 "edge" => SpawnShape.Edge,
-                var other => Warn(errors, $"{ctx}.spawn.shape: unknown '{other}', using 'point' (use point, view, area or edge)", SpawnShape.Point)
+                "tiles" => SpawnShape.Tiles,
+                var other => Warn(errors, $"{ctx}.spawn.shape: unknown '{other}', using 'point' (use point, view, area, edge or tiles)", SpawnShape.Point)
             };
 
             def.Blend = (e.Blend ?? "additive").Trim().ToLowerInvariant() switch

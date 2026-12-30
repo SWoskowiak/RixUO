@@ -159,6 +159,16 @@ namespace ClassicUO.Renderer
             _basicUOEffect.CutZ?.SetValue(Math.Min(z, 10000f));
         }
 
+        /// <summary>
+        /// Whether snow lies on the world (<see cref="Lighting.WorldLightRenderer.DrawSnow"/>): then what turns
+        /// see-through loses it bit by bit, and what is behind shows.
+        /// </summary>
+        public void SetSnowFades(bool on)
+        {
+            Flush();
+            _basicUOEffect.SnowFades?.SetValue(on ? 1f : 0f);
+        }
+
         private const int RELIEF_SLOT = 8, SUN_SLOT = 9;
 
         /// <summary>
@@ -223,6 +233,7 @@ namespace ClassicUO.Renderer
                 _basicUOEffect.ShadowFill?.SetValue(occlusion.ShadowFill);
                 _basicUOEffect.ShadowSoftness?.SetValue(occlusion.ShadowSoftness);
                 _basicUOEffect.LightShape?.SetValue(occlusion.Shape);
+                _basicUOEffect.UseWet?.SetValue(occlusion.Wet != null ? 1f : 0f);
                 occlusion.Bind(GraphicsDevice);
             }
             else

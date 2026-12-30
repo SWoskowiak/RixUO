@@ -1,7 +1,19 @@
 {
-  "description": "Your Earthquake (sound 0x220 from you): dust and stones thrown up across the whole square the spell hits, and a glowing line along its edge so you can see its true reach. The 'earthquake' binding's area sizes the square from your Magery: 1 + Magery / 15 tiles each way.",
+  "description": "Your Earthquake (sound 0x220 from you): stone spikes that burst out of the ground on every tile the spell hits and sink back within a second, dust and stones thrown up across the whole square, and a glowing line along its edge so you can see its true reach. The 'earthquake' binding's area sizes the square from your Magery: 1 + Magery / 15 tiles each way.",
   "duration": 2.2,
   "emitters": [
+    {
+      "name": "spikes",
+      "texture": "stalagmite",
+      "frames": 2,
+      "frameMode": "random",
+      "blend": "alpha",
+      "burst": [1],
+      "life": [1],
+      "spawn": { "shape": "tiles", "z": [2.75] },
+      "riseOverLife": [[0, 0], [0.12, 1], [0.8, 1], [1, 0]],
+      "depthBias": -0.3
+    },
     {
       "name": "dust",
       "texture": "soft16",

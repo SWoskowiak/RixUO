@@ -169,7 +169,11 @@ namespace ClassicUO.Game.Materials
                 IsFloor = !isItem && data.IsSurface && !data.IsRoof && height <= TileGrid.FLOOR_HEIGHT,
                 // Wall torches and sconces are see-through in tiledata; fireplaces are walls.
                 WallLight = data.IsLight && (data.IsTransparent || data.IsWall),
-                IsDoor = data.IsDoor
+                IsDoor = data.IsDoor,
+                IsPost = m.Post,
+                IsLamp = data.IsLight,
+                Ledge = data.IsDoor || data.IsRoof ? WallEdge.None : m.Edge != WallEdge.None ? m.Edge : m.ArtEdge,
+                LedgeHeight = data.Height
             });
         }
     }

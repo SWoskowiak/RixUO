@@ -6,6 +6,7 @@ using ClassicUO.Game.Data;
 using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.Managers;
 using ClassicUO.Game.Scenes;
+using ClassicUO.Game.Materials;
 using ClassicUO.Game.UI.Controls;
 using ClassicUO.Input;
 using ClassicUO.Renderer;
@@ -39,10 +40,12 @@ namespace ClassicUO.Game.UI.Gumps
         // The trade window's checkbox, a blue diamond in a gold frame, and the brighter one it turns into.
         private const ushort BUTTON = 0x0867;
         private const ushort BUTTON_HOVER = 0x0868;
-        private const int BUTTON_SCALE = 2;
+        private const float BUTTON_SCALE = 1.5f;
 
         // The knife and the scissors are ten to fifteen pixels across, too little to make out on the diamond, so
-        // they are drawn at twice that.
+        // they are drawn at twice the wool's scale.
+        private const float WOOL_SCALE = 0.75f;
+        private const float TOOL_SCALE = 1.5f;
         private const ushort WOOL = 0x0DF8;
         private const ushort SKINNING_KNIFE = 0x0EC4;
         private const ushort SCISSORS = 0x0F9F;
@@ -59,7 +62,7 @@ namespace ClassicUO.Game.UI.Gumps
         // Where the button is within the gump, empty while there is none.
         private Rectangle _button;
         private ushort _buttonArt;
-        private int _buttonArtScale;
+        private float _buttonArtScale;
         private string _buttonText;
         private bool _buttonPressed;
 
@@ -114,18 +117,18 @@ namespace ClassicUO.Game.UI.Gumps
 
             (_buttonArt, _buttonArtScale, _buttonText) = NameplateTools.For(entity) switch
             {
-                NameplateTool.Shear => (WOOL, 1, "Shear the wool"),
-                NameplateTool.Skin => (SKINNING_KNIFE, 2, "Skin the corpse"),
-                NameplateTool.CutHides => (SCISSORS, 2, "Cut the hides into leather"),
-                _ => ((ushort)0, 0, null)
+                NameplateTool.Shear => (WOOL, WOOL_SCALE, "Shear the wool"),
+                NameplateTool.Skin => (SKINNING_KNIFE, TOOL_SCALE, "Skin the corpse"),
+                NameplateTool.CutHides => (SCISSORS, TOOL_SCALE, "Cut the hides into leather"),
+                _ => ((ushort)0, 0f, null)
             };
             _button = Rectangle.Empty;
 
             if (_buttonArt != 0)
             {
                 ref readonly var back = ref Client.Game.UO.Gumps.GetGump(BUTTON);
-                int width = back.UV.Width * BUTTON_SCALE;
-                int height = back.UV.Height * BUTTON_SCALE;
+                int width = (int)MathF.Round(back.UV.Width * BUTTON_SCALE);
+                int height = (int)MathF.Round(back.UV.Height * BUTTON_SCALE);
 
                 Width = Math.Max(Width, width);
                 _button = new Rectangle((Width - width) >> 1, Height, width, height);
@@ -149,13 +152,15 @@ namespace ClassicUO.Game.UI.Gumps
                 name = item.Amount.ToString() + ' ';
             }
 
-            if (string.IsNullOrEmpty(item.ItemData.Name))
+            string known = MaterialLibrary.Instance.NameOf(item.Graphic) ?? item.ItemData.Name;
+
+            if (string.IsNullOrEmpty(known))
             {
                 return name + Client.Game.UO.FileManager.Clilocs.GetString(1020000 + item.Graphic, true, name);
             }
 
             return name + StringHelper.CapitalizeAllWords(
-                StringHelper.GetPluralAdjustedString(item.ItemData.Name, item.Amount > 1)
+                StringHelper.GetPluralAdjustedString(known, item.Amount > 1)
             );
         }
 
@@ -765,7 +770,8 @@ namespace ClassicUO.Game.UI.Gumps
             Rectangle backPlace = new Rectangle(X + _button.X, Y + _button.Y, _button.Width, _button.Height);
             Rectangle bounds = Client.Game.UO.Arts.GetRealArtBounds(_buttonArt);
             Rectangle uv = new Rectangle(art.UV.X + bounds.X, art.UV.Y + bounds.Y, bounds.Width, bounds.Height);
-            int width = bounds.Width * _buttonArtScale, height = bounds.Height * _buttonArtScale;
+            int width = (int)MathF.Round(bounds.Width * _buttonArtScale);
+            int height = (int)MathF.Round(bounds.Height * _buttonArtScale);
             Rectangle place = new Rectangle(
                 backPlace.X + ((backPlace.Width - width) >> 1),
                 backPlace.Y + ((backPlace.Height - height) >> 1),

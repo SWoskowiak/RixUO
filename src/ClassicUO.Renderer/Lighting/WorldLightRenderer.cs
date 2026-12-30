@@ -107,6 +107,21 @@ namespace ClassicUO.Renderer.Lighting
         public Texture2D Volume, Links;
         public Vector2 VolumeOffset;
         public float VolumeSize, VolumeLevels, VolumeBase, LevelHeight, IndoorSky, Bounce, BounceIndoor;
+
+        /// <summary>The world tile the positions in <see cref="WorldInfo"/> are relative to.</summary>
+        public Vector2 GridCentre;
+
+        /// <summary>
+        /// Where the view's corner is on the endless map of art pixels, on which a tile's centre is at
+        /// ((x - y) * 22, (x + y) * 22 - z * 4): what is drawn on single pixels then stays on them.
+        /// </summary>
+        public Vector2 PixelOrigin;
+
+        /// <summary>Pixels of the targets for one of the art: over 1 zoomed in.</summary>
+        public float Scale;
+
+        /// <summary>How wet each world pixel is (<see cref="WorldLightRenderer.DrawWet"/>): wet surfaces gleam. Null when nothing is.</summary>
+        public Texture2D Wet;
     }
 
     /// <summary>
@@ -119,7 +134,8 @@ namespace ClassicUO.Renderer.Lighting
 
         private readonly GraphicsDevice _device;
         private readonly Effect _effect;
-        private readonly EffectTechnique _sky, _composite, _caster;
+        private readonly EffectTechnique _sky, _composite, _caster, _wet, _snow;
+        private Texture2D _wetTable;
         private readonly QuadVertex[] _quad =
         {
             new QuadVertex(-1f, 1f, 0f, 0f), new QuadVertex(1f, 1f, 1f, 0f), new QuadVertex(-1f, -1f, 0f, 1f), new QuadVertex(1f, -1f, 1f, 1f)
@@ -140,6 +156,8 @@ namespace ClassicUO.Renderer.Lighting
             _sky = _effect.Techniques["SkyTechnique"];
             _composite = _effect.Techniques["CompositeTechnique"];
             _caster = _effect.Techniques["CasterTechnique"];
+            _wet = _effect.Techniques["WetTechnique"];
+            _snow = _effect.Techniques["SnowTechnique"];
         }
 
         public bool IsAvailable => !_failed;
@@ -187,6 +205,95 @@ namespace ClassicUO.Renderer.Lighting
             Set("SunRange", v.Range);
         }
 
+        private bool SetVolume(in SkyLight s)
+        {
+            bool volume = s.Volume != null && s.Links != null;
+            Set("UseVolume", volume ? 1f : 0f);
+            Set("VolumeOffset", s.VolumeOffset);
+            Set("VolumeSize", Math.Max(1f, s.VolumeSize));
+            Set("VolumeLevels", Math.Max(1f, s.VolumeLevels));
+            Set("VolumeBase", s.VolumeBase);
+            Set("LevelHeight", Math.Max(1f, s.LevelHeight));
+            Bind(3, s.WorldInfo);
+            Bind(4, volume ? s.Volume : null);
+            Bind(5, volume ? s.Links : null);
+            Bind(7, s.WorldNormals);
+
+            return volume;
+        }
+
+        private void Unbind(int first, int last)
+        {
+            for (int i = first; i <= last; i++)
+            {
+                _device.Textures[i] = null;
+            }
+        }
+
+        // Into the map of drops, which repeats (WorldLight.fx DROP_MAP).
+        private static float Within(float at) => at - MathF.Floor(at / DROP_MAP) * DROP_MAP;
+        private const float DROP_MAP = 512f;
+
+        /// <summary>Materials the table given to <see cref="DrawWet"/> has room for (WorldShading.fxh MATERIALS).</summary>
+        public const int MATERIALS = 16;
+
+        /// <summary>
+        /// Works out into the bound target how the rain has left each pixel of the world: red how much
+        /// darker, green how much it gleams, blue how sharply. <paramref name="table"/> says so for each
+        /// material (<see cref="WorldAnchor.Material"/>) out in the rain; under a roof, which only the spread
+        /// light of <paramref name="s"/> tells, all is dry. False when it can't be told or drawn.
+        /// </summary>
+        public bool DrawWet(in SkyLight s, Color[] table)
+        {
+            if (_failed || s.Volume == null || s.Links == null)
+            {
+                return false;
+            }
+
+            _wetTable ??= new Texture2D(_device, MATERIALS, 1, false, SurfaceFormat.Color);
+            _wetTable.SetData(table, 0, MATERIALS);
+            SetVolume(s);
+            Set("GridCentre", s.GridCentre);
+            Set("PixelOrigin", new Vector2(Within(s.PixelOrigin.X), Within(s.PixelOrigin.Y)));
+            Set("WetTexel", new Vector2(s.Scale / s.WorldInfo.Width, s.Scale / s.WorldInfo.Height));
+            Bind(8, _wetTable);
+            bool drawn = DrawQuad(_wet);
+            Unbind(3, 8);
+
+            return drawn;
+        }
+
+        /// <summary>Warm places <see cref="DrawSnow"/> has room for (WorldLight.fx WARM).</summary>
+        public const int WARM_PLACES = 12;
+
+        /// <summary>
+        /// Works out into the bound target how deep the snow lies on each pixel of <paramref name="world"/>, the
+        /// world's colours: it takes to their light and dark. <paramref name="depth"/>: how much of it there is, 0..1.
+        /// <paramref name="warm"/>: where it melts, as many as <see cref="WARM_PLACES"/>: x and y from
+        /// <see cref="SkyLight.GridCentre"/>, z, and how many tiles around. Under a roof there is none, which the
+        /// spread light of <paramref name="s"/> tells. False when it can't be told or drawn.
+        /// </summary>
+        public bool DrawSnow(in SkyLight s, Texture2D world, float depth, Vector4[] warm)
+        {
+            if (_failed || s.Volume == null || s.Links == null)
+            {
+                return false;
+            }
+
+            SetVolume(s);
+            Set("ArtOrigin", s.PixelOrigin);
+            Set("WetTexel", new Vector2(s.Scale / s.WorldInfo.Width, s.Scale / s.WorldInfo.Height));
+            Set("SnowDepth", depth);
+            Set("WarmPlaces", Array.Exists(warm, w => w.W > 0f) ? 1f : 0f);
+            _effect.Parameters["Warm"]?.SetValue(warm);
+            Bind(0, world);
+            bool drawn = DrawQuad(_snow);
+            _device.Textures[0] = null;
+            Unbind(3, 7);
+
+            return drawn;
+        }
+
         /// <summary>Fills the bound light map with the light of the sky, the sun and rooms.</summary>
         public bool DrawSky(in SkyLight s)
         {
@@ -205,34 +312,22 @@ namespace ClassicUO.Renderer.Lighting
             Set("SunSoftness", s.SunSoftness);
             SetView(s.View);
 
-            bool volume = s.Volume != null && s.Links != null;
-            Set("UseVolume", volume ? 1f : 0f);
-            Set("VolumeOffset", s.VolumeOffset);
-            Set("VolumeSize", Math.Max(1f, s.VolumeSize));
-            Set("VolumeLevels", Math.Max(1f, s.VolumeLevels));
-            Set("VolumeBase", s.VolumeBase);
-            Set("LevelHeight", Math.Max(1f, s.LevelHeight));
+            SetVolume(s);
             Set("IndoorSky", s.IndoorSky);
             Set("Bounce", s.Bounce);
             Set("BounceIndoor", s.BounceIndoor);
 
-            Bind(3, s.WorldInfo);
-            Bind(4, volume ? s.Volume : null);
-            Bind(5, volume ? s.Links : null);
+            Set("UseWet", s.Wet != null ? 1f : 0f);
             Bind(6, s.SunMap);
-            Bind(7, s.WorldNormals);
+            Bind(8, s.Wet);
             bool drawn = DrawQuad(_sky);
-
-            for (int i = 3; i <= 7; i++)
-            {
-                _device.Textures[i] = null;
-            }
+            Unbind(3, 8);
 
             return drawn;
         }
 
         /// <summary>Draws the world times its light into the bound target (see RenderTargets.ComposeLit).</summary>
-        internal bool Compose(Texture2D world, Texture2D light, bool highRange, bool addWorld)
+        internal bool Compose(Texture2D world, Texture2D light, bool highRange, bool addWorld, Texture2D wet, bool gleam, Texture2D snow, Texture2D info, Texture2D normals)
         {
             if (_failed)
             {
@@ -241,11 +336,20 @@ namespace ClassicUO.Renderer.Lighting
 
             Set("HighRange", highRange ? 1f : 0f);
             Set("AddWorld", addWorld ? 1f : 0f);
+            Set("UseWet", wet != null ? 1f : 0f);
+            Set("UseGleam", gleam ? 1f : 0f);
+            Set("UseSnow", snow != null ? 1f : 0f);
+
             Bind(0, world);
             Bind(3, light);
+            Bind(7, wet != null ? normals : null);
+            Bind(8, wet);
+            Bind(9, wet != null ? info : null);
+            Bind(10, snow);
             bool drawn = DrawQuad(_composite);
             _device.Textures[0] = null;
             _device.Textures[3] = null;
+            Unbind(7, 10);
 
             return drawn;
         }
@@ -351,6 +455,7 @@ namespace ClassicUO.Renderer.Lighting
         {
             _effect?.Dispose();
             _sunMap?.Dispose();
+            _wetTable?.Dispose();
             _casters?.Dispose();
             _casterIndices?.Dispose();
         }

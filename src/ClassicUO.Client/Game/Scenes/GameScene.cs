@@ -105,7 +105,7 @@ namespace ClassicUO.Game.Scenes
         private static bool DynamicLighting => ProfileManager.CurrentProfile == null || ProfileManager.CurrentProfile.DynamicLighting;
 
         /// <summary>How strong the options make the light of sun and moon.</summary>
-        private static float SkyStrength => SkyAmbient.Strength(ProfileManager.CurrentProfile);
+        private float SkyStrength => SkyAmbient.Strength(ProfileManager.CurrentProfile, Daylight());
 
         /// <summary>A full day turned down so far in the options that lamps are lit, as at dusk.</summary>
         private bool IsDimDay =>
@@ -383,7 +383,7 @@ namespace ClassicUO.Game.Scenes
             NetClient.Socket.Disconnect();
 
             _world.CommandManager.UnRegisterAll();
-            _world.Weather.Reset();
+            _world.Weather.Stop();
             UIManager.Clear();
             _world.Clear();
             _world.ChatManager.Clear();
@@ -765,7 +765,7 @@ namespace ClassicUO.Game.Scenes
                         continue;
 
                     // Build chunk mesh if dirty
-                    if (chunk.Mesh.IsDirty)
+                    if (chunk.Mesh.IsDirty || chunk.Mesh.IsOutdated)
                     {
                         chunk.Mesh.Build(chunk, _world, Client.Game.GraphicsDevice);
                     }
@@ -885,6 +885,14 @@ namespace ClassicUO.Game.Scenes
             Client.Game.Audio?.UpdateRain(_world.RainAmount(), _maxZ < 127, Time.Delta);
             ShapeLighting.Instance.Update(Time.Delta);
             MaterialLibrary.Instance.Update(Time.Delta);
+
+            if (_wetness.MoveTo(_world.MapIndex, _world.Player.X, _world.Player.Y))
+            {
+                ArriveInWeather();
+            }
+
+            UpdateSnow();
+            _wetness.Update(Math.Max(_world.RainAmount(), _snow.Water), Time.Delta, MaterialLibrary.Instance.Rules);
             _animatedStaticsManager.Process();
             _world.BoatMovingManager.Update();
             _world.Player.Pathfinder.ProcessAutoWalk();
@@ -1144,6 +1152,7 @@ namespace ClassicUO.Game.Scenes
             batcher.SetBrightlight(ProfileManager.CurrentProfile.TerrainShadowsOn * 0.1f);
             batcher.SetRelief(_writeWorldInfo ? _relief : 0f);
             batcher.SetCutZ(_maxZ >= 127 ? float.MaxValue : _maxZ);
+            batcher.SetSnowFades(SnowSettles && _snow.Lies && !IsUnderground);
 
             if (ProfileManager.CurrentProfile.UseCircleOfTransparency
                 && ProfileManager.CurrentProfile.CircleOfTransparencyType != 1) // gradient mode uses CPU alpha, not shader

@@ -64,6 +64,7 @@ const m = reactive({
   turbulence: f<number>('turbulence'),
   size: f<number[]>('size'),
   sizeOverLife: f<number[][]>('sizeOverLife'),
+  riseOverLife: f<number[][]>('riseOverLife'),
   rotation: f<number[]>('rotation'),
   spin: f<number[]>('spin'),
   color: f<any[]>('color'),
@@ -86,7 +87,7 @@ const m = reactive({
   onHitChance: f<number>('onHit.chance')
 });
 
-const SHAPES = ['point', 'view', 'area', 'edge'];
+const SHAPES = ['point', 'view', 'area', 'edge', 'tiles'];
 const shape = computed(() => {
   const s = (m.shape ?? '').trim().toLowerCase();
 
@@ -219,7 +220,7 @@ const issue = (key: string) => props.issues[key];
         </Row>
         <Row
           label="spawn shape"
-          help="Point: around the effect. View: anywhere on screen at spawn z above the player, for weather (▶ Play then shows it as the weather until ■ Stop). Area: anywhere in the square a sound binding's area sets (Earthquake). Edge: along that square's border. Area and edge spawn rates are per tile of the square or its border, and without an area they cover the effect's own tile."
+          help="Point: around the effect. View: anywhere on screen at spawn z above the player, for weather (▶ Play then shows it as the weather until ■ Stop). Area: anywhere in the square a sound binding's area sets (Earthquake). Edge: along that square's border. Tiles: on the middle of each of its tiles, standing on the ground there (burst 1 puts one on every tile). Area, tiles and edge spawn rates are per tile of the square or its border, and without an area they cover the effect's own tile."
           :issue="issue('spawn.shape')"
         >
           <select :value="shape" @change="choose('shape', ($event.target as HTMLSelectElement).value, 'point')">
@@ -227,6 +228,7 @@ const issue = (key: string) => props.issues[key];
             <option value="view">view (weather)</option>
             <option value="area">area (square)</option>
             <option value="edge">edge (square's border)</option>
+            <option value="tiles">tiles (each tile of the square)</option>
           </select>
         </Row>
         <Row v-if="!isView" label="spawn radius" :help="shape === 'point' ? 'Distance from the effect position, in tiles.' : 'Random jitter around each spawn point in the square, in tiles.'" unit="tiles" :issue="issue('spawn.radius')">
@@ -281,6 +283,9 @@ const issue = (key: string) => props.issues[key];
         </Row>
         <Row label="size over life" help="Multiplier on size from birth (left) to death (right)." :issue="issue('sizeOverLife')">
           <CurveEditor v-model="m.sizeOverLife" :y-min="0" :y-max="1.5" />
+        </Row>
+        <Row label="rise over life" help="How much of the texture is out of the ground, from birth (left) to death (right), with its bottom edge kept in place: 0 is still buried, 1 is all of it. For things that push up out of the ground." :issue="issue('riseOverLife')">
+          <CurveEditor v-model="m.riseOverLife" :y-min="0" :y-max="1" />
         </Row>
         <Row label="rotation" help="Starting rotation in degrees. Rotated particles are not pixel-snapped." unit="°" :issue="issue('rotation')">
           <RangeField v-model="m.rotation" :placeholder="D.rotation" :step="15" />

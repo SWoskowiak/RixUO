@@ -30,7 +30,8 @@ namespace ClassicUO.Renderer
             int current = 0;
             int target = x + y * width;
             bool inTransparentSpan = true;
-            while (current < target)
+            // A run ends just before 'current', so the pixel at it is the first of the next one.
+            while (current <= target)
             {
                 int spanLength = ReadIntegerFromData(ref index);
                 current += spanLength;
@@ -105,6 +106,36 @@ namespace ClassicUO.Renderer
             }
             WriteIntegerToData(count);
             m_IDs[textureID] = begin;
+        }
+
+        /// <summary>
+        /// The same pixels with every see-through one that touches a drawn one, also at a corner, filled:
+        /// a mesh becomes one solid shape, a pixel wider all round. For picking, not for drawing.
+        /// </summary>
+        public static uint[] Grow(ReadOnlySpan<uint> pixels, int width, int height)
+        {
+            var grown = new uint[width * height];
+
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    if (pixels[y * width + x] == 0)
+                    {
+                        continue;
+                    }
+
+                    for (int ny = Math.Max(0, y - 1); ny <= Math.Min(height - 1, y + 1); ny++)
+                    {
+                        for (int nx = Math.Max(0, x - 1); nx <= Math.Min(width - 1, x + 1); nx++)
+                        {
+                            grown[ny * width + nx] = uint.MaxValue;
+                        }
+                    }
+                }
+            }
+
+            return grown;
         }
 
         bool Has(ulong textureID)

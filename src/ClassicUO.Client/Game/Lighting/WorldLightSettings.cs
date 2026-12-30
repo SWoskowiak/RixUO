@@ -83,6 +83,12 @@ namespace ClassicUO.Game.Lighting
         public float ShadowCutLight { get; set; } = 0f;
         public float ShadowCutHeavy { get; set; } = 0.6f;
 
+        /// <summary>Rain makes what it falls on darker and shiny, by its material (materials.json), until it has dried.</summary>
+        public bool WetSurfaces { get; set; } = true;
+
+        /// <summary>Snow settles on the ground, roofs and trees, and melts afterwards (materials.json says how fast).</summary>
+        public bool SnowSettles { get; set; } = true;
+
         /// <summary>Surfaces get relief worked out from their art.</summary>
         public bool ArtNormals { get; set; } = true;
 
@@ -100,6 +106,8 @@ namespace ClassicUO.Game.Lighting
             ("sunShadows", s => s.SunShadows, (s, v) => s.SunShadows = v),
             ("moonlight", s => s.Moonlight, (s, v) => s.Moonlight = v),
             ("weatherLight", s => s.WeatherLight, (s, v) => s.WeatherLight = v),
+            ("wetSurfaces", s => s.WetSurfaces, (s, v) => s.WetSurfaces = v),
+            ("snowSettles", s => s.SnowSettles, (s, v) => s.SnowSettles = v),
             ("artNormals", s => s.ArtNormals, (s, v) => s.ArtNormals = v)
         };
 

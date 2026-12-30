@@ -99,6 +99,8 @@ namespace ClassicUO.UnitTests.Game.Lighting
 
             public ushort RadarColour(int index) => 0;
 
+            public float Greenness(ushort graphic) => 0f;
+
             public bool TryGetOpacity(ushort graphic, out bool[] opaque, out int width, out int height)
             {
                 opaque = null;

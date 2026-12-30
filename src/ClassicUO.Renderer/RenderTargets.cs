@@ -94,6 +94,46 @@ namespace ClassicUO.Renderer
         /// <summary>Which way each world pixel faces (WorldShading.fxh DecodeNormal), written with <see cref="WorldInfoRenderTarget"/>.</summary>
         public RenderTarget2D WorldNormalRenderTarget => _worldNormalRenderTarget;
 
+        private RenderTarget2D _wetRenderTarget;
+
+        /// <summary>How wet each world pixel is, once <see cref="BeginWet"/> has been called.</summary>
+        public RenderTarget2D WetRenderTarget => _wetRenderTarget;
+
+        /// <summary>Binds the target for how wet each world pixel is (WorldLightRenderer.DrawWet), made when first needed.</summary>
+        public bool BeginWet(GraphicsDevice device)
+        {
+            if (_worldRenderTarget == null)
+            {
+                return false;
+            }
+
+            EnsureSize(device, ref _wetRenderTarget, _worldRenderTarget.Width, _worldRenderTarget.Height, RenderTargetUsage.PreserveContents, DepthFormat.None, SurfaceFormat.Color);
+            device.SetRenderTarget(_wetRenderTarget);
+
+            return true;
+        }
+
+        private RenderTarget2D _snowRenderTarget;
+
+        /// <summary>
+        /// Binds the target for how deep the snow lies on each world pixel (WorldLightRenderer.DrawSnow), made
+        /// when first needed; <paramref name="world"/> is the world's colours, for that to go by.
+        /// </summary>
+        public bool BeginSnow(GraphicsDevice device, out Texture2D world)
+        {
+            world = _worldRenderTarget;
+
+            if (_worldRenderTarget == null)
+            {
+                return false;
+            }
+
+            EnsureSize(device, ref _snowRenderTarget, _worldRenderTarget.Width, _worldRenderTarget.Height, RenderTargetUsage.PreserveContents, DepthFormat.None, SurfaceFormat.Color);
+            device.SetRenderTarget(_snowRenderTarget);
+
+            return true;
+        }
+
         /// <summary>
         /// Ask for a light map that holds light brighter than 1 (from the next frame on), so lamps
         /// over each other can roll off softly (see <see cref="ComposeLit"/>) instead of clipping.
@@ -106,9 +146,11 @@ namespace ClassicUO.Renderer
         /// <summary>
         /// Joins the world and its light map into one picture that <see cref="Draw"/> shows this
         /// frame, in place of blending the light map over the world: the world times its light, or
-        /// with <paramref name="addWorld"/> times one plus its light.
+        /// with <paramref name="addWorld"/> times one plus its light. <paramref name="wet"/>: as the rain
+        /// has left it (<see cref="WetRenderTarget"/>), with the <paramref name="gleam"/> in the light map's alpha;
+        /// <paramref name="snow"/>: under the snow last drawn (<see cref="BeginSnow"/>).
         /// </summary>
-        public void ComposeLit(GraphicsDevice device, Lighting.WorldLightRenderer renderer, bool addWorld)
+        public void ComposeLit(GraphicsDevice device, Lighting.WorldLightRenderer renderer, bool addWorld, bool wet = false, bool gleam = false, bool snow = false)
         {
             if (_litRenderTarget == null || _worldRenderTarget == null || _lightRenderTarget == null)
             {
@@ -116,7 +158,7 @@ namespace ClassicUO.Renderer
             }
 
             device.SetRenderTarget(_litRenderTarget);
-            _litUsed = renderer.Compose(_worldRenderTarget, _lightRenderTarget, IsHighRange, addWorld);
+            _litUsed = renderer.Compose(_worldRenderTarget, _lightRenderTarget, IsHighRange, addWorld, wet ? _wetRenderTarget : null, gleam, snow ? _snowRenderTarget : null, _worldInfoRenderTarget, _worldNormalRenderTarget);
             device.SetRenderTarget(null);
         }
 

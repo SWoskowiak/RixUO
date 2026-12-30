@@ -7,6 +7,7 @@ using ClassicUO.Game.Data;
 using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.Managers;
 using ClassicUO.Game.Scenes;
+using ClassicUO.Game.Materials;
 using ClassicUO.Game.UI.Controls;
 using ClassicUO.Game.UI.Gumps;
 using ClassicUO.IO;
@@ -5054,7 +5055,7 @@ namespace ClassicUO.Network
 
                     if (first)
                     {
-                        name = str;
+                        name = str = entity is Item named ? ItemNames.Shown(named.Graphic, str) : str;
 
                         if (entity != null && !SerialHelper.IsMobile(serial))
                         {

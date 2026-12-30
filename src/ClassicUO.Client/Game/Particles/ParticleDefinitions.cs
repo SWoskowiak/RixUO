@@ -205,7 +205,10 @@ namespace ClassicUO.Game.Particles
         Area,
 
         /// <summary>Along the edge of that square, to mark its boundary.</summary>
-        Edge
+        Edge,
+
+        /// <summary>On the middle of each tile of that square, standing on that tile's own ground.</summary>
+        Tiles
     }
 
     internal enum GroundMode : byte
@@ -294,6 +297,9 @@ namespace ClassicUO.Game.Particles
 
         public FloatRange Size;
         public CurveLut SizeOverLife = CurveLut.One;
+
+        /// <summary>Share of the texture out of the ground, its bottom edge fixed; null always shows all of it.</summary>
+        public CurveLut RiseOverLife;
         public FloatRange RotationRadians;
         public FloatRange SpinRadians;
         public GradientLut Color = GradientLut.White;

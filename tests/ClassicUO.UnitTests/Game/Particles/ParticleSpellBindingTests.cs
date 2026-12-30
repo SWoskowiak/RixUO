@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using ClassicUO.Game.Data;
 using ClassicUO.Game.Particles;
+using ClassicUO.Renderer.Particles;
 using FluentAssertions;
 using Microsoft.Xna.Framework;
 using Xunit;
@@ -152,6 +153,81 @@ namespace ClassicUO.UnitTests.Game.Particles
                     }
                 }
             }
+        }
+
+        /// <summary>A slope along x, a wall on one tile, a cliff on another and a roof over a third.</summary>
+        private sealed class SlopeTerrain : IParticleTerrain
+        {
+            public float GetGroundZ(int x, int y, float maxZ)
+            {
+                float land = (x, y) == (101, 101) ? 60 : (x - 100) * 5;
+
+                return (x, y) == (100, 101) && maxZ >= 20 ? 20 : land <= maxZ ? land : ParticleTerrainConstants.NO_GROUND;
+            }
+
+            public bool IsBlocked(int x, int y, float z) => (x, y) == (99, 100);
+        }
+
+        [Fact]
+        public void TilesEmittersPutOneOnTheGroundOfEveryFreeTile()
+        {
+            var library = new ParticleTestLibrary { Config = new ParticleConfig { MaxParticles = 4096, MaxLights = 16 } };
+            library.Add("spikes", @"{ ""duration"": 1, ""emitters"": [{ ""name"": ""s"", ""blend"": ""alpha"", ""spawn"": { ""shape"": ""tiles"" }, ""burst"": [1], ""life"": [10] }] }");
+            library.Errors.Should().BeEmpty();
+            var system = new ParticleSystem(library, new SlopeTerrain());
+            ParticleHandle h = system.Play("spikes", new Vector3(100, 100, 0));
+            system.SetArea(h, 2);
+            system.Update(DT);
+
+            ParticlePool p = system.Pool;
+            var at = Enumerable.Range(0, p.Count).ToDictionary(i => (p.X[i], p.Y[i]), i => p.Z[i]);
+            at.Should().HaveCount(24, "one on each of 5 x 5 tiles, less the one with the wall");
+            at.Should().NotContainKey((99f, 100f));
+            at[(100f, 100f)].Should().Be(0);
+            at[(102f, 98f)].Should().Be(10, "they follow the slope up");
+            at[(98f, 102f)].Should().Be(-10, "and down");
+            at[(100f, 101f)].Should().Be(0, "a roof is not climbed");
+            at[(101f, 101f)].Should().Be(60, "a cliff top is the only ground there");
+
+            // Drawn far to near, since particles do not hide each other by depth.
+            system.BuildInstances(out _, out ReadOnlySpan<ParticleInstance> alpha);
+            var depths = alpha.ToArray().Select(i => MathF.Floor(i.PosRot.Z - 1f)).ToArray();
+            depths.Should().HaveCount(24).And.BeInAscendingOrder();
+        }
+
+        [Fact]
+        public void RisingSpritesKeepTheirBottomEdge()
+        {
+            var library = new ParticleTestLibrary { Config = new ParticleConfig { MaxParticles = 64, MaxLights = 16 } };
+            library.Add("rise", @"{ ""duration"": 1, ""emitters"": [{ ""name"": ""s"", ""texture"": ""soft16"", ""blend"": ""alpha"", ""burst"": [1], ""life"": [1], ""riseOverLife"": [[0, 0], [0.2, 1], [0.8, 1], [1, 0]] }] }");
+            library.Errors.Should().BeEmpty();
+            var system = new ParticleSystem(library, new FlatParticleTerrain { Z = 0 });
+            system.Play("rise", new Vector3(100, 100, 0));
+            var rows = new List<float>();
+            float full = library.Slots.First(s => s != null).Regions[0].Height;
+            float bottom = 200 * 22f + full / 2;
+
+            for (int i = 0; i < 70; i++)
+            {
+                system.Update(1f / 60f);
+                system.BuildInstances(out _, out ReadOnlySpan<ParticleInstance> alpha);
+
+                if (alpha.Length == 0)
+                {
+                    rows.Add(0);
+
+                    continue;
+                }
+
+                float height = alpha[0].UV.ToVector4().W;
+                (alpha[0].PosRot.Y + height / 2).Should().Be(bottom);
+                rows.Add(height);
+            }
+
+            rows.Take(12).Should().BeInAscendingOrder("it comes up");
+            rows.Skip(13).Take(34).Should().OnlyContain(r => r == full, "it stands");
+            rows.Skip(48).Should().BeInDescendingOrder("it sinks back");
+            rows.Skip(60).Should().OnlyContain(r => r == 0, "and is gone within its life");
         }
 
         [Fact]

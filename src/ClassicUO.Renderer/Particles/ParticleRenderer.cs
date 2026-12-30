@@ -45,7 +45,7 @@ namespace ClassicUO.Renderer.Particles
         private readonly GraphicsDevice _device;
         private readonly Effect _effect;
         private readonly EffectParameter _matrixParam, _viewportParam, _atlasSizeParam, _pixelSnapParam;
-        private readonly EffectParameter _gridCentreParam, _gridSizeParam, _shadowFillParam, _shadowSoftnessParam, _lightShapeParam;
+        private readonly EffectParameter _gridCentreParam, _gridSizeParam, _shadowFillParam, _shadowSoftnessParam, _lightShapeParam, _useWetParam;
         private readonly EffectTechnique _technique, _emissiveTechnique, _occludedLightTechnique, _worldLightTechnique;
         private readonly VertexBufferBinding[] _lightBindings = new VertexBufferBinding[3];
         private DynamicVertexBuffer _worldBuffer;
@@ -72,6 +72,7 @@ namespace ClassicUO.Renderer.Particles
             _occludedLightTechnique = _effect.Techniques["OccludedLightTechnique"];
             _worldLightTechnique = _effect.Techniques["WorldLightTechnique"];
             _lightShapeParam = _effect.Parameters["LightShape"];
+            _useWetParam = _effect.Parameters["UseWet"];
             _gridCentreParam = _effect.Parameters["GridCentre"];
             _gridSizeParam = _effect.Parameters["GridSize"];
             _shadowFillParam = _effect.Parameters["ShadowFill"];
@@ -166,6 +167,7 @@ namespace ClassicUO.Renderer.Particles
                 _shadowFillParam?.SetValue(occlusion.ShadowFill);
                 _shadowSoftnessParam?.SetValue(occlusion.ShadowSoftness);
                 _lightShapeParam?.SetValue(occlusion.Shape);
+                _useWetParam?.SetValue(occlusion.Wet != null ? 1f : 0f);
             }
         }
 

@@ -223,8 +223,8 @@ PS_WORLD_LIGHT_INPUT WorldLightVertexShader(VS_LIGHT_INPUT IN)
 
 float4 WorldLightPixelShader(PS_WORLD_LIGHT_INPUT IN) : COLOR0
 {
-	float facing;
-	float2 offset = LightOffset(IN.World, IN.PixelPos, facing) * IN.Scale;
+	float facing, gleam;
+	float2 offset = LightOffset(IN.World, IN.PixelPos, facing, gleam) * IN.Scale;
 	float inside = all(abs(offset) < IN.Middle.zw - 0.5) ? 1.0 : 0.0;
 	float lit = facing * inside;
 
@@ -240,7 +240,7 @@ float4 WorldLightPixelShader(PS_WORLD_LIGHT_INPUT IN) : COLOR0
 	p.ArtPixel = float2(0.0, 0.0);
 	p.Flags = float2(0.0, IN.Flags.y);
 
-	return Shade(p) * lit;
+	return WithGleam(Shade(p) * lit, gleam);
 }
 
 technique ParticleTechnique

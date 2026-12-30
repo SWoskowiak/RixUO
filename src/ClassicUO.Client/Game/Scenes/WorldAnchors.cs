@@ -30,7 +30,11 @@ namespace ClassicUO.Game.Scenes
                 {
                     sbyte z = land.IsStretched ? land.AverageZ : land.Z;
 
-                    return new WorldAnchor(WorldAnchorMode.Ground, land.X, land.Y, z, centreX, centreY + (land.Z - z) * 4);
+                    return new WorldAnchor(WorldAnchorMode.Ground, land.X, land.Y, z, centreX, centreY + (land.Z - z) * 4)
+                    {
+                        Material = MaterialLibrary.Instance.LandSurface(land.Graphic),
+                        Snow = land.Snow
+                    };
                 }
 
                 case Mobile mobile:
@@ -111,17 +115,21 @@ namespace ClassicUO.Game.Scenes
             WorldAnchorMode mode;
             ref readonly StaticMaterial m = ref MaterialLibrary.Instance.Static(graphic);
 
+            // What can be picked up is to be seen in the snow; furniture gets a little of it, fireplaces none.
+            bool none = obj is Item item && !item.IsLocked || m.Snow == SnowHold.None;
+            SnowHold furniture = none ? SnowHold.None : SnowHold.Dusting;
+
             if (data.IsRoof)
             {
                 // Flat at its own height, and lit past walls, as in the classic client.
-                return new WorldAnchor(WorldAnchorMode.Unoccluded, obj.X, obj.Y, obj.Z, centreX, centreY) { Slope = RoofSlope(obj) };
+                return new WorldAnchor(WorldAnchorMode.Unoccluded, obj.X, obj.Y, obj.Z, centreX, centreY) { Slope = RoofSlope(obj), Material = (byte)m.Material };
             }
 
             if (data.Height > 0 && ShapeLighting.Instance.IsTop(graphic))
             {
                 // Counters, tables: lit as the plane of their top, so a row of them shades as one
                 // surface rather than in steps, piece by piece.
-                return new WorldAnchor(WorldAnchorMode.Ground, obj.X, obj.Y, obj.Z + data.Height, centreX, centreY - data.Height * 4);
+                return new WorldAnchor(WorldAnchorMode.Ground, obj.X, obj.Y, obj.Z + data.Height, centreX, centreY - data.Height * 4) { Material = (byte)m.Material, Snow = furniture };
             }
 
             if (ShapeLighting.Instance.IsBox(graphic))
@@ -130,11 +138,20 @@ namespace ClassicUO.Game.Scenes
                 // plane of its top its faces would reach over the tiles in front, into shadows there.
                 return new WorldAnchor(WorldAnchorMode.Upright, obj.X, obj.Y, obj.Z, centreX, centreY)
                 {
-                    Height = BoxHeight(data.Height, Client.Game.UO.Arts.GetArt(graphic).UV.Height)
+                    Height = BoxHeight(data.Height, Client.Game.UO.Arts.GetArt(graphic).UV.Height),
+                    Material = (byte)m.Material,
+                    Snow = furniture
                 };
             }
 
-            if (m.Block == LightBlock.Edge || m.Edge != WallEdge.None)
+            // A column on its own has light all round it.
+            bool column = m.Post && obj.World?.Tiles is { } tiles && !tiles.WallBeside(obj.X, obj.Y, obj.Z, obj.Z + data.Height);
+
+            if (column)
+            {
+                mode = WorldAnchorMode.Corner;
+            }
+            else if (m.Block == LightBlock.Edge || m.Edge != WallEdge.None)
             {
                 mode = m.Edge switch
                 {
@@ -180,10 +197,25 @@ namespace ClassicUO.Game.Scenes
             int artHeight = wall ? Client.Game.UO.Arts.GetArt(graphic).UV.Height : 0;
             int height = wall ? WallHeight(mode, m.Edge, data.Height, artHeight) : 0;
 
+            // A low block with another on it, or a floor, shows no top: a line of it in the joint would catch light and snow.
+            // Not a wall piece on no edge: its art is drawn off to one side, clear of what is on the others.
+            bool aside = data.IsWall && m.Edge == WallEdge.None;
+
+            if (height > 0 && height < LOW_WALL && !aside && IsBuiltOn(obj, mode, obj.Z + height))
+            {
+                height = 0;
+            }
+
+            // Rocks and gravestones are snowed under like the ground, trees on their leaves.
+            bool made = mode == WorldAnchorMode.Upright && m.Material is not (TileMaterial.Foliage or TileMaterial.Stone or TileMaterial.Dirt or TileMaterial.Grass);
+
             return new WorldAnchor(mode, obj.X, obj.Y, obj.Z, centreX, centreY)
             {
+                Snow = none ? SnowHold.None : made ? SnowHold.Dusting : m.Snow,
                 Height = height,
-                Covered = height > 0 && HasCover(obj, obj.Z + height),
+                Material = mode == WorldAnchorMode.Ground && m.Paving ? WorldAnchor.PAVING : (byte)m.Material,
+                Covered = height >= LOW_WALL && HasCover(obj, obj.Z + height),
+                Column = column,
                 Chimney = wall && IsChimney(data.Height, artHeight)
             };
         }
@@ -191,6 +223,9 @@ namespace ClassicUO.Game.Scenes
         // The most pixels a wall's thickness shows over its face, and how far under its top (z) what rests on it may start.
         private const int WALL_TOP = 24;
         private const int COVER_UNDER = 3;
+
+        // Lower walls are a foundation's lips and a parapet's blocks: one on another is no storey cut open.
+        private const int LOW_WALL = 5;
 
         // A tile's diamond on screen, and the least height (z) of a full wall.
         private const int TILE_PIXELS = 44;
@@ -227,6 +262,37 @@ namespace ClassicUO.Game.Scenes
         /// </summary>
         internal static int BoxHeight(int height, int artHeight) =>
             artHeight > height * 4 + TILE_PIXELS + BOX_SLACK ? (artHeight - TILE_PIXELS) / 4 : height;
+
+        /// <summary>Whether a floor, or a wall on the same edge as <paramref name="mode"/>, lies on a low block ending at z <paramref name="top"/>.</summary>
+        private static bool IsBuiltOn(GameObject block, WorldAnchorMode mode, int top)
+        {
+            for (GameObject o = block.World?.Map?.GetTile(block.X, block.Y, false); o != null; o = o.TNext)
+            {
+                if (o == block || o.Z < top - 1 || o.Z > top + 1 || o is not (Static or Multi))
+                {
+                    continue;
+                }
+
+                ref StaticTiles data = ref Client.Game.UO.FileManager.TileData.StaticData[o.Graphic];
+                ref readonly StaticMaterial m = ref MaterialLibrary.Instance.Static(o.Graphic);
+                WallEdge edge = m.Edge != WallEdge.None ? m.Edge : m.ArtEdge;
+
+                bool on = edge switch
+                {
+                    WallEdge.None => data.IsSurface || data.IsRoof,
+                    WallEdge.South => mode != WorldAnchorMode.EastEdge,
+                    WallEdge.East => mode != WorldAnchorMode.SouthEdge,
+                    _ => true
+                };
+
+                if (on)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         /// <summary>Whether a roof, floor or wall lies on a wall ending at z <paramref name="top"/>, hidden or not.</summary>
         private static bool HasCover(GameObject wall, int top)

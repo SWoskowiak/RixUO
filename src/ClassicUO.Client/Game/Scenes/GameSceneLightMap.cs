@@ -253,7 +253,7 @@ namespace ClassicUO.Game.Scenes
 
             if (_lightPass != LightPass.None && _compose)
             {
-                renderTargets.ComposeLit(device, _worldLight, _lightPass == LightPass.DaylightGlow);
+                renderTargets.ComposeLit(device, _worldLight, _lightPass == LightPass.DaylightGlow, _drawWet, _gleam, _drawSnow);
             }
         }
 
@@ -368,9 +368,9 @@ namespace ClassicUO.Game.Scenes
                     continue;
                 }
 
-                if (l.OnWall)
+                if (!l.Carried && !l.IsWindow)
                 {
-                    _world.Tiles.LightOrigin(l.TileX, l.TileY, l.TileZ + 1, ref l.OriginX, ref l.OriginY);
+                    _world.Tiles.LightOrigin(l.TileX, l.TileY, l.TileZ + 1, ref l.OriginX, ref l.OriginY, l.OnWall);
                 }
 
                 // A window shines out of the building, not into it.
@@ -594,6 +594,7 @@ namespace ClassicUO.Game.Scenes
             _occlusion.EdgeHeights = _edgeHeightTexture;
             _occlusion.CentreHeights = _centreHeightTexture;
             _occlusion.Openings = _openingTexture;
+            _occlusion.Wet = _gleam ? renderTargets.WetRenderTarget : null;
             _occlusion.ShadowFill = _spreadLight ? 0f : ShadowFill; // spread light is what gets behind things
             _occlusion.ShadowSoftness = ShadowSoftness;
             _occlusion.Shaped = _shapeLights;

@@ -20,6 +20,14 @@ namespace ClassicUO.Game.Map
         {
             _world = world;
             Index = index;
+            LandAt = (int x, int y, out ushort graphic, out sbyte z) =>
+            {
+                bool any = TryGetLand(x, y, out MapCells cell);
+                graphic = (ushort)(cell.TileID & 0x3FFF);
+                z = cell.Z;
+
+                return any;
+            };
             BlocksCount = Client.Game.UO.FileManager.Maps.MapBlocksSize[Index, 0] * Client.Game.UO.FileManager.Maps.MapBlocksSize[Index, 1];
 
             if (_terrainChunks == null || BlocksCount > _terrainChunks.Length)
@@ -30,6 +38,9 @@ namespace ClassicUO.Game.Map
 
         public readonly int BlocksCount;
         public readonly int Index;
+
+        /// <summary><see cref="TryGetLand"/>, for what asks about many tiles.</summary>
+        public readonly Materials.MountainSnow.LandAt LandAt;
 
 
         public Chunk GetChunk(int block)
@@ -104,18 +115,23 @@ namespace ClassicUO.Game.Map
             return GetChunk(x, y, load)?.GetHeadObject(x % 8, y % 8);
         }
 
-        public sbyte GetTileZ(int x, int y)
+        public sbyte GetTileZ(int x, int y) => TryGetLand(x, y, out MapCells cell) ? cell.Z : (sbyte)-125;
+
+        /// <summary>The land of a tile as the map file has it, loaded or not; false past the edge of the map.</summary>
+        public bool TryGetLand(int x, int y, out MapCells cell)
         {
+            cell = default;
+
             if (x < 0 || y < 0)
             {
-                return -125;
+                return false;
             }
 
             ref var blockIndex = ref GetIndex(x >> 3, y >> 3);
 
             if (!blockIndex.IsValid())
             {
-                return -125;
+                return false;
             }
 
             int mx = x % 8;
@@ -124,8 +140,10 @@ namespace ClassicUO.Game.Map
             unsafe
             {
                 blockIndex.MapFile.Seek((long)blockIndex.MapAddress, System.IO.SeekOrigin.Begin);
-                return blockIndex.MapFile.Read<MapBlock>().Cells[(my << 3) + mx].Z;
+                cell = blockIndex.MapFile.Read<MapBlock>().Cells[(my << 3) + mx];
             }
+
+            return true;
         }
 
         public void GetMapZ(int x, int y, out sbyte groundZ, out sbyte staticZ)

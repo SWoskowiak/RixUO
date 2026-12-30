@@ -81,6 +81,51 @@ namespace ClassicUO.Game.Materials
             return s && e ? WallEdge.Corner : s ? WallEdge.South : e ? WallEdge.East : WallEdge.None;
         }
 
+        // A post's shaft is at most this wide, and its foot at most this far off its middle, in pixels.
+        private const int POST_WIDTH = 30, POST_LEAN = 4;
+
+        /// <summary>
+        /// Whether a wall piece's art is a post or a column: narrow, standing on the point of its foot,
+        /// rather than running along an edge.
+        /// </summary>
+        public static bool IsPost(ReadOnlySpan<bool> opaque, int width, int height)
+        {
+            if (width <= 0 || height <= 0 || opaque.Length < width * height)
+            {
+                return false;
+            }
+
+            int first = -1, foot = -1, narrow = 0, rows = 0, left = width, right = -1;
+
+            for (int y = 0; y < height; y++)
+            {
+                int low = -1, high = -1;
+
+                for (int x = 0; x < width; x++)
+                {
+                    if (opaque[y * width + x])
+                    {
+                        low = low < 0 ? x : low;
+                        high = x;
+                    }
+                }
+
+                if (low < 0)
+                {
+                    continue;
+                }
+
+                first = first < 0 ? y : first;
+                foot = low + high;
+                rows++;
+                narrow += high - low < POST_WIDTH ? 1 : 0;
+                left = Math.Min(left, low);
+                right = Math.Max(right, high);
+            }
+
+            return rows >= TILE_WIDTH && narrow > rows * 0.7f && Math.Abs(foot - left - right) <= POST_LEAN * 2;
+        }
+
         /// <summary>The usual opening of a window over its foot, in z: that of the art's window walls.</summary>
         public const int SILL = 4, HEAD = 14;
 

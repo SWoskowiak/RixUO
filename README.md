@@ -35,6 +35,23 @@ ClassicUO is natively cross platform and supports:
 RixUO is a fork of ClassicUO. Its Windows, Linux and macOS builds are on the [release page](https://github.com/SWoskowiak/RixUO/releases/latest).
 Extract them into a folder of their own: the ClassicUO launcher installs and updates the original client, not this one.
 
+This is mostly aided in development in-tadem with AI tooling for coding. No AI was utilized for art or sound generation which I am against. I also am a developer of 15 years so this is not exactly vibe coded from nothing.
+
+This client adds the following features:
+
+* Dynamic 3D-style Lighting System - Lights mostly follow the shape of the world
+    * Day-Night lighting and shadows
+
+* Enhanced Weather effects
+    * Rain
+        * light/heavy rain - cozy rain ambience when indoors
+    * Snow
+        * light/heavy snow - snow lightly sticks to the ground 
+
+* Enhanced nameplates
+    * more game friendly health bars and names displayed
+    * quick options for skinning and cutting hides (provided you have the required items on you)
+
 The login screen says when there is a newer build. To turn that off, set `"check_for_updates": false` in `settings.json`.
 
 The builds are not code-signed, so Windows may show a warning the first time.

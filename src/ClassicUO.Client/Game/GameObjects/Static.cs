@@ -23,7 +23,7 @@ namespace ClassicUO.Game.GameObjects
 
         public Static(World world) : base(world) { }
 
-        public string Name => ItemData.Name;
+        public string Name => Materials.MaterialLibrary.Instance.NameOf(Graphic) ?? ItemData.Name;
 
         public ushort OriginalGraphic { get; private set; }
 

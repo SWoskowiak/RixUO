@@ -1,25 +1,29 @@
 // Tile materials: what each land tile and static is made of, and how much light passes through
-// walls, doors and trees. Footsteps, rain and wetness will read the material; lights read the
-// light values. Saved changes apply within a second. Check a tile in game with -tile.
+// walls, doors and trees. Footsteps will read the material; rain reads how each looks
+// wet; lights read the light values. Saved changes apply within a second. Check a tile in game with -tile.
 {
   // How much light passes through a wall piece, door or tree made of each material:
   // 0 stops light, 1 lets it all through. A wall piece of a material that lets everything
   // through (grass, water, lava) still stops light unless an "openWalls" rule says otherwise.
+  // And what rain does to each, where the sky is open over it (with RixUO lighting):
+  //   wetDarken: how much darker it gets, 0..1; wetShine: how much it gleams in the light of lamps,
+  //   sun and sky, 0..1; wetSharp: 0 for a wide soft sheen, 1 for a small bright spot;
+  //   drySeconds: how long it takes from soaked to dry once the rain is over
   "materials": {
-    "stone":   { "light": 0 },
-    "wood":    { "light": 0 },
-    "dirt":    { "light": 0 },
-    "mud":     { "light": 0 },
-    "grass":   { "light": 1 },
-    "sand":    { "light": 0 },
-    "snow":    { "light": 0 },
-    "water":   { "light": 1 },
-    "cloth":   { "light": 0.15 },
-    "metal":   { "light": 0 },
-    "foliage": { "light": 0.5 },
-    "thatch":  { "light": 0 },
-    "glass":   { "light": 0.85 },
-    "lava":    { "light": 1 }
+    "stone":   { "light": 0,    "wetDarken": 0.2,  "wetShine": 0.85, "wetSharp": 0.6, "drySeconds": 18 },
+    "wood":    { "light": 0,    "wetDarken": 0.22, "wetShine": 0.95, "wetSharp": 0.5, "drySeconds": 30 },
+    "dirt":    { "light": 0,    "wetDarken": 0.26, "wetShine": 0.4,  "wetSharp": 0.35, "drySeconds": 42 },
+    "mud":     { "light": 0,    "wetDarken": 0.22, "wetShine": 0.9,  "wetSharp": 0.5, "drySeconds": 60 },
+    "grass":   { "light": 1,    "wetDarken": 0.12, "wetShine": 0.55, "wetSharp": 0.5, "drySeconds": 30 },
+    "sand":    { "light": 0,    "wetDarken": 0.24, "wetShine": 0.2,  "wetSharp": 0.2, "drySeconds": 24 },
+    "snow":    { "light": 0,    "wetDarken": 0,    "wetShine": 0,    "wetSharp": 0,   "drySeconds": 12 },
+    "water":   { "light": 1,    "wetDarken": 0,    "wetShine": 0,    "wetSharp": 0,   "drySeconds": 12 },
+    "cloth":   { "light": 0.15, "wetDarken": 0.2,  "wetShine": 0.1,  "wetSharp": 0,   "drySeconds": 48 },
+    "metal":   { "light": 0,    "wetDarken": 0.05, "wetShine": 1,    "wetSharp": 0.9, "drySeconds": 12 },
+    "foliage": { "light": 0.5,  "wetDarken": 0.06, "wetShine": 0.4,  "wetSharp": 0.6, "drySeconds": 20 },
+    "thatch":  { "light": 0,    "wetDarken": 0.18, "wetShine": 0.25, "wetSharp": 0.2, "drySeconds": 48 },
+    "glass":   { "light": 0.85, "wetDarken": 0.03, "wetShine": 1,    "wetSharp": 0.9, "drySeconds": 12 },
+    "lava":    { "light": 1,    "wetDarken": 0,    "wetShine": 0,    "wetSharp": 0,   "drySeconds": 12 }
   },
 
   // A graphic's material comes from the words of its tiledata name. Words saying what a thing
@@ -82,6 +86,13 @@
     { "light": 0.8, "words": [ "fence*", "railing*", "banister*", "bar", "bars", "barred", "grate*", "gate", "gates", "portcullis" ] }
   ],
 
+  // Stone floors laid smooth, by their names: wet, the edges of their slabs shine only faintly.
+  // Those of other stone ground (cobbles, rock) glisten.
+  "pavingWords": [ "tile", "tiles", "floortile", "marble", "flagstone*", "paver*", "slate", "sandstone", "sand stone", "brick*" ],
+
+  // Trees, by their names: snow lies on their leaves, not on their trunks and branches.
+  "treeWords": [ "tree", "trees", "palm", "yucca", "sapling*", "trunk*", "stump*", "branch*" ],
+
   // Walls, doors and trees stop the light of lamps and effects; false lets light through everything.
   "wallsStopLight": true,
 
@@ -98,11 +109,59 @@
   // lower plants and flowers do not.
   "foliageMinHeight": 8,
 
+  // How long heavy rain takes to soak things, in seconds. Light rain takes longer, and only gets
+  // them half as wet.
+  "soakSeconds": 16,
+
+  // How long heavy snow takes to cover everything, and all of that to melt once it stops, in seconds.
+  // Light snow takes as long to leave half as much. Rain melts it faster.
+  "snowSettleSeconds": 40,
+  "snowMeltSeconds": 60,
+
+  // Fires, by words of their names, and how many tiles around each the snow melts: in front of it for
+  // those on a wall. "lit": only while it burns. No snow lies on any of these things themselves, lit or not:
+  // those with 0 tiles, things on walls and in caves most of them, are here only for that. The first line that fits counts, so
+  // "small forge" goes before "forge".
+  "warm": [
+    { "tiles": 3,   "words": [ "small forge" ] },
+    { "tiles": 4,   "words": [ "forge and bellows" ] },
+    { "tiles": 4,   "words": [ "forge" ] },
+    { "tiles": 2.5, "words": [ "campfire", "fire pit" ] },
+    { "tiles": 1.5, "words": [ "brazier", "embers", "field of fire" ] },
+    { "tiles": 2.5, "lit": true, "words": [ "fireplace", "hearth", "oven", "stove" ] },
+    { "tiles": 0.6, "lit": true, "words": [ "wall torch" ] },
+    { "tiles": 0,   "words": [ "chimney", "door", "gate", "portcullis", "wall sconce", "torch holder", "wall carving", "wall cracks", "wall painting", "wall map", "sinkhole", "cave" ] }
+  ],
+
+  // Mountains keep only a little snow at their foot, for the rock to be seen and mined, and where they are very steep.
+  // "words": land that is mountain, by its name. "edges": land drawn half rock, half something else; next to rock it
+  // counts as the foot. "openings": the mouths of caves and dungeons, with no snow at all.
+  // "footTiles": how many tiles in from other land the foot goes. "steep": the angle from which on a slope is
+  // too steep for more, in degrees (90 for no slope).
+  "mountains": {
+    "words": [ "rock" ],
+    "edges": [ "0x00DC-0x00E3", "0x00EC-0x00F3", "0x00FC-0x0103", "0x010C-0x010F", "0x0114-0x0117", "0x011E-0x0121", "0x0126-0x0129",
+               "0x0141-0x0144", "0x06D2-0x06D9", "0x06F3-0x06FA", "0x0709-0x070C", "0x0715-0x071C", "0x0727-0x072A", "0x0733-0x073A",
+               "0x0745-0x0748", "0x0751-0x0758" ],
+    "openings": [ "0x01AE", "0x01D3-0x01DB", "0x0244", "0x0245-0x026D", "0x07EC-0x07F1", "0x0834-0x0839", "0x30E7-0x310A" ],
+    "footTiles": 2,
+    "steep": 65
+  },
+
   // Fixes for single graphics or ranges, statics and land separately, e.g.
   //   "0x0E77": { "material": "wood" }
   //   "0x2713-0x2718": { "light": 0.5 }
   //   "0x1234": { "block": "none" }       (edge, centre or none)
+  //   "0x0FB1": { "name": "small forge" } (statics only: what it is called when clicked, and for the words
+  //                                        above; anything the server names itself keeps that name)
   "statics": {
+    "0x0FB1": { "name": "small forge" },
+    // The ends of large forges.
+    "0x197A-0x197D": { "name": "forge and bellows", "material": "wood" },
+    "0x1986-0x1989": { "name": "forge and bellows", "material": "wood" },
+    "0x1992-0x1995": { "name": "forge and bellows", "material": "wood" },
+    "0x199E-0x19A1": { "name": "forge and bellows", "material": "wood" },
+
     // Snowdrops are flowers, not snow.
     "0x0C88": { "material": "foliage" },
     "0x0C8E": { "material": "foliage" }

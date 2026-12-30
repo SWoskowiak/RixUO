@@ -23,9 +23,21 @@ namespace ClassicUO.Game.Lighting
         /// <summary>At less than this strength lamps are lit by day too: it is as dark as dusk.</summary>
         public const float LAMPS_BELOW = 0.75f;
 
-        /// <summary>How strong the options make the light of sun and moon: 1 as the hour has it.</summary>
-        public static float Strength(Profile profile) =>
-            profile == null || !profile.DynamicLighting || !float.IsFinite(profile.GlobalIllumination) ? 1f : Math.Clamp(profile.GlobalIllumination, MIN_STRENGTH, MAX_STRENGTH);
+        /// <summary>
+        /// How strong the options make the light of the sky: 1 as the hour has it. Day and night have a
+        /// strength each, and dawn and dusk (<paramref name="daylight"/> between 0 and 1) go from one to the other.
+        /// </summary>
+        public static float Strength(Profile profile, float daylight)
+        {
+            if (profile == null || !profile.DynamicLighting)
+            {
+                return 1f;
+            }
+
+            return MathHelper.Lerp(InRange(profile.NighttimeIllumination), InRange(profile.DaytimeIllumination), Math.Clamp(daylight, 0f, 1f));
+        }
+
+        private static float InRange(float strength) => float.IsFinite(strength) ? Math.Clamp(strength, MIN_STRENGTH, MAX_STRENGTH) : 1f;
 
         /// <summary>Moves <paramref name="cover"/> (0 clear, 1 light, 2 heavy, or between) toward the weather there is now.</summary>
         public static float Ease(float cover, WeatherCover weather, float seconds)
