@@ -33,12 +33,10 @@ env:
 jobs:
   test:
     runs-on: ${{ matrix.os }}
-    # a macOS failure is shown, but does not hold back a Windows and Linux release
-    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ macos-15-intel, ubuntu-latest, windows-latest ]
+        os: [ ubuntu-latest, windows-latest ]
 
     steps:
       - uses: actions/checkout@v5
@@ -62,7 +60,6 @@ jobs:
 
   package:
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.target == 'osx-x64' }}
     strategy:
       fail-fast: false
       matrix:
@@ -72,8 +69,6 @@ jobs:
           # the oldest one available: a build does not run on systems with an older glibc than its own
           - os: ubuntu-22.04
             target: linux-x64
-          - os: macos-15-intel
-            target: osx-x64
 
     defaults:
       run:
@@ -98,7 +93,6 @@ jobs:
 
       # Starts what was just built, without a window: catches missing libraries and data files.
       - name: Startup check
-        if: matrix.target != 'osx-x64'
         working-directory: dist
         run: |
           case "$RUNNER_OS" in
