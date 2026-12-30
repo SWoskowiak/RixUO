@@ -303,7 +303,15 @@ namespace ClassicUO.Game.Lighting
 
                 case WorldAnchorMode.SouthEdge:
                 case WorldAnchorMode.EastEdge:
-                    quad.Wall(anchor, left, top, width, height, data.IsWindow, data.Height);
+                    float below = float.MaxValue;
+
+                    // A door taller than its storey would shade the floor above, or the roof.
+                    if (data.IsDoor && DoorDepth.UnderStorey(o, height, true, out int floor, out _) > 0 && floor > 0)
+                    {
+                        below = o.Z + floor - 1f;
+                    }
+
+                    quad.Wall(anchor, left, top, width, height, data.IsWindow, data.Height, 0, below);
 
                     break;
 
@@ -359,10 +367,13 @@ namespace ClassicUO.Game.Lighting
 
             /// <summary>
             /// A wall on the edge of its tile, <paramref name="from"/> pixels into its art. A window's
-            /// panes, painted on it, are left open.
+            /// panes, painted on it, are left open. It ends at z <paramref name="below"/>.
             /// </summary>
-            public void Wall(WorldAnchor anchor, float left, float top, int width, int height, bool window, int tall, int from = 0)
+            public void Wall(WorldAnchor anchor, float left, float top, int width, int height, bool window, int tall, int from = 0, float below = float.MaxValue)
             {
+                // Rows down its art, at that column, to where it is low enough (4 to a z).
+                float Down(float dx) => Math.Clamp((anchor.At(left + dx, top).Z - below) * 4f, 0f, height);
+
                 Vector2 Uv(float x, float y) => this.Uv(from + x, y);
 
                 CasterVertex At(float dx, float dy)
@@ -391,7 +402,7 @@ namespace ClassicUO.Game.Lighting
                     return;
                 }
 
-                Push(At(0f, 0f), At(width, 0f), At(0f, height), At(width, height));
+                Push(At(0f, Down(0f)), At(width, Down(width)), At(0f, height), At(width, height));
             }
 
             /// <summary>A tree or a post: its art, standing on the middle of its tile and turned to the sun.</summary>

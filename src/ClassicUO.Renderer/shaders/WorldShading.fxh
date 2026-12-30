@@ -51,7 +51,7 @@ float MaterialOf(float4 texel)
 	return floor(fmod(floor(texel.b * 255.0 + 0.5), 64.0) / 4.0);
 }
 
-// How snow lies on it (SnowHold): 0 as it falls, 1 a dusting at most, 2 none, 3 on leaves only, or a little at most where it is not a tree (some of a mountain).
+// How snow lies on it (SnowHold): 0 as it falls, 1 a dusting at most, or none where it is soil (the face of a hill), 2 none, 3 on leaves only, or a little at most where it is not a tree (some of a mountain).
 float SnowHoldOf(float4 texel)
 {
 	return fmod(floor(texel.b * 255.0 + 0.5), 4.0);

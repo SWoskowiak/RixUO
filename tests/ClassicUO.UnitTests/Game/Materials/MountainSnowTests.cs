@@ -75,6 +75,36 @@ namespace ClassicUO.UnitTests.Game.Materials
             At(x, 5, Slope).Should().Be(expected);
         }
 
+        [Theory]
+        [InlineData(0x0095, 9, SnowHold.Face)] // a dirt bank
+        [InlineData(0x02E6, 9, SnowHold.Face)] // in a forest
+        [InlineData(0x0780, 9, SnowHold.Face)] // in a jungle
+        [InlineData(0x09AE, 9, SnowHold.Face)] // between the two
+        [InlineData(0x0095, 3, SnowHold.Face)] // where it runs out
+        [InlineData(0x0095, 0, SnowHold.Deep)] // laid flat
+        [InlineData(GRASS, 9, SnowHold.Deep)] // a grassy hill
+        [InlineData(0x0071, 9, SnowHold.Deep)] // plain dirt
+        public void NoSnowLiesOnTheFaceOfABank(ushort graphic, int rise, SnowHold expected)
+        {
+            At(10, 5, (_, _) => graphic, (x, _) => x * rise).Should().Be(expected);
+        }
+
+        [Fact]
+        public void HowSteepABankIsBareCanBeSet()
+        {
+            MaterialSettings settings = MaterialRulesTests.ShippedSettings();
+            settings.Hills.Steep = 90f;
+            var library = new MaterialLibrary(directory: "unused", data: new Data());
+            library.Apply(settings);
+
+            MountainSnow.At(10, 5, (int x, int y, out ushort g, out sbyte z) =>
+            {
+                (g, z) = (0x0095, (sbyte)(x * 9));
+
+                return true;
+            }, library).Should().Be(SnowHold.Deep);
+        }
+
         [Fact]
         public void TheFootGoesRoundCorners()
         {

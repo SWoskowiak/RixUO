@@ -50,6 +50,9 @@ namespace ClassicUO.Renderer
         /// <summary>A dusting at most, for it to be told from the snow around it: furniture.</summary>
         Dusting = 1,
 
+        /// <summary>None on the bare earth or sand of a bank's face, as deep as it falls on the grass along it. The same number as <see cref="Dusting"/>, told apart by what it is made of: soil.</summary>
+        Face = 1,
+
         /// <summary>None: what lies there to be picked up, and the bare wood of trees.</summary>
         None = 2,
 

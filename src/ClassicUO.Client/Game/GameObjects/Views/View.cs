@@ -284,7 +284,7 @@ namespace ClassicUO.Game.GameObjects
         }
 
         /// <summary>A floor at least this many z above a piece counts as the storey above it.</summary>
-        private const int MIN_STOREY_GAP = 10;
+        internal const int MIN_STOREY_GAP = 10;
 
         /// <summary>
         /// Nothing at or above this z is drawn this frame (the storeys above you are hidden while you
@@ -428,12 +428,40 @@ namespace ClassicUO.Game.GameObjects
                 x -= index.Width;
                 y -= index.Height;
 
+                Rectangle uv = artInfo.UV;
+
                 if (cropFor != null)
                 {
-                    depth += DoorDepth.Bias(graphic, artInfo.UV.Height);
+                    DoorDepth.Edge edge = DoorDepth.EdgeOf(graphic, uv.Height);
+
+                    if (edge >= DoorDepth.Edge.Front)
+                    {
+                        // The top of a door taller than its storey stays behind the floor above, and what
+                        // is over that floor is left out.
+                        DoorDepth.Split(cropFor, edge, uv.Height, out int over, out int top, out float under, out float forward);
+
+                        if (top > 0)
+                        {
+                            batcher.Draw(
+                                artInfo.Texture,
+                                new Vector2(x, y + over),
+                                new Rectangle(uv.X, uv.Y + over, uv.Width, top - over),
+                                hue,
+                                0f,
+                                Vector2.Zero,
+                                Vector2.One,
+                                SpriteEffects.None,
+                                depth + under + 0.5f
+                            );
+
+                            uv = new Rectangle(uv.X, uv.Y + top, uv.Width, uv.Height - top);
+                            y += top;
+                        }
+
+                        depth += forward;
+                    }
                 }
 
-                Rectangle uv = artInfo.UV;
                 int crop = cropFor != null ? CeilingCrop(cropFor, uv.Height) : 0;
 
                 if (crop > 0 && crop < uv.Height)

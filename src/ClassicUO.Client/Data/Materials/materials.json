@@ -148,6 +148,14 @@
     "steep": 65
   },
 
+  // No snow lies on the bare earth and sand of banks and dunes, for the edges of the land to be seen; it does on the
+  // grass along them. "faces": land drawn as such a bank. "steep": from which angle on, in degrees (90 for snow on
+  // nearly all of them).
+  "hills": {
+    "faces": [ "0x001A-0x0032", "0x0044-0x004B", "0x008D-0x00A7", "0x01B9-0x01D1", "0x02E5-0x030A", "0x0777-0x0791", "0x098C-0x09BF" ],
+    "steep": 15
+  },
+
   // Fixes for single graphics or ranges, statics and land separately, e.g.
   //   "0x0E77": { "material": "wood" }
   //   "0x2713-0x2718": { "light": 0.5 }

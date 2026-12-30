@@ -73,6 +73,7 @@ namespace ClassicUO.Game.Materials
         private readonly List<Phrase> _trees = new List<Phrase>();
         private readonly List<Phrase> _mountains = new List<Phrase>();
         private readonly HashSet<ushort> _mountainEdges;
+        private readonly HashSet<ushort> _faces;
         private readonly HashSet<ushort> _openings;
         private readonly float[] _light = (float[])_defaultLight.Clone();
         private readonly WetLook[] _wet = (WetLook[])_defaultWet.Clone();
@@ -140,6 +141,10 @@ namespace ClassicUO.Game.Materials
             _openings = Graphics(mountains.Openings);
             MountainFoot = Math.Clamp(mountains.FootTiles, 0, 8);
             MountainSteep = Math.Clamp(mountains.Steep, 0f, 90f);
+
+            HillRule hills = settings.Hills ?? new HillRule();
+            _faces = Graphics(hills.Faces);
+            HillSteep = Math.Clamp(hills.Steep, 0f, 90f);
         }
 
         public int FoliageMinHeight { get; }
@@ -147,6 +152,12 @@ namespace ClassicUO.Game.Materials
         /// <summary>How many tiles in from other land, and from which angle on (degrees), only a little snow lies on a mountain.</summary>
         public int MountainFoot { get; }
         public float MountainSteep { get; }
+
+        /// <summary>From which angle on (degrees) the face of a hill is bare of snow.</summary>
+        public float HillSteep { get; }
+
+        /// <summary>Whether land is drawn as the face of a bank or dune.</summary>
+        public bool IsFace(ushort graphic) => _faces.Contains(graphic);
 
         private static HashSet<ushort> Graphics(List<string> ranges) =>
             new HashSet<ushort>(new ShapeEntry { Graphics = ranges ?? new List<string>() }.EnumerateGraphics());

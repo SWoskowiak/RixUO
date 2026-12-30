@@ -117,7 +117,9 @@ namespace ClassicUO.Game.Scenes
 
             // What can be picked up is to be seen in the snow; furniture gets a little of it, fireplaces none.
             bool none = obj is Item item && !item.IsLocked || m.Snow == SnowHold.None;
-            SnowHold furniture = none ? SnowHold.None : SnowHold.Dusting;
+            // Things of soil are snowed under like the ground: a dusting on soil stands for the face of a bank (SnowHold.Face).
+            bool soil = m.Material is TileMaterial.Dirt or TileMaterial.Mud or TileMaterial.Grass or TileMaterial.Sand;
+            SnowHold furniture = none ? SnowHold.None : soil ? m.Snow : SnowHold.Dusting;
 
             if (data.IsRoof)
             {
@@ -207,7 +209,7 @@ namespace ClassicUO.Game.Scenes
             }
 
             // Rocks and gravestones are snowed under like the ground, trees on their leaves.
-            bool made = mode == WorldAnchorMode.Upright && m.Material is not (TileMaterial.Foliage or TileMaterial.Stone or TileMaterial.Dirt or TileMaterial.Grass);
+            bool made = mode == WorldAnchorMode.Upright && !soil && m.Material is not (TileMaterial.Foliage or TileMaterial.Stone);
 
             return new WorldAnchor(mode, obj.X, obj.Y, obj.Z, centreX, centreY)
             {

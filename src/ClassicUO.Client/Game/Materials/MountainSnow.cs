@@ -20,7 +20,8 @@ namespace ClassicUO.Game.Materials
 
     /// <summary>
     /// Where only a little snow lies on mountains, and none on the mouths of caves: at their foot, where people mine and have to tell one
-    /// piece of rock from the next, and where they are very steep.
+    /// piece of rock from the next, and where they are very steep. None lies on the faces of banks and dunes, or the edges
+    /// of the land are lost under it.
     /// </summary>
     internal static class MountainSnow
     {
@@ -41,7 +42,7 @@ namespace ClassicUO.Game.Materials
 
             if (kind == LandKind.Other)
             {
-                return SnowHold.Deep;
+                return OnHill(x, y, z, graphic, land, library);
             }
 
             if (kind == LandKind.Opening)
@@ -65,7 +66,22 @@ namespace ClassicUO.Game.Materials
                 }
             }
 
-            return !edge && Steepness(x, y, z, land) >= rules.MountainSteep ? SnowHold.Little : SnowHold.Deep;
+            if (edge)
+            {
+                return OnHill(x, y, z, graphic, land, library);
+            }
+
+            return Steepness(x, y, z, land) >= rules.MountainSteep ? SnowHold.Little : SnowHold.Deep;
+        }
+
+        private static SnowHold OnHill(int x, int y, sbyte z, ushort graphic, LandAt land, MaterialLibrary library)
+        {
+            // The shader takes these materials for a face (WorldLight.fx IsHillFace).
+            return library.Rules.IsFace(graphic)
+                && library.Land(graphic) is (TileMaterial.Dirt or TileMaterial.Mud or TileMaterial.Grass or TileMaterial.Sand)
+                && Steepness(x, y, z, land) >= library.Rules.HillSteep
+                    ? SnowHold.Face
+                    : SnowHold.Deep;
         }
 
         /// <summary>How steep a tile is at its steepest corner, in degrees.</summary>

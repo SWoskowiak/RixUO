@@ -72,6 +72,9 @@ namespace ClassicUO.Game.Materials
         /// <summary>Where only a little snow lies on mountains, for the rock to be seen and mined.</summary>
         public MountainRule Mountains { get; set; } = new MountainRule();
 
+        /// <summary>Where no snow lies on hills, for the edges of the land to be seen.</summary>
+        public HillRule Hills { get; set; } = new HillRule();
+
         /// <summary>Fixes for single statics, keyed "0x0E77" or "0x0E77-0x0E7A".</summary>
         public Dictionary<string, MaterialOverride> Statics { get; set; } = new Dictionary<string, MaterialOverride>();
 
@@ -130,6 +133,19 @@ namespace ClassicUO.Game.Materials
 
         /// <summary>At this angle and steeper, in degrees, a little lies at most, wherever on the mountain it is.</summary>
         public float Steep { get; set; } = 65f;
+    }
+
+    internal sealed class HillRule
+    {
+        /// <summary>Land drawn as the face of a bank or dune, as graphics and ranges.</summary>
+        public List<string> Faces { get; set; } = new List<string>
+        {
+            "0x001A-0x0032", "0x0044-0x004B", "0x008D-0x00A7", "0x01B9-0x01D1",
+            "0x02E5-0x030A", "0x0777-0x0791", "0x098C-0x09BF"
+        };
+
+        /// <summary>At this angle and steeper, in degrees, no snow lies on their earth or sand.</summary>
+        public float Steep { get; set; } = 15f;
     }
 
     internal sealed class WarmRule

@@ -288,7 +288,7 @@ namespace ClassicUO.Game.Map
                 return;
 
             ref readonly var artInfo = ref Client.Game.UO.Arts.GetArt(graphic);
-            if (artInfo.Texture == null || CutUnderStorey(obj, artInfo.UV.Height))
+            if (artInfo.Texture == null || CutUnderStorey(obj, graphic, artInfo.UV.Height))
                 return;
 
             _staticsBuckets.Count(artInfo.Texture);
@@ -394,8 +394,11 @@ namespace ClassicUO.Game.Map
         /// while it is hidden (see GameObject.CeilingCrop), so it is drawn each frame, not meshed.
         /// </summary>
         // Cut by a storey above, or a map static buried under a house (see WorldTilePieces.IsBuried): not meshed.
-        private static bool CutUnderStorey(GameObject obj, int artHeight) =>
-            obj is Static s && Materials.WorldTilePieces.IsBuried(s) || GameObject.CeilingCrop(obj, artHeight, true) > 0;
+        // Nor is a door that reaches the storey above, drawn in two parts (see DoorDepth.UnderStorey).
+        private static bool CutUnderStorey(GameObject obj, ushort graphic, int artHeight) =>
+            obj is Static s && Materials.WorldTilePieces.IsBuried(s)
+            || GameObject.CeilingCrop(obj, artHeight, true) > 0
+            || DoorDepth.EdgeOf(graphic, artHeight) >= DoorDepth.Edge.Front && DoorDepth.UnderStorey(obj, artHeight, true, out _, out _) > 0;
 
         internal static bool IsStaticExcludedFromMesh(ushort graphic, ref StaticTiles itemData)
         {
@@ -456,7 +459,7 @@ namespace ClassicUO.Game.Map
             int baseY = (obj.X + obj.Y) * 22 - (obj.Z << 2) - 22;
 
             ref readonly var artInfo = ref Client.Game.UO.Arts.GetArt(graphic);
-            if (artInfo.Texture == null || CutUnderStorey(obj, artInfo.UV.Height))
+            if (artInfo.Texture == null || CutUnderStorey(obj, graphic, artInfo.UV.Height))
                 return;
 
             // Doors on a front edge of their tile sort in front of what is on it, see DoorDepth.

@@ -407,6 +407,23 @@ float Holds(float material)
 // Five ways round a pixel.
 static const float2 Ring[5] = { float2(1.0, 0.0), float2(0.31, 0.95), float2(-0.81, 0.59), float2(-0.81, -0.59), float2(0.31, -0.95) };
 
+// The face of a bank or dune (SnowHold.Face), drawn with some of the grass over and under it: earth, mud, grass or sand.
+bool IsHillFace(float hold, float material)
+{
+	return abs(hold - 1.0) < 0.5 && material > DIRT - 0.5 && material < GRASS + 1.5;
+}
+
+// How much of a face is bare earth or sand around a pixel, by how green it is: under 0.04, grass over 0.2.
+float BareEarth(float2 uv, float3 colour)
+{
+	for (int i = 0; i < 5; i++)
+	{
+		colour += tex2Dlod(WorldSampler, float4(uv + Ring[i] * 2.0 * WetTexel, 0.0, 0.0)).rgb;
+	}
+
+	return 1.0 - smoothstep(0.05, 0.13, (colour.g - (colour.r + colour.b) * 0.5) / (colour.r + colour.g + colour.b + 0.01));
+}
+
 // From low to high while so much snow falls that s goes from one to the other.
 float Grows(float s, float from, float to, float low, float high)
 {
@@ -437,7 +454,8 @@ float4 SnowPixelShader(QUAD IN) : COLOR0
 
 	float3 normal = DecodeNormal(surface);
 	float2 out2 = float2(normal.x + normal.y, normal.y - normal.x) * 0.7071;
-	bool roof = IsRoof(surface), flat = LiesFlat(surface, normal), furniture = abs(hold - 1.0) < 0.5;
+	bool face = IsHillFace(hold, material);
+	bool roof = IsRoof(surface), flat = LiesFlat(surface, normal), furniture = abs(hold - 1.0) < 0.5 && !face;
 	float open = roof ? 1.0 : smoothstep(BARE_SKY, SNOW_SKY, SpreadOn(info.xyz, normal, out2, false).a);
 
 	float3 colour = tex2Dlod(WorldSampler, float4(uv, 0.0, 0.0)).rgb;
@@ -558,6 +576,13 @@ float4 SnowPixelShader(QUAD IN) : COLOR0
 		float flecks = Grows(s, 0.0, 0.3, 0.04, 0.36) + holds + pool * 0.22 + grain * 0.36 + stands * 0.22;
 		float patches = Grows(s, 0.1, 0.5, 0.05, 0.47) + Grows(s, 0.5, 1.0, 0.0, 0.51) + holds + pool * 0.85 + grain * 0.12 - stands * 0.17;
 		depth = max(flecks, patches * 0.6);
+
+		// Bare earth stays bare, for the edges of the land to be seen.
+		[branch]
+		if (face)
+		{
+			depth -= BareEarth(uv, colour) * 1.5;
+		}
 	}
 
 	depth = min(depth, lerp(-0.5, 0.6, open)) - (1.0 - open) * 0.12;
