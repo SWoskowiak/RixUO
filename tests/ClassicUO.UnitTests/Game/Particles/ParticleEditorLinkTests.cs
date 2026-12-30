@@ -12,6 +12,9 @@ namespace ClassicUO.UnitTests.Game.Particles
     // The file protocol between tools/particle-editor (server/api.mjs) and the client.
     public class ParticleEditorLinkTests : IDisposable
     {
+        // Far more than needed: build machines can stall for a second or two.
+        private const int TIMEOUT_MS = 15_000;
+
         private readonly string _dir = Path.Combine(Path.GetTempPath(), "rixuo-link-" + Guid.NewGuid().ToString("N"));
         private readonly World _world = new World();
         private readonly ParticleEditorLink _link;
@@ -49,10 +52,12 @@ namespace ClassicUO.UnitTests.Game.Particles
         private JsonElement Tick()
         {
             Thread.Sleep(120);
-            _link.Update(_world);
+            long end = Environment.TickCount64 + TIMEOUT_MS;
 
-            for (int i = 0; i < 50; i++)
+            while (Environment.TickCount64 < end)
             {
+                _link.Update(_world);
+
                 try
                 {
                     if (File.Exists(StatusPath))
@@ -73,7 +78,9 @@ namespace ClassicUO.UnitTests.Game.Particles
 
         private JsonElement TickUntilAck(long seq)
         {
-            for (int i = 0; i < 10; i++)
+            long end = Environment.TickCount64 + TIMEOUT_MS;
+
+            while (Environment.TickCount64 < end)
             {
                 JsonElement status = Tick();
 

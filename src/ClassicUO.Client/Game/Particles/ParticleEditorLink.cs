@@ -50,6 +50,7 @@ namespace ClassicUO.Game.Particles
         private EditorAckFile _ack;
         private int _buffSignature;
         private Task _writing = Task.CompletedTask;
+        private volatile bool _writeFailed;
 
         /// <param name="directory">Data folder to link through; defaults to the library's (tests pass their own).</param>
         public ParticleEditorLink(ParticleLibrary library, string directory = null)
@@ -97,9 +98,11 @@ namespace ClassicUO.Game.Particles
                 _nextHeartbeat = 0;
             }
 
-            if (now >= _nextHeartbeat)
+            // While an earlier write is still going, or after a failed one, the next poll tries again.
+            if ((now >= _nextHeartbeat || _writeFailed) && _writing.IsCompleted)
             {
                 _nextHeartbeat = now + (long)(HEARTBEAT_SECONDS * Stopwatch.Frequency);
+                _writeFailed = false;
                 WriteStatus(Path.Combine(dir, STATUS_FILE), world);
             }
         }
@@ -367,11 +370,6 @@ namespace ClassicUO.Game.Particles
 
         private void WriteStatus(string path, World world)
         {
-            if (!_writing.IsCompleted)
-            {
-                return;
-            }
-
             var status = new EditorStatusFile
             {
                 Pid = Environment.ProcessId,
@@ -400,7 +398,9 @@ namespace ClassicUO.Game.Particles
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                 {
-                    // The editor may be reading it; the next heartbeat tries again.
+                    // The editor may be reading it.
+                    _writeFailed = true;
+
                     try
                     {
                         File.Delete(tmp);
