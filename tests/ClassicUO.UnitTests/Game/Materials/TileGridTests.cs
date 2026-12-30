@@ -129,7 +129,7 @@ namespace ClassicUO.UnitTests.Game.Materials
 
             // A torch at z 13 under a walkway at z 20.
             pieces.Add(10, 10, floor);
-            Microsoft.Xna.Framework.Vector4 torch = SnowCover.WarmFrom(grid, 10, 10, 13, 0.6f);
+            Microsoft.Xna.Framework.Vector4 torch = SnowFires.WarmFrom(grid, 10, 10, 13, 0.6f);
 
             (20f - torch.Z).Should().BeGreaterThanOrEqualTo(high);
             (torch.Z - 0f).Should().BeInRange(0f, high, "the ground under it is still warm");
@@ -138,12 +138,12 @@ namespace ClassicUO.UnitTests.Game.Materials
             pieces.Add(19, 20, Wall(WallEdge.East));
             pieces.Add(19, 20, floor);
             pieces.Add(20, 20, new TilePiece { Z = 20, Height = 3, IsRoof = true, Light = 1f });
-            SnowCover.WarmFrom(grid, 20, 20, 13, 0.6f).Should().Be(new Microsoft.Xna.Framework.Vector4(20, 20, 13, 0.6f));
+            SnowFires.WarmFrom(grid, 20, 20, 13, 0.6f).Should().Be(new Microsoft.Xna.Framework.Vector4(20, 20, 13, 0.6f));
 
             // On a floor, and under one a storey over it.
             pieces.Add(50, 50, floor);
-            SnowCover.WarmFrom(grid, 50, 50, 20, 3f).Z.Should().Be(20f);
-            SnowCover.WarmFrom(grid, 50, 50, 0, 3f).Z.Should().Be(0f);
+            SnowFires.WarmFrom(grid, 50, 50, 20, 3f).Z.Should().Be(20f);
+            SnowFires.WarmFrom(grid, 50, 50, 0, 3f).Z.Should().Be(0f);
         }
 
         [Fact]

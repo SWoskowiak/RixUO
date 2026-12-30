@@ -167,38 +167,11 @@ bool LiesFlat(float4 surface, float3 normal)
 	return surface.b < WALL_FACE - 0.002 && normal.z > 0.78;
 }
 
-// What rain does to the ground at a place: the materials within some 20 pixels of it run together, or a
-// patch of dirt in a road, tile by tile in one material or the other, would end in steps.
-#define AROUND 13
-static const float2 RoundAbout[AROUND] = {
-	float2(0.0, 0.0), float2(9.0, 0.0), float2(2.8, 8.6), float2(-7.3, 5.3), float2(-7.3, -5.3), float2(2.8, -8.6),
-	float2(21.0, 5.0), float2(11.7, 18.2), float2(-6.4, 20.6), float2(-19.7, 8.8), float2(-19.7, -8.8), float2(-6.4, -20.6), float2(14.6, -15.9)
-};
-
-// kind: in, its own (KindOf); out, that of the ground around it on the whole.
-float4 GroundMade(float2 uv, float4 own, inout float kind)
-{
-	float kinds = kind * 0.5;
-	float4 sum = float4(own.rgb, 1.0) * 0.5;
-
-	for (int i = 0; i < AROUND; i++)
-	{
-		float4 there = tex2Dlod(WorldNormalSampler, float4(uv + RoundAbout[i] * WetTexel, 0.0, 0.0));
-
-		// Only other ground, of a material that is known: not who stands on it.
-		float counts = LiesFlat(there, DecodeNormal(there)) && MaterialOf(there) > 0.5 ? 1.0 : 0.0;
-		sum += float4(tex2Dlod(WetSampler, MaterialUv(there)).rgb, 1.0) * counts;
-		kinds += KindOf(there) * counts;
-	}
-
-	kind = kinds / sum.a;
-
-	return sum / sum.a;
-}
-
+// Of whole numbers. Kept whole: fmod may come out a little off, or a whole 512 off, on D3D11, and columns of
+// pixels with it.
 float Hash(float2 at)
 {
-	at = fmod(at, 512.0);
+	at = floor(at - 512.0 * floor(at / 512.0 + 0.0005) + 0.5);
 	float3 p = frac(at.xyx * 0.1031);
 	p += dot(p, p.yzx + 33.33);
 
@@ -213,6 +186,84 @@ float Noise(float2 at)
 	f = f * f * (3.0 - 2.0 * f);
 
 	return lerp(lerp(Hash(low), Hash(low + float2(1.0, 0.0)), f.x), lerp(Hash(low + float2(0.0, 1.0)), Hash(low + 1.0), f.x), f.y);
+}
+
+// Weather differs from one area to the next, and goes over from one to the other where they meet
+// (WeatherBlend): up to four of them, and the share each has at a place in a map of the land around.
+sampler ShareSampler : register(s11);
+float Mixed;         // over 0.5: more than one is in view
+float4 OneArea;      // else 1 for the one that is
+float2 ShareOffset;  // from a position to the map, in tiles
+
+// WeatherBlend.MAP_SIZE and MAP_TILES; and how far the line between two wanders, in tiles.
+#define SHARE_MAP 64.0
+#define SHARE_TILES 4.0
+#define WANDER 12.0
+
+float4 SharesAt(float2 at)
+{
+	float4 shares = OneArea;
+
+	[branch]
+	if (Mixed > 0.5)
+	{
+		float2 p = at + GridCentre;
+		float2 wander = float2(Noise(p / 9.0 + 17.0) * 0.7 + Noise(p / 3.1 + 5.0) * 0.3, Noise(p / 9.0 + 83.0) * 0.7 + Noise(p / 3.1 + 41.0) * 0.3) - 0.5;
+		shares = tex2Dlod(ShareSampler, float4(((at + ShareOffset + wander * WANDER) / SHARE_TILES + 0.5) / SHARE_MAP, 0.0, 0.0));
+		shares /= max(dot(shares, 1.0), 0.01);
+	}
+
+	return shares;
+}
+
+// What rain does to the ground at a place: the materials within some 20 pixels of it run together, or a
+// patch of dirt in a road, tile by tile in one material or the other, would end in steps.
+#define AROUND 13
+static const float2 RoundAbout[AROUND] = {
+	float2(0.0, 0.0), float2(9.0, 0.0), float2(2.8, 8.6), float2(-7.3, 5.3), float2(-7.3, -5.3), float2(2.8, -8.6),
+	float2(21.0, 5.0), float2(11.7, 18.2), float2(-6.4, 20.6), float2(-19.7, 8.8), float2(-19.7, -8.8), float2(-6.4, -20.6), float2(14.6, -15.9)
+};
+
+// What the table says of a surface's material: a row for each area of the weather.
+float4 WetMade(float4 surface, float4 shares)
+{
+	float4 at = MaterialUv(surface);
+	at.y = dot(OneArea, float4(0.125, 0.375, 0.625, 0.875));
+	float4 made;
+
+	[branch]
+	if (Mixed > 0.5)
+	{
+		made = tex2Dlod(WetSampler, float4(at.x, 0.125, 0.0, 0.0)) * shares.x + tex2Dlod(WetSampler, float4(at.x, 0.375, 0.0, 0.0)) * shares.y
+			+ tex2Dlod(WetSampler, float4(at.x, 0.625, 0.0, 0.0)) * shares.z + tex2Dlod(WetSampler, float4(at.x, 0.875, 0.0, 0.0)) * shares.w;
+	}
+	else
+	{
+		made = tex2Dlod(WetSampler, at);
+	}
+
+	return made;
+}
+
+// kind: in, its own (KindOf); out, that of the ground around it on the whole.
+float4 GroundMade(float2 uv, float4 own, float4 shares, inout float kind)
+{
+	float kinds = kind * 0.5;
+	float4 sum = float4(own.rgb, 1.0) * 0.5;
+
+	for (int i = 0; i < AROUND; i++)
+	{
+		float4 there = tex2Dlod(WorldNormalSampler, float4(uv + RoundAbout[i] * WetTexel, 0.0, 0.0));
+
+		// Only other ground, of a material that is known: not who stands on it.
+		float counts = LiesFlat(there, DecodeNormal(there)) && MaterialOf(there) > 0.5 ? 1.0 : 0.0;
+		sum += float4(WetMade(there, shares).rgb, 1.0) * counts;
+		kinds += KindOf(there) * counts;
+	}
+
+	kind = kinds / sum.a;
+
+	return sum / sum.a;
 }
 
 // Water does not lie evenly on planks and roofs: how much of it there is to shine at a place, FILM_LEAST to 1. In
@@ -270,12 +321,13 @@ float4 WetPixelShader(QUAD IN) : COLOR0
 		float3 normal = DecodeNormal(surface);
 		float2 out2 = float2(normal.x + normal.y, normal.y - normal.x) * 0.7071;
 		float open = IsRoof(surface) ? 1.0 : smoothstep(DRY_SKY, WET_SKY, SpreadOn(info.xyz, normal, out2, false).a);
-		float4 made = tex2Dlod(WetSampler, MaterialUv(surface));
+		float4 shares = SharesAt(info.xy);
+		float4 made = WetMade(surface, shares);
 		float kind = KindOf(surface);
 
 		if (LiesFlat(surface, normal) && MaterialOf(surface) > 0.5)
 		{
-			made = GroundMade(IN.Uv, made, kind);
+			made = GroundMade(IN.Uv, made, shares, kind);
 		}
 
 		bool film = IsRoof(surface) || abs(MaterialOf(surface) - WOOD) < 0.5;
@@ -288,12 +340,12 @@ float4 WetPixelShader(QUAD IN) : COLOR0
 	return wet;
 }
 
-// Snow. It settles in stages as SnowDepth goes from 0 to 1. Ground: flecks, then soft patches, then all of
+// Snow. It settles in stages as its depth (SnowDepths) goes from 0 to 1. Ground: flecks, then soft patches, then all of
 // it. Roofs: a cap on each tile, then the gaps between. Trees: on top of their clumps of leaves.
 // Every stage only ever adds to the one before, so nothing it has covered comes bare again as it falls.
 // How deep it lies is told by a number, SNOW_LIES where it starts to, and worked out here for each pixel;
 // CompositePixelShader draws it.
-float SnowDepth;
+float4 SnowDepths;  // of each area of the weather
 float2 ArtOrigin;   // where on the endless map of art pixels the view's corner is
 
 #define SNOW_LIES 0.5
@@ -311,10 +363,10 @@ float4 Warm[WARM];  // where it melts: x, y (from GridCentre), z, and how many t
 // The most that lies on furniture, as a share of all that can: flecks.
 #define DUSTING 0.34
 
-// And on the foot and the steep sides of mountains (SnowHold.Little), as a depth of snow (SnowDepth).
+// And on the foot and the steep sides of mountains (SnowHold.Little), as a depth of snow.
 #define LITTLE 0.3
 
-// The depth of snow (SnowDepth) at which it starts on the last of the leaves it lies on.
+// The depth of snow at which it starts on the last of the leaves it lies on.
 #define LAST_LEAVES 0.55
 
 float Grey(float2 uv)
@@ -417,7 +469,7 @@ float4 SnowPixelShader(QUAD IN) : COLOR0
 		warmth = warmth > 0.0 ? smoothstep(0.0, 1.0, warmth * 1.4 + ragged * saturate(warmth * 4.0)) : 0.0;
 	}
 
-	float s = SnowDepth * (1.0 - warmth);
+	float s = dot(SnowDepths, SharesAt(info.xy)) * (1.0 - warmth);
 
 	// What stands out of the art around, over 0, and what lies between.
 	float grey = Grey(uv), near = 0.0, wide = 0.0;

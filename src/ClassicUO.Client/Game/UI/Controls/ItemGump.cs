@@ -290,6 +290,10 @@ namespace ClassicUO.Game.UI.Controls
             {
                 GameActions.GrabItem(_gump.World, LocalSerial, item.Amount);
             }
+            else if (QuickTools.CanCut(item, _gump.World.Player))
+            {
+                QuickTools.Use(_gump.World, LocalSerial);
+            }
             else
             {
                 GameActions.DoubleClick(_gump.World, LocalSerial);

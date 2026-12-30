@@ -17,12 +17,22 @@ namespace ClassicUO.UnitTests.Game.Materials
     {
         private readonly MaterialRules _rules = new MaterialRules(null);
 
-        private static SnowCover At(int x = 100, int y = 100)
-        {
-            var snow = new SnowCover();
-            snow.MoveTo(0, x, y);
+        private static SnowCover At() => new SnowCover();
 
-            return snow;
+        private static SnowFires Fires()
+        {
+            var fires = new SnowFires();
+            fires.MoveTo(100, 100);
+
+            return fires;
+        }
+
+        private static void Pass(SnowFires fires, float seconds, bool lies = true)
+        {
+            for (float t = 0f; t < seconds; t += 0.25f)
+            {
+                fires.Update(0.25f, lies);
+            }
         }
 
         private void Pass(SnowCover snow, WeatherCover weather, float seconds, float rain = 0f)
@@ -33,7 +43,7 @@ namespace ClassicUO.UnitTests.Game.Materials
             }
         }
 
-        private static Vector4[] Warm(SnowCover snow)
+        private static Vector4[] Warm(SnowFires snow)
         {
             var warm = new Vector4[WorldLightRenderer.WARM_PLACES];
             snow.FillWarm(warm, new Vector2(100f, 100f));
@@ -85,24 +95,39 @@ namespace ClassicUO.UnitTests.Game.Materials
         }
 
         [Fact]
-        public void ThereIsNoneWhereItHasNotSnowedOnThePlayer()
+        public void TheOptionsSayHowDeepItLooks()
         {
-            SnowCover snow = At();
-            snow.Reset(1f);
-            snow.MoveTo(0, 130, 100);
-            snow.Depth.Should().Be(1f, "a walk");
-            snow.MoveTo(0, 1500, 100);
-            snow.Lies.Should().BeFalse("a journey");
-            snow.Reset(1f);
-            snow.MoveTo(1, 1500, 100);
-            snow.Lies.Should().BeFalse("another map");
+            SnowCover light = At(), heavy = At();
+            Pass(light, WeatherCover.Light, _rules.SnowSettleSeconds * 3f);
+            Pass(heavy, WeatherCover.Heavy, _rules.SnowSettleSeconds * 2f);
+
+            light.Shown(0.5f, 1f).Should().Be(light.Depth, "that is how it comes");
+            heavy.Shown(0.5f, 1f).Should().Be(heavy.Depth);
+
+            light.Shown(0.2f, 0.7f).Should().BeApproximately(0.2f, 0.001f);
+            heavy.Shown(0.2f, 0.7f).Should().BeApproximately(0.7f, 0.001f);
+            light.Shown(0f, 1f).Should().Be(0f);
+            heavy.Shown(0f, 0f).Should().Be(0f);
+
+            heavy.Shown(0.8f, 0.3f).Should().BeApproximately(0.8f, 0.001f, "heavy snow never leaves less than light");
+            light.Shown(float.NaN, 9f).Should().Be(0.5f);
+
+            // Melting, it goes down evenly, whatever the options.
+            float last = heavy.Shown(0.2f, 0.7f);
+
+            while (heavy.Depth > 0f)
+            {
+                Pass(heavy, WeatherCover.None, 0.25f);
+                float now = heavy.Shown(0.2f, 0.7f);
+                now.Should().BeLessThanOrEqualTo(last).And.BeGreaterThan(last - 0.05f);
+                last = now;
+            }
         }
 
         [Fact]
         public void FiresThereFromTheStartKeepItOff()
         {
-            SnowCover snow = At();
-            snow.Reset(1f);
+            SnowFires snow = Fires();
             snow.SetFires(new List<Vector4> { new Vector4(103f, 98f, 5f, 2.5f) });
 
             Vector4[] warm = Warm(snow);
@@ -113,30 +138,28 @@ namespace ClassicUO.UnitTests.Game.Materials
         [Fact]
         public void AFireLitInTheSnowClearsItBitByBitAndItComesBackOnceOut()
         {
-            SnowCover snow = At();
-            snow.Reset(1f);
+            SnowFires snow = Fires();
             snow.SetFires(new List<Vector4>());
             var fire = new List<Vector4> { new Vector4(101f, 100f, 0f, 2f) };
             snow.SetFires(fire);
             Warm(snow)[0].W.Should().Be(0f);
 
-            Pass(snow, WeatherCover.Heavy, 4f);
+            Pass(snow, 4f);
             Warm(snow)[0].W.Should().BeInRange(0.5f, 1.5f);
-            Pass(snow, WeatherCover.Heavy, 10f);
+            Pass(snow, 10f);
             Warm(snow)[0].W.Should().Be(2f);
 
             snow.SetFires(new List<Vector4>());
-            Pass(snow, WeatherCover.Heavy, 5f);
+            Pass(snow, 5f);
             Warm(snow)[0].W.Should().BeInRange(1f, 1.9f);
-            Pass(snow, WeatherCover.Heavy, 30f);
+            Pass(snow, 30f);
             Warm(snow).Should().OnlyContain(w => w == Vector4.Zero);
         }
 
         [Fact]
         public void OneThatComesIntoViewFarOffHasClearedItAlready()
         {
-            SnowCover snow = At();
-            snow.Reset(1f);
+            SnowFires snow = Fires();
             snow.SetFires(new List<Vector4>());
             snow.SetFires(new List<Vector4> { new Vector4(120f, 100f, 0f, 3f) });
             Warm(snow)[0].W.Should().Be(3f);
@@ -145,8 +168,7 @@ namespace ClassicUO.UnitTests.Game.Materials
         [Fact]
         public void TheNearestFiresCountAndPiecesOfOneForgeAreOne()
         {
-            SnowCover snow = At();
-            snow.Reset(1f);
+            SnowFires snow = Fires();
             var found = new List<Vector4> { new Vector4(102f, 100f, 0f, 3f), new Vector4(103f, 100f, 0f, 3f) };
 
             for (int i = 0; i < 20; i++)
@@ -214,8 +236,7 @@ namespace ClassicUO.UnitTests.Game.Materials
         [Fact]
         public void ATorchByAForgeTakesNothingFromIt()
         {
-            SnowCover snow = At();
-            snow.Reset(1f);
+            SnowFires snow = Fires();
             snow.SetFires(new List<Vector4> { new Vector4(103f, 100f, 0f, 0.9f), new Vector4(103f, 101f, 0f, 3f), new Vector4(104f, 100f, 0f, 0.9f) });
             Vector4[] warm = Warm(snow);
             warm[0].W.Should().Be(3f, "the most of it reaches the player first");

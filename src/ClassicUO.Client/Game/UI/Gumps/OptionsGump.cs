@@ -112,8 +112,8 @@ namespace ClassicUO.Game.UI.Gumps
         private ClickableColorBox _innocentColorPickerBox, _friendColorPickerBox, _crimialColorPickerBox, _canAttackColorPickerBox, _enemyColorPickerBox, _murdererColorPickerBox, _neutralColorPickerBox, _beneficColorPickerBox, _harmfulColorPickerBox;
         private HSliderBar _lightBar;
         private Combobox _lightingSystem, _timeOfDaySource, _weatherSystem, _weatherSource;
-        private HSliderBar _timeOfDaySlider, _daytimeSlider, _nighttimeSlider;
-        private Label _timeOfDayLabel, _daytimeLabel, _nighttimeLabel;
+        private HSliderBar _timeOfDaySlider, _daytimeSlider, _nighttimeSlider, _snowLightSlider, _snowHeavySlider;
+        private Label _timeOfDayLabel, _daytimeLabel, _nighttimeLabel, _snowLightLabel, _snowHeavyLabel;
         private Checkbox _particleEffects, _particleStatics, _particleSpells, _particleCombat;
         private SettingsSection[] _videoSections;
         private DataBox _videoBox;
@@ -1920,6 +1920,9 @@ namespace ClassicUO.Game.UI.Gumps
             section.When(Dynamic);
             section.Add(_wetSurfaces = AddCheckBox(null, "Wet surfaces in rain", _currentProfile.WetSurfaces, 0, 0));
             section.Add(_snowSettles = AddCheckBox(null, "Snow settles on surfaces", _currentProfile.SnowSettles, 0, 0));
+            section.When(() => Dynamic() && _snowSettles.IsChecked);
+            (_snowLightSlider, _snowLightLabel) = AddStrength(section, "Light snow buildup", 0, 100, _currentProfile.SnowLightBuildup, FormatPercent);
+            (_snowHeavySlider, _snowHeavyLabel) = AddStrength(section, "Heavy snow buildup", 0, 100, _currentProfile.SnowHeavyBuildup, FormatPercent);
 
             section.When(() => !Dynamic());
             section.PushIndent();
@@ -1936,6 +1939,19 @@ namespace ClassicUO.Game.UI.Gumps
             _timeOfDaySlider.ValueChanged += (s, e) => ApplyLighting();
             _daytimeSlider.ValueChanged += (s, e) => ApplyLighting();
             _nighttimeSlider.ValueChanged += (s, e) => ApplyLighting();
+            _snowSettles.ValueChanged += (s, e) => ApplyLighting();
+
+            // Heavy snow never leaves less than light: one takes the other along.
+            _snowLightSlider.ValueChanged += (s, e) =>
+            {
+                _snowHeavySlider.Value = Math.Max(_snowHeavySlider.Value, _snowLightSlider.Value);
+                ApplyLighting();
+            };
+            _snowHeavySlider.ValueChanged += (s, e) =>
+            {
+                _snowLightSlider.Value = Math.Min(_snowLightSlider.Value, _snowHeavySlider.Value);
+                ApplyLighting();
+            };
         }
 
         // The weathers to pick from, top to bottom.
@@ -1988,9 +2004,12 @@ namespace ClassicUO.Game.UI.Gumps
         private static HSliderBar AddPlainSlider(int min, int max, int value) => new HSliderBar(0, 0, 250, min, max, value, HSliderBarStyle.MetalWidgetRecessedBar);
 
         private (HSliderBar, Label) AddIllumination(SettingsSection section, string name, float strength)
+            => AddStrength(section, name, (int)(SkyAmbient.MIN_STRENGTH * 10f), (int)(SkyAmbient.MAX_STRENGTH * 10f), IlluminationStep(strength), FormatIllumination);
+
+        private (HSliderBar, Label) AddStrength(SettingsSection section, string name, int min, int max, int value, Func<int, string> format)
         {
-            HSliderBar slider = AddPlainSlider((int)(SkyAmbient.MIN_STRENGTH * 10f), (int)(SkyAmbient.MAX_STRENGTH * 10f), IlluminationStep(strength));
-            Label label = AddLabel(null, FormatIllumination(slider.Value), 0, 0);
+            HSliderBar slider = AddPlainSlider(min, max, value);
+            Label label = AddLabel(null, format(slider.Value), 0, 0);
 
             section.Add(AddLabel(null, name, 0, 0));
             section.PushIndent();
@@ -2000,6 +2019,8 @@ namespace ClassicUO.Game.UI.Gumps
 
             return (slider, label);
         }
+
+        private static string FormatPercent(int step) => $"{step}%";
 
         // The sliders go in tenths.
         private static int IlluminationStep(float strength) => (int)MathF.Round(strength * 10f);
@@ -3635,10 +3656,15 @@ namespace ClassicUO.Game.UI.Gumps
             _currentProfile.TimeOfDay = TimeOfDayLight.HoursFromStep(_timeOfDaySlider.Value);
             _currentProfile.DaytimeIllumination = _daytimeSlider.Value / 10f;
             _currentProfile.NighttimeIllumination = _nighttimeSlider.Value / 10f;
+            _currentProfile.SnowSettles = _snowSettles.IsChecked;
+            _currentProfile.SnowLightBuildup = _snowLightSlider.Value;
+            _currentProfile.SnowHeavyBuildup = _snowHeavySlider.Value;
 
             _timeOfDayLabel.Text = TimeOfDayLight.Format(_currentProfile.TimeOfDay);
             _daytimeLabel.Text = FormatIllumination(_daytimeSlider.Value);
             _nighttimeLabel.Text = FormatIllumination(_nighttimeSlider.Value);
+            _snowLightLabel.Text = FormatPercent(_snowLightSlider.Value);
+            _snowHeavyLabel.Text = FormatPercent(_snowHeavySlider.Value);
             LightLevels.Apply(World, _currentProfile);
             TimeOfDayLight.Apply(World, _currentProfile);
             LayOutVideo();
@@ -3838,6 +3864,8 @@ namespace ClassicUO.Game.UI.Gumps
                     _enableShadowsStatics.IsChecked = true;
                     _wetSurfaces.IsChecked = true;
                     _snowSettles.IsChecked = true;
+                    _snowHeavySlider.Value = 100;
+                    _snowLightSlider.Value = 50;
                     _terrainShadowLevel.Value = Constants.DEFAULT_TERRAIN_SHADOWS_LEVEL;
                     _runMouseInSeparateThread.IsChecked = true;
                     _auraMouse.IsChecked = true;

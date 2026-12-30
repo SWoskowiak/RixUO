@@ -31,7 +31,8 @@ This client adds the following features:
 
 **Nameplates**
 - Cleaner names and health bars
-- Quick buttons to shear sheep, skin corpses and cut hides
+- Quick button to shear sheep
+- Right-click a corpse to skin it, double-click hides to cut them into leather
 
 **Fixes**
 - More accurate clicking on items, (spider's silk is much easier to select)

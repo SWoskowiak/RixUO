@@ -19,8 +19,8 @@ namespace ClassicUO.Game.UI.Gumps
 {
     /// <summary>
     /// A name floating over a mobile or item, drawn the way the name a single click brings up is, with the
-    /// dragged out health bar's bar under it. Nothing is drawn behind either. What can be sheared, skinned or cut
-    /// into leather also gets a button for it, see <see cref="NameplateTools"/>.
+    /// dragged out health bar's bar under it. Nothing is drawn behind either. A sheep that can be
+    /// sheared also gets a button for it, see <see cref="QuickTools"/>.
     /// </summary>
     internal class NameOverheadGump : Gump
     {
@@ -40,15 +40,12 @@ namespace ClassicUO.Game.UI.Gumps
         // The trade window's checkbox, a blue diamond in a gold frame, and the brighter one it turns into.
         private const ushort BUTTON = 0x0867;
         private const ushort BUTTON_HOVER = 0x0868;
-        private const float BUTTON_SCALE = 1.5f;
+        private const float BUTTON_SCALE = 1.35f;
 
-        // The knife and the scissors are ten to fifteen pixels across, too little to make out on the diamond, so
-        // they are drawn at twice the wool's scale.
-        private const float WOOL_SCALE = 0.75f;
-        private const float TOOL_SCALE = 1.5f;
+        // The wool is drawn smaller than it is, to fit the diamond.
+        private const float WOOL_SCALE = 0.675f;
         private const ushort WOOL = 0x0DF8;
-        private const ushort SKINNING_KNIFE = 0x0EC4;
-        private const ushort SCISSORS = 0x0F9F;
+        private const string BUTTON_TEXT = "Shear the wool";
         private const ushort OUT_OF_REACH_HUE = 0x03B2;
         private const float OUT_OF_REACH_ALPHA = 0.65f;
 
@@ -61,9 +58,6 @@ namespace ClassicUO.Game.UI.Gumps
 
         // Where the button is within the gump, empty while there is none.
         private Rectangle _button;
-        private ushort _buttonArt;
-        private float _buttonArtScale;
-        private string _buttonText;
         private bool _buttonPressed;
 
         public NameOverheadGump(World world, uint serial) : base(world, serial, 0)
@@ -82,6 +76,16 @@ namespace ClassicUO.Game.UI.Gumps
             }
 
             SetTooltip(entity);
+
+            // Whose corpse it is only the server knows, and without tooltips it only says so when asked.
+            if (
+                entity is Item { IsCorpse: true, IsClicked: false }
+                && string.IsNullOrEmpty(entity.Name)
+                && !World.ClientFeatures.TooltipsEnabled
+            )
+            {
+                GameActions.SingleClick(World, serial);
+            }
         }
 
         public bool SetName()
@@ -115,16 +119,9 @@ namespace ClassicUO.Game.UI.Gumps
                 Height += bar.UV.Height;
             }
 
-            (_buttonArt, _buttonArtScale, _buttonText) = NameplateTools.For(entity) switch
-            {
-                NameplateTool.Shear => (WOOL, WOOL_SCALE, "Shear the wool"),
-                NameplateTool.Skin => (SKINNING_KNIFE, TOOL_SCALE, "Skin the corpse"),
-                NameplateTool.CutHides => (SCISSORS, TOOL_SCALE, "Cut the hides into leather"),
-                _ => ((ushort)0, 0f, null)
-            };
             _button = Rectangle.Empty;
 
-            if (_buttonArt != 0)
+            if (QuickTools.CanShear(entity))
             {
                 ref readonly var back = ref Client.Game.UO.Gumps.GetGump(BUTTON);
                 int width = (int)MathF.Round(back.UV.Width * BUTTON_SCALE);
@@ -145,6 +142,12 @@ namespace ClassicUO.Game.UI.Gumps
             if (World.OPL.TryGetNameAndData(item, out string name, out _))
             {
                 return name;
+            }
+
+            // Its picture is only ever called "corpse": the server's name for it says of what.
+            if (item.IsCorpse && !string.IsNullOrEmpty(item.Name))
+            {
+                return item.Name;
             }
 
             if (!item.IsCorpse && item.Amount > 1)
@@ -374,7 +377,7 @@ namespace ClassicUO.Game.UI.Gumps
                 {
                     if (_button.Contains(x, y))
                     {
-                        NameplateTools.Use(World, LocalSerial);
+                        QuickTools.Use(World, LocalSerial);
                     }
 
                     return;
@@ -710,7 +713,7 @@ namespace ClassicUO.Game.UI.Gumps
             int textX = x + ((Width - text.Width) >> 1);
             bool overButton = MouseIsOver && _button.Contains(Mouse.Position.X - x, Mouse.Position.Y - y);
             ushort hover = MouseIsOver && !overButton ? HOVER_HUE : (ushort)0;
-            bool inReach = !_button.IsEmpty && NameplateTools.InReach(entity);
+            bool inReach = !_button.IsEmpty && QuickTools.InReach(entity);
 
             SetHoverText(entity, overButton, inReach);
 
@@ -747,7 +750,7 @@ namespace ClassicUO.Game.UI.Gumps
                 return;
             }
 
-            string text = inReach ? _buttonText : _buttonText + " (too far away)";
+            string text = inReach ? BUTTON_TEXT : BUTTON_TEXT + " (too far away)";
 
             if (Tooltip as string != text)
             {
@@ -758,7 +761,7 @@ namespace ClassicUO.Game.UI.Gumps
         private void AddButton(RenderLists renderLists, bool inReach, bool hovered, float layerDepth)
         {
             ref readonly var back = ref Client.Game.UO.Gumps.GetGump(hovered && inReach ? BUTTON_HOVER : BUTTON);
-            ref readonly var art = ref Client.Game.UO.Arts.GetArt(_buttonArt);
+            ref readonly var art = ref Client.Game.UO.Arts.GetArt(WOOL);
 
             if (back.Texture == null || art.Texture == null)
             {
@@ -768,10 +771,10 @@ namespace ClassicUO.Game.UI.Gumps
             Texture2D backTexture = back.Texture, texture = art.Texture;
             Rectangle backUV = back.UV;
             Rectangle backPlace = new Rectangle(X + _button.X, Y + _button.Y, _button.Width, _button.Height);
-            Rectangle bounds = Client.Game.UO.Arts.GetRealArtBounds(_buttonArt);
+            Rectangle bounds = Client.Game.UO.Arts.GetRealArtBounds(WOOL);
             Rectangle uv = new Rectangle(art.UV.X + bounds.X, art.UV.Y + bounds.Y, bounds.Width, bounds.Height);
-            int width = (int)MathF.Round(bounds.Width * _buttonArtScale);
-            int height = (int)MathF.Round(bounds.Height * _buttonArtScale);
+            int width = (int)MathF.Round(bounds.Width * WOOL_SCALE);
+            int height = (int)MathF.Round(bounds.Height * WOOL_SCALE);
             Rectangle place = new Rectangle(
                 backPlace.X + ((backPlace.Width - width) >> 1),
                 backPlace.Y + ((backPlace.Height - height) >> 1),

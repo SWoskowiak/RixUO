@@ -98,8 +98,6 @@ namespace ClassicUO.Game.Managers
                 return;
             }
 
-            NameplateTools.OnMessage(_world, text);
-
             // The answer to a click on a thing.
             if (type == MessageType.Label && parent is Item labelled)
             {

@@ -882,17 +882,12 @@ namespace ClassicUO.Game.Scenes
             _world.Update();
 
             // Rain ambience, muffled while something is overhead (the same test that cuts upper floors and roofs).
-            Client.Game.Audio?.UpdateRain(_world.RainAmount(), _maxZ < 127, Time.Delta);
+            float rain = _world.WeatherBlend.Rain(out float share);
+            Client.Game.Audio?.UpdateRain(rain, share, _maxZ < 127, Time.Delta);
             ShapeLighting.Instance.Update(Time.Delta);
             MaterialLibrary.Instance.Update(Time.Delta);
 
-            if (_wetness.MoveTo(_world.MapIndex, _world.Player.X, _world.Player.Y))
-            {
-                ArriveInWeather();
-            }
-
-            UpdateSnow();
-            _wetness.Update(Math.Max(_world.RainAmount(), _snow.Water), Time.Delta, MaterialLibrary.Instance.Rules);
+            UpdateSettled();
             _animatedStaticsManager.Process();
             _world.BoatMovingManager.Update();
             _world.Player.Pathfinder.ProcessAutoWalk();
@@ -951,7 +946,7 @@ namespace ClassicUO.Game.Scenes
             }
 
             _useItemQueue.Update();
-            NameplateTools.Update(_world);
+            QuickTools.Update(_world);
 
             if (!UIManager.IsMouseOverWorld)
             {
@@ -1152,7 +1147,7 @@ namespace ClassicUO.Game.Scenes
             batcher.SetBrightlight(ProfileManager.CurrentProfile.TerrainShadowsOn * 0.1f);
             batcher.SetRelief(_writeWorldInfo ? _relief : 0f);
             batcher.SetCutZ(_maxZ >= 127 ? float.MaxValue : _maxZ);
-            batcher.SetSnowFades(SnowSettles && _snow.Lies && !IsUnderground);
+            batcher.SetSnowFades(SnowSettles && _settled.SnowLies && !IsUnderground);
 
             if (ProfileManager.CurrentProfile.UseCircleOfTransparency
                 && ProfileManager.CurrentProfile.CircleOfTransparencyType != 1) // gradient mode uses CPU alpha, not shader

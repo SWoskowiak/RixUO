@@ -87,15 +87,5 @@ namespace ClassicUO.UnitTests.Game.Materials
             PastWeather.Replay(_ => HeavyRain, null, wet, _rules);
             wet[TileMaterial.Stone].Should().Be(1f);
         }
-
-        [Fact]
-        public void OnlyAJourneyIsAnArrival()
-        {
-            var wet = new SurfaceWetness();
-            wet.MoveTo(0, 1000, 1000).Should().BeTrue("you log in");
-            wet.MoveTo(0, 1001, 1000).Should().BeFalse();
-            wet.MoveTo(0, 1001 + SurfaceWetness.JOURNEY + 1, 1000).Should().BeTrue("you recall");
-            wet.MoveTo(1, 1001 + SurfaceWetness.JOURNEY + 1, 1000).Should().BeTrue("you take a gate to the same place on another facet");
-        }
     }
 }

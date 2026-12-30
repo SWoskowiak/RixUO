@@ -135,8 +135,11 @@ namespace ClassicUO.Game.GameObjects
             }
 
             (ushort x, ushort y, sbyte z) = GetTarget();
-            World.Particles.Play(impact, new Vector3(x, y, z + height));
+            World.Particles.Play(impact, new Vector3(x, y, z + ImpactLift(height)));
         }
+
+        /// <summary>How high over the target's tile the impact plays, from the height in its binding.</summary>
+        protected virtual float ImpactLift(float height) => height;
 
         /// <summary>
         /// True when the particle effect should run out its own duration after the sprite ends,
@@ -184,10 +187,26 @@ namespace ClassicUO.Game.GameObjects
 
         /// <summary>
         /// World position of the sprite's visual centre, lifted to the binding's height.
-        /// Mirrors GameEffectView/DrawStaticRotated, which rotates the sprite about its top-left
-        /// corner, so the particles stay on the visible sprite at any angle.
         /// </summary>
         protected virtual Vector3 GetParticleAnchor()
+        {
+            Vector2 middle = SpriteMiddle();
+            BindingDefinition b = ParticleBinding;
+
+            if (b != null)
+            {
+                middle.X += b.Offset.X;
+                middle.Y += b.Offset.Y;
+            }
+
+            return ParticleSystem.ScreenToWorld(middle.X, middle.Y, Z + (b?.Height ?? 0f));
+        }
+
+        /// <summary>
+        /// The sprite's visual centre on screen, the camera left out. Mirrors GameEffectView/DrawStaticRotated,
+        /// which rotates the sprite about its top-left corner, so the particles stay on the visible sprite.
+        /// </summary>
+        protected virtual Vector2 SpriteMiddle()
         {
             // Tile centre in absolute screen space, plus the effect's sub-tile offset.
             float sx = (X - Y) * 22f + Offset.X;
@@ -211,15 +230,7 @@ namespace ClassicUO.Game.GameObjects
                 sy = pivotY + cx * s + cy * c;
             }
 
-            BindingDefinition b = ParticleBinding;
-
-            if (b != null)
-            {
-                sx += b.Offset.X;
-                sy += b.Offset.Y;
-            }
-
-            return ParticleSystem.ScreenToWorld(sx, sy, Z + (b?.Height ?? 0f));
+            return new Vector2(sx, sy);
         }
     }
 }

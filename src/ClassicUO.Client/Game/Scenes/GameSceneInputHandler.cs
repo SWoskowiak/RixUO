@@ -36,8 +36,39 @@ namespace ClassicUO.Game.Scenes
             _selectionEnd;
         private int AnchorOffset => ProfileManager.CurrentProfile.DragSelectAsAnchor ? 0 : 2;
 
+        // A right press this short, with the mouse kept still, is a click rather than a wish to walk.
+        private const uint RIGHT_CLICK_TIME = 200;
+
+        // The corpse the right button went down on, 0 for none, and when.
+        private uint _rightPressCorpse;
+        private uint _rightPressTime;
+
+        /// <summary>Whether the right press on a corpse may still turn out to be a click on it.</summary>
+        private bool MayBeCorpseClick()
+        {
+            return _rightPressCorpse != 0
+                && !_continueRunning
+                && Time.Ticks - _rightPressTime <= RIGHT_CLICK_TIME
+                && Math.Abs(Mouse.Position.X - Mouse.RClickPosition.X) < Constants.MIN_PICKUP_DRAG_DISTANCE_PIXELS
+                && Math.Abs(Mouse.Position.Y - Mouse.RClickPosition.Y) < Constants.MIN_PICKUP_DRAG_DISTANCE_PIXELS;
+        }
+
         private bool MoveCharacterByMouseInput()
         {
+            // Stand still until it is clear whether this is a click to skin the corpse. Someone already on the
+            // move is never held up.
+            if (
+                _rightMousePressed
+                && _world.InGame
+                && MayBeCorpseClick()
+                && _world.Player.Steps.Count == 0
+                && !_world.Player.Pathfinder.AutoWalking
+                && QuickTools.ReadyToSkin(_world, _world.Items.Get(_rightPressCorpse))
+            )
+            {
+                return true;
+            }
+
             if ((_rightMousePressed || _continueRunning) && _world.InGame) // && !Pathfinder.AutoWalking)
             {
                 if (_world.Player.Pathfinder.AutoWalking)
@@ -828,6 +859,14 @@ namespace ClassicUO.Game.Scenes
             _continueRunning = false;
             StopFollowing();
 
+            _rightPressCorpse =
+                SelectedObject.Object is Item corpse
+                && QuickTools.CanSkin(corpse)
+                && !Client.Game.UO.GameCursor.ItemHold.Enabled
+                    ? corpse.Serial
+                    : 0;
+            _rightPressTime = Time.Ticks;
+
             return true;
         }
 
@@ -841,6 +880,17 @@ namespace ClassicUO.Game.Scenes
                 UIManager.ShowGamePopup(null);
             }
 
+            if (
+                _rightMousePressed
+                && UIManager.IsMouseOverWorld
+                && MayBeCorpseClick()
+                && QuickTools.ReadyToSkin(_world, _world.Items.Get(_rightPressCorpse))
+            )
+            {
+                QuickTools.Use(_world, _rightPressCorpse);
+            }
+
+            _rightPressCorpse = 0;
             _rightMousePressed = false;
 
             if (_boatIsMoving)

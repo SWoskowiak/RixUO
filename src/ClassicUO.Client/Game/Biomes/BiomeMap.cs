@@ -109,6 +109,12 @@ namespace ClassicUO.Game.Biomes
 
         public int AreaCount => _areas.Count;
 
+        /// <summary>Side of a square, in tiles.</summary>
+        public int Cell => _cell;
+
+        /// <summary>The area of a square, or <see cref="NO_AREA"/>.</summary>
+        public int AreaOfCell(int x, int y) => x < 0 || y < 0 || x >= _width || y >= _height ? NO_AREA : _areaOf[y * _width + x];
+
         /// <summary>The area a tile lies in, or <see cref="NO_AREA"/>.</summary>
         public int AreaAt(int x, int y)
         {

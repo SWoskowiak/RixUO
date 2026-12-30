@@ -132,16 +132,7 @@ namespace ClassicUO.Game.GameObjects
                 case GraphicEffectBlendMode.Multiply:
                     batcher.SetBlendState(_multiplyBlendState.Value);
 
-                    DrawStaticRotated
-                    (
-                        batcher,
-                        AnimationGraphic,
-                        posX,
-                        posY,
-                        AngleToTarget,
-                        hueVec,
-                        depth
-                    );
+                    DrawSprite(batcher, posX, posY, hueVec, depth);
 
                     batcher.SetBlendState(null);
 
@@ -151,16 +142,7 @@ namespace ClassicUO.Game.GameObjects
                 case GraphicEffectBlendMode.ScreenMore:
                     batcher.SetBlendState(_screenBlendState.Value);
 
-                    DrawStaticRotated
-                    (
-                        batcher,
-                        AnimationGraphic,
-                        posX,
-                        posY,
-                        AngleToTarget,
-                        hueVec,
-                        depth
-                    );
+                    DrawSprite(batcher, posX, posY, hueVec, depth);
 
                     batcher.SetBlendState(null);
 
@@ -169,16 +151,7 @@ namespace ClassicUO.Game.GameObjects
                 case GraphicEffectBlendMode.ScreenLess:
                     batcher.SetBlendState(_screenLessBlendState.Value);
 
-                    DrawStaticRotated
-                    (
-                        batcher,
-                        AnimationGraphic,
-                        posX,
-                        posY,
-                        AngleToTarget,
-                        hueVec,
-                        depth
-                    );
+                    DrawSprite(batcher, posX, posY, hueVec, depth);
 
                     batcher.SetBlendState(null);
 
@@ -187,16 +160,7 @@ namespace ClassicUO.Game.GameObjects
                 case GraphicEffectBlendMode.NormalHalfTransparent:
                     batcher.SetBlendState(_normalHalfBlendState.Value);
 
-                    DrawStaticRotated
-                    (
-                        batcher,
-                        AnimationGraphic,
-                        posX,
-                        posY,
-                        AngleToTarget,
-                        hueVec,
-                        depth
-                    );
+                    DrawSprite(batcher, posX, posY, hueVec, depth);
 
                     batcher.SetBlendState(null);
 
@@ -205,16 +169,7 @@ namespace ClassicUO.Game.GameObjects
                 case GraphicEffectBlendMode.ShadowBlue:
                     batcher.SetBlendState(_shadowBlueBlendState.Value);
 
-                    DrawStaticRotated
-                    (
-                        batcher,
-                        AnimationGraphic,
-                        posX,
-                        posY,
-                        AngleToTarget,
-                        hueVec,
-                        depth
-                    );
+                    DrawSprite(batcher, posX, posY, hueVec, depth);
 
                     batcher.SetBlendState(null);
 
@@ -233,16 +188,7 @@ namespace ClassicUO.Game.GameObjects
                     //}
                     //else
 
-                    DrawStaticRotated
-                    (
-                        batcher,
-                        AnimationGraphic,
-                        posX,
-                        posY,
-                        AngleToTarget,
-                        hueVec,
-                        depth
-                    );
+                    DrawSprite(batcher, posX, posY, hueVec, depth);
 
                     break;
             }
@@ -258,6 +204,11 @@ namespace ClassicUO.Game.GameObjects
             }
 
             return true;
+        }
+
+        protected virtual void DrawSprite(UltimaBatcher2D batcher, int x, int y, Vector3 hue, float depth)
+        {
+            DrawStaticRotated(batcher, AnimationGraphic, x, y, AngleToTarget, hue, depth);
         }
 
         public override bool CheckMouseSelection()

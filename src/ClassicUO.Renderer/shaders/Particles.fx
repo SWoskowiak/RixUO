@@ -79,6 +79,11 @@ float bayer2(float2 a)
 
 float bayer4(float2 a)
 {
+	// The pattern repeats every 4 pixels. World positions run to 200,000 and more, and their
+	// squares are far beyond what a float holds exactly, so only the place in the pattern is used.
+	a = floor(a);
+	a -= 4.0 * floor(a * 0.25);
+
 	return bayer2(0.5 * a) * 0.25 + bayer2(a);
 }
 

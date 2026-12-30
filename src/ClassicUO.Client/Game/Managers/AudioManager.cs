@@ -326,9 +326,10 @@ namespace ClassicUO.Game.Managers
 
         /// <summary>
         /// Plays the rain ambience for <paramref name="rainAmount"/> (0 = none, see RainAmbience.RainAmount),
+        /// quieter near its edge, where only a <paramref name="share"/> of it is heard,
         /// muffled while <paramref name="indoors"/>. Follows the sound volume, the weather volume and mute.
         /// </summary>
-        public void UpdateRain(float rainAmount, bool indoors, float dt)
+        public void UpdateRain(float rainAmount, float share, bool indoors, float dt)
         {
             if (!_canReproduceAudio)
             {
@@ -347,7 +348,7 @@ namespace ClassicUO.Game.Managers
                 _rain = new RainAmbience();
             }
 
-            _rain.Update(rainAmount, indoors, volume, dt);
+            _rain.Update(rainAmount, share, indoors, volume, dt);
         }
 
         public void StopRain()

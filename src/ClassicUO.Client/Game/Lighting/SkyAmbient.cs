@@ -39,12 +39,12 @@ namespace ClassicUO.Game.Lighting
 
         private static float InRange(float strength) => float.IsFinite(strength) ? Math.Clamp(strength, MIN_STRENGTH, MAX_STRENGTH) : 1f;
 
-        /// <summary>Moves <paramref name="cover"/> (0 clear, 1 light, 2 heavy, or between) toward the weather there is now.</summary>
-        public static float Ease(float cover, WeatherCover weather, float seconds)
+        /// <summary>Moves <paramref name="cover"/> (0 clear, 1 light, 2 heavy, or between) toward that of the weather there is now.</summary>
+        public static float Ease(float cover, float weather, float seconds)
         {
             float step = Math.Max(0f, seconds) * COVER_SPEED;
 
-            return cover + Math.Clamp((float)weather - cover, -step, step);
+            return cover + Math.Clamp(weather - cover, -step, step);
         }
 
         /// <summary>Share of the light that rain keeps off, by its own amounts for day and night. <paramref name="cover"/> is of rain alone.</summary>

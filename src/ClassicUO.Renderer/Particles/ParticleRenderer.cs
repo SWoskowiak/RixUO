@@ -29,16 +29,15 @@ namespace ClassicUO.Renderer.Particles
             Name = "Particles.Additive"
         };
 
-        // Emissive pass: targets are (world, emissive). The world target only lends its depth
-        // buffer, so its colour writes are masked off; the emissive target accumulates additively.
+        // Emissive pass: targets are (world, emissive), and the emissive one accumulates additively.
+        // The world target only lends its depth buffer: the shader adds zero to it. Masking its colour
+        // writes instead hides the particles altogether on OpenGL and Direct3D 11.
         private static readonly BlendState _emissive = new BlendState
         {
             ColorSourceBlend = Blend.One,
             ColorDestinationBlend = Blend.One,
             AlphaSourceBlend = Blend.One,
             AlphaDestinationBlend = Blend.One,
-            ColorWriteChannels = ColorWriteChannels.None,
-            ColorWriteChannels1 = ColorWriteChannels.All,
             Name = "Particles.Emissive"
         };
 

@@ -67,6 +67,9 @@ namespace ClassicUO.Game.Particles
         /// <summary>Multiplies every emitter's rate and burst (not per-hit spawns); 1 is as authored.</summary>
         internal float Intensity = 1f;
 
+        /// <summary>For "view" emitters: which share of the particles that would fall on a place do (0..1); null for all.</summary>
+        internal Func<float, float, float> Where;
+
         /// <summary>Half-size in tiles of the square "area" and "edge" emitters cover (0 is one tile).</summary>
         internal float Area;
 
@@ -105,6 +108,7 @@ namespace ClassicUO.Game.Particles
             LightIntensity = 0f;
             Velocity = Vector3.Zero;
             Intensity = 1f;
+            Where = null;
             Area = 0f;
             CoverZ = float.MaxValue;
             ObjectZ = float.MaxValue;
@@ -389,6 +393,15 @@ namespace ClassicUO.Game.Particles
             if (handle.IsValid)
             {
                 handle.Instance.Intensity = MathF.Max(0f, intensity);
+            }
+        }
+
+        /// <summary>Has "view" emitters fill the view unevenly: <paramref name="where"/> says which share of them falls on a tile (0..1), null for all.</summary>
+        public void SetWhere(in ParticleHandle handle, Func<float, float, float> where)
+        {
+            if (handle.IsValid)
+            {
+                handle.Instance.Where = where;
             }
         }
 
@@ -759,6 +772,19 @@ namespace ClassicUO.Game.Particles
                     }
                 }
 
+                float lift = 0f;
+                bool picked = def.Shape == SpawnShape.View && fx.Where != null;
+
+                if (picked)
+                {
+                    tile = PickInView(def, fx.Position.Z, out lift);
+
+                    if (NextFloat() >= fx.Where(tile.X, tile.Y))
+                    {
+                        continue;
+                    }
+                }
+
                 int i = pool.Spawn();
 
                 if (i < 0)
@@ -790,7 +816,7 @@ namespace ClassicUO.Game.Particles
                     at = tile;
                 }
 
-                InitParticle(i, def, at, fx.Velocity * def.Inherit, (1f - f) * dt, fx.Area);
+                InitParticle(i, def, at, fx.Velocity * def.Inherit, (1f - f) * dt, fx.Area, picked ? new Vector3(tile.X, tile.Y, lift) : null);
                 pool.Orbit[i] *= side;
                 pool.Cover[i] = fx.CoverZ;
                 pool.ObjectZ[i] = fx.ObjectZ;
@@ -892,7 +918,22 @@ namespace ClassicUO.Game.Particles
             }
         }
 
-        private void InitParticle(int i, EmitterDefinition def, Vector3 at, Vector3 inherited, float age, float area)
+        /// <summary>
+        /// Picks where a "view" particle would meet the height <paramref name="z"/> on screen, and how far over it to start.
+        /// The pick area reaches below the view by the lift, so particles that land just
+        /// off-screen still fall through it and the top of the view is not left sparse.
+        /// </summary>
+        private Vector3 PickInView(EmitterDefinition def, float z, out float lift)
+        {
+            lift = def.SpawnZ.Lerp(NextFloat());
+            float sx = _view.X + NextFloat() * _view.Width;
+            float sy = _view.Y + NextFloat() * (_view.Height + MathF.Max(0f, lift) * 4f);
+
+            return ScreenToWorld(sx, sy, z);
+        }
+
+        /// <param name="over">Where a "view" particle starts, if that is picked already: over which place, and how high over it.</param>
+        private void InitParticle(int i, EmitterDefinition def, Vector3 at, Vector3 inherited, float age, float area, Vector3? over = null)
         {
             ParticlePool pool = _pool;
             float ox, oy, oz;
@@ -900,16 +941,19 @@ namespace ClassicUO.Game.Particles
 
             if (def.Shape == SpawnShape.View)
             {
-                // Pick where the particle would meet the effect's height on screen, then lift it.
-                // The pick area reaches below the view by the lift, so particles that land just
-                // off-screen still fall through it and the top of the view is not left sparse.
-                float lift = def.SpawnZ.Lerp(NextFloat());
-                float sx = _view.X + NextFloat() * _view.Width;
-                float sy = _view.Y + NextFloat() * (_view.Height + MathF.Max(0f, lift) * 4f);
-                Vector3 ground = ScreenToWorld(sx, sy, at.Z);
+                Vector3 ground;
+
+                if (over is { } place)
+                {
+                    (ground, oz) = (place, place.Z);
+                }
+                else
+                {
+                    ground = PickInView(def, at.Z, out oz);
+                }
+
                 ox = ground.X - at.X;
                 oy = ground.Y - at.Y;
-                oz = lift;
             }
             else if (def.Shape == SpawnShape.Area || def.Shape == SpawnShape.Edge)
             {

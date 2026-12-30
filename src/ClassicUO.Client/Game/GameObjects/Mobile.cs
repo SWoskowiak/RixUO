@@ -150,20 +150,22 @@ namespace ClassicUO.Game.GameObjects
             set { }
         }
 
-        public bool IsHuman =>
-            Graphic >= 0x0190 && Graphic <= 0x0193
-            || Graphic >= 0x00B7 && Graphic <= 0x00BA
-            || Graphic >= 0x025D && Graphic <= 0x0260
-            || Graphic == 0x029A
-            || Graphic == 0x029B
-            || Graphic == 0x02B6
-            || Graphic == 0x02B7
-            || Graphic == 0x03DB
-            || Graphic == 0x03DF
-            || Graphic == 0x03E2
-            || Graphic == 0x02E8
-            || Graphic == 0x02E9
-            || Graphic == 0x04E5;
+        public bool IsHuman => IsHumanBody(Graphic);
+
+        public static bool IsHumanBody(ushort graphic) =>
+            graphic >= 0x0190 && graphic <= 0x0193
+            || graphic >= 0x00B7 && graphic <= 0x00BA
+            || graphic >= 0x025D && graphic <= 0x0260
+            || graphic == 0x029A
+            || graphic == 0x029B
+            || graphic == 0x02B6
+            || graphic == 0x02B7
+            || graphic == 0x03DB
+            || graphic == 0x03DF
+            || graphic == 0x03E2
+            || graphic == 0x02E8
+            || graphic == 0x02E9
+            || graphic == 0x04E5;
 
         public bool IsGargoyle =>
             Client.Game.UO.Version >= ClientVersion.CV_7000 && Graphic == 0x029A || Graphic == 0x029B;

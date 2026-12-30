@@ -100,6 +100,9 @@ namespace ClassicUO.Game.Biomes
             }
         }
 
+        /// <summary>The biomes painted on a facet, or null.</summary>
+        public BiomeMap On(int map) => map < 0 || map > LAST_PAINTED_MAP ? null : _map;
+
         /// <summary>
         /// The weather at a place and moment (UTC); <paramref name="kind"/> is null when it is clear.
         /// False where no biomes are painted at all: on other facets, or without the file.
@@ -108,7 +111,7 @@ namespace ClassicUO.Game.Biomes
         {
             kind = null;
 
-            if (_map == null || map < 0 || map > LAST_PAINTED_MAP)
+            if (On(map) == null)
             {
                 _placed = false;
 

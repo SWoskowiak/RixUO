@@ -166,11 +166,6 @@ namespace ClassicUO.Game.GameObjects
         public Rectangle? MultiInfo;
         public bool Opened;
 
-        // A corpse that has been skinned, and one the server says has hides on it that the client hasn't been
-        // shown, because it was never opened.
-        public bool IsCarved;
-        public bool HasUnseenHides;
-
         public uint Price;
         public bool UsedLayer;
         public bool WantUpdateMulti = true;

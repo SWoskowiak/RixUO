@@ -78,27 +78,6 @@ namespace ClassicUO.UnitTests.Game.Materials
         }
 
         [Fact]
-        public void WalkingKeepsThingsWetAndAJourneyDoesNot()
-        {
-            var wetness = new SurfaceWetness();
-            wetness.MoveTo(0, 1400, 1600);
-            wetness.Reset(1f);
-
-            for (int i = 0; i < 200; i++)
-            {
-                wetness.MoveTo(0, 1400 + i, 1600);
-            }
-
-            wetness.IsWet.Should().BeTrue();
-            wetness.MoveTo(0, 2500, 1600);
-            wetness.IsWet.Should().BeFalse();
-
-            wetness.Reset(1f);
-            wetness.MoveTo(1, 2500, 1600);
-            wetness.IsWet.Should().BeFalse("it is another map");
-        }
-
-        [Fact]
         public void TheTableHoldsHowEachMaterialLooks()
         {
             var wetness = new SurfaceWetness();

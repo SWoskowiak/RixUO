@@ -290,6 +290,10 @@ namespace ClassicUO.Configuration
 
         /// <summary>Snow settles on the ground, roofs and trees until it melts. With RixUO lighting only.</summary>
         public bool SnowSettles { get; set; } = true;
+
+        /// <summary>How much snow light and heavy snowfall leave at most, in percent: 100 covers everything.</summary>
+        public int SnowLightBuildup { get; set; } = 50;
+        public int SnowHeavyBuildup { get; set; } = 100;
         public int TerrainShadowsLevel { get; set; } = Constants.DEFAULT_TERRAIN_SHADOWS_LEVEL;
         public int AuraUnderFeetType { get; set; } // 0 = NO, 1 = in warmode, 2 = ctrl+shift, 3 = always
         public bool AuraOnMouse { get; set; } = true;

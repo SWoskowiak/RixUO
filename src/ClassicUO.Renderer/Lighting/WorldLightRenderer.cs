@@ -122,6 +122,14 @@ namespace ClassicUO.Renderer.Lighting
 
         /// <summary>How wet each world pixel is (<see cref="WorldLightRenderer.DrawWet"/>): wet surfaces gleam. Null when nothing is.</summary>
         public Texture2D Wet;
+
+        /// <summary>
+        /// Where the weather is what (Game.Biomes.WeatherBlend): a map of the share each of up to <see cref="WorldLightRenderer.AREAS"/> areas
+        /// has in it, a channel each, and what to add to a position to get to it, in tiles. Null when only <see cref="Area"/> is in view.
+        /// </summary>
+        public Texture2D Shares;
+        public Vector2 ShareOffset;
+        public int Area;
     }
 
     /// <summary>
@@ -222,6 +230,19 @@ namespace ClassicUO.Renderer.Lighting
             return volume;
         }
 
+        // The map of weather's sampler (WorldLight.fx ShareSampler).
+        private const int SHARES = 11;
+
+        private void SetShares(in SkyLight s)
+        {
+            Set("GridCentre", s.GridCentre);
+            Set("Mixed", s.Shares != null ? 1f : 0f);
+            Set("ShareOffset", s.ShareOffset);
+            _effect.Parameters["OneArea"]?.SetValue(new Vector4(s.Area == 0 ? 1f : 0f, s.Area == 1 ? 1f : 0f, s.Area == 2 ? 1f : 0f, s.Area == 3 ? 1f : 0f));
+            Bind(SHARES, s.Shares);
+            _device.SamplerStates[SHARES] = SamplerState.LinearClamp;
+        }
+
         private void Unbind(int first, int last)
         {
             for (int i = first; i <= last; i++)
@@ -237,10 +258,13 @@ namespace ClassicUO.Renderer.Lighting
         /// <summary>Materials the table given to <see cref="DrawWet"/> has room for (WorldShading.fxh MATERIALS).</summary>
         public const int MATERIALS = 16;
 
+        /// <summary>Areas of weather told apart: rows of that table, and depths of snow.</summary>
+        public const int AREAS = 4;
+
         /// <summary>
         /// Works out into the bound target how the rain has left each pixel of the world: red how much
         /// darker, green how much it gleams, blue how sharply. <paramref name="table"/> says so for each
-        /// material (<see cref="WorldAnchor.Material"/>) out in the rain; under a roof, which only the spread
+        /// material (<see cref="WorldAnchor.Material"/>), a row for each area of the weather, out in the rain; under a roof, which only the spread
         /// light of <paramref name="s"/> tells, all is dry. False when it can't be told or drawn.
         /// </summary>
         public bool DrawWet(in SkyLight s, Color[] table)
@@ -250,15 +274,16 @@ namespace ClassicUO.Renderer.Lighting
                 return false;
             }
 
-            _wetTable ??= new Texture2D(_device, MATERIALS, 1, false, SurfaceFormat.Color);
-            _wetTable.SetData(table, 0, MATERIALS);
+            _wetTable ??= new Texture2D(_device, MATERIALS, AREAS, false, SurfaceFormat.Color);
+            _wetTable.SetData(table, 0, MATERIALS * AREAS);
             SetVolume(s);
-            Set("GridCentre", s.GridCentre);
+            SetShares(s);
             Set("PixelOrigin", new Vector2(Within(s.PixelOrigin.X), Within(s.PixelOrigin.Y)));
             Set("WetTexel", new Vector2(s.Scale / s.WorldInfo.Width, s.Scale / s.WorldInfo.Height));
             Bind(8, _wetTable);
             bool drawn = DrawQuad(_wet);
             Unbind(3, 8);
+            Unbind(SHARES, SHARES);
 
             return drawn;
         }
@@ -268,12 +293,13 @@ namespace ClassicUO.Renderer.Lighting
 
         /// <summary>
         /// Works out into the bound target how deep the snow lies on each pixel of <paramref name="world"/>, the
-        /// world's colours: it takes to their light and dark. <paramref name="depth"/>: how much of it there is, 0..1.
+        /// world's colours: it takes to their light and dark. <paramref name="depth"/>: how much of it there is in each area
+        /// of the weather, 0..1.
         /// <paramref name="warm"/>: where it melts, as many as <see cref="WARM_PLACES"/>: x and y from
         /// <see cref="SkyLight.GridCentre"/>, z, and how many tiles around. Under a roof there is none, which the
         /// spread light of <paramref name="s"/> tells. False when it can't be told or drawn.
         /// </summary>
-        public bool DrawSnow(in SkyLight s, Texture2D world, float depth, Vector4[] warm)
+        public bool DrawSnow(in SkyLight s, Texture2D world, Vector4 depth, Vector4[] warm)
         {
             if (_failed || s.Volume == null || s.Links == null)
             {
@@ -281,15 +307,17 @@ namespace ClassicUO.Renderer.Lighting
             }
 
             SetVolume(s);
+            SetShares(s);
             Set("ArtOrigin", s.PixelOrigin);
             Set("WetTexel", new Vector2(s.Scale / s.WorldInfo.Width, s.Scale / s.WorldInfo.Height));
-            Set("SnowDepth", depth);
+            _effect.Parameters["SnowDepths"]?.SetValue(depth);
             Set("WarmPlaces", Array.Exists(warm, w => w.W > 0f) ? 1f : 0f);
             _effect.Parameters["Warm"]?.SetValue(warm);
             Bind(0, world);
             bool drawn = DrawQuad(_snow);
             _device.Textures[0] = null;
             Unbind(3, 7);
+            Unbind(SHARES, SHARES);
 
             return drawn;
         }

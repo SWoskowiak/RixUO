@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 using System;
+using System.Collections.Generic;
 using ClassicUO.Configuration;
+using ClassicUO.Game.Biomes;
 using Microsoft.Xna.Framework;
 
 namespace ClassicUO.Game.Particles
@@ -52,8 +54,21 @@ namespace ClassicUO.Game.Particles
         public const int MAX_DENSITY = 70;
 
         private readonly ParticleSystem _particles;
-        private ParticleHandle _handle;
-        private string _playing;
+
+        // The effects running: more than one where the weathers of two biomes meet.
+        private readonly List<Falling> _falling = new List<Falling>();
+        private WeatherBlend _blend;
+
+        private sealed class Falling
+        {
+            public string Effect;
+            public ParticleHandle Handle;
+            public bool Wanted;
+
+            // How much of it falls in each area of the blend, as a share of the most in any.
+            public readonly float[] Share = new float[WeatherBlend.MOST];
+            public Func<float, float, float> Where;
+        }
 
         public ParticleWeather(ParticleSystem particles)
         {
@@ -74,8 +89,8 @@ namespace ClassicUO.Game.Particles
         /// <summary>Effect played by the particle editor's ▶ Play; overrides everything until cleared.</summary>
         public string EditorEffect { get; set; }
 
-        /// <summary>The effect currently showing the weather, or null.</summary>
-        public string Playing => _playing;
+        /// <summary>The effect currently showing the weather, the first of them if there are more, or null.</summary>
+        public string Playing => _falling.Count > 0 ? _falling[0].Effect : null;
 
         /// <summary>
         /// Picks the effect to show. Returns null for no particle weather; <paramref name="hideLegacy"/>
@@ -206,43 +221,117 @@ namespace ClassicUO.Game.Particles
         /// <summary>Starts, switches or stops the weather effect, keeps it on the player and sets its intensity.</summary>
         public void Show(string effectId, Vector3 playerPosition, float intensity = 1f)
         {
-            ShowEffect(effectId, playerPosition);
-            _particles.SetIntensity(_handle, intensity);
+            Begin();
+
+            if (effectId != null)
+            {
+                Keep(effectId, playerPosition, intensity, null);
+            }
+
+            End();
         }
 
-        private void ShowEffect(string effectId, Vector3 playerPosition)
+        /// <summary>Shows the weather all round the player, each area's where it is.</summary>
+        public void ShowAround(WeatherBlend weather, Vector3 playerPosition)
         {
-            if (effectId != _playing)
-            {
-                _particles.Stop(_handle); // falling drops finish on their own
-                _handle = default;
-                _playing = null;
+            _blend = weather;
+            Begin();
 
-                if (effectId != null)
+            for (int i = 0; i < WeatherBlend.MOST; i++)
+            {
+                string effect = weather.Has(i) ? weather[i].Effect : null;
+
+                if (effect == null || _falling.Exists(f => f.Wanted && f.Effect == effect))
                 {
-                    _handle = _particles.Attach(effectId, playerPosition);
-                    _playing = _handle.IsValid ? effectId : null;
+                    continue;
                 }
 
-                return;
+                // One effect does for all areas it falls in.
+                float most = 0f;
+
+                for (int j = i; j < WeatherBlend.MOST; j++)
+                {
+                    most = weather.Has(j) && weather[j].Effect == effect ? Math.Max(most, weather[j].Intensity) : most;
+                }
+
+                Falling falling = Keep(effect, playerPosition, most, weather);
+
+                for (int j = 0; j < WeatherBlend.MOST; j++)
+                {
+                    falling.Share[j] = most > 0f && weather.Has(j) && weather[j].Effect == effect ? weather[j].Intensity / most : 0f;
+                }
             }
 
-            if (_playing != null && !_handle.IsValid)
+            End();
+        }
+
+        private void Begin()
+        {
+            foreach (Falling f in _falling)
             {
-                // Cleared from under us (particles turned off and on, world cleared): start again.
-                _handle = _particles.Attach(_playing, playerPosition);
+                f.Wanted = false;
+            }
+        }
 
-                return;
+        private Falling Keep(string effect, Vector3 at, float intensity, WeatherBlend within)
+        {
+            Falling falling = _falling.Find(f => f.Effect == effect);
+
+            if (falling == null)
+            {
+                falling = new Falling { Effect = effect };
+                falling.Where = (x, y) => ShareAt(falling, x, y);
+                _falling.Add(falling);
             }
 
-            _particles.Move(_handle, playerPosition);
+            falling.Wanted = true;
+
+            if (falling.Handle.IsValid)
+            {
+                _particles.Move(falling.Handle, at);
+            }
+            else
+            {
+                // New, or cleared from under us (particles turned off and on, world cleared).
+                falling.Handle = _particles.Attach(effect, at);
+            }
+
+            _particles.SetIntensity(falling.Handle, intensity);
+            _particles.SetWhere(falling.Handle, within?.KnowsPast == true ? falling.Where : null);
+
+            return falling;
+        }
+
+        private float ShareAt(Falling falling, float x, float y)
+        {
+            Span<float> shares = stackalloc float[WeatherBlend.MOST];
+            _blend.Shares(x, y, shares);
+            float sum = 0f;
+
+            for (int i = 0; i < shares.Length; i++)
+            {
+                sum += shares[i] * falling.Share[i];
+            }
+
+            return sum;
+        }
+
+        private void End()
+        {
+            for (int i = _falling.Count - 1; i >= 0; i--)
+            {
+                if (!_falling[i].Wanted)
+                {
+                    _particles.Stop(_falling[i].Handle); // falling drops finish on their own
+                    _falling.RemoveAt(i);
+                }
+            }
         }
 
         public void Stop()
         {
-            _particles.Stop(_handle);
-            _handle = default;
-            _playing = null;
+            Begin();
+            End();
         }
     }
 }

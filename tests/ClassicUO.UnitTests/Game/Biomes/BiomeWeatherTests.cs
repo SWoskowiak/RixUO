@@ -15,7 +15,7 @@ namespace ClassicUO.UnitTests.Game.Biomes
 {
     public class BiomeWeatherTests
     {
-        private static readonly DateTime Start = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        internal static readonly DateTime Start = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
 
         private static BiomeRules Rules() => new BiomeRules { Id = "test", Key = "T", MinClear = 25, WeatherChance = 3.2, MinWeather = 20, ClearChance = 9 };
 
@@ -32,6 +32,16 @@ namespace ClassicUO.UnitTests.Game.Biomes
                 new BiomeRules { Id = "never", Key = "N", MinClear = 10, WeatherChance = 0, MinWeather = 10, ClearChance = 10, Weather = new Dictionary<string, double> { ["storm"] = 1 } }
             }
         };
+
+        /// <summary>A map where each letter always has one weather: S and L heavy and light snow, R heavy rain, N none.</summary>
+        internal static BiomeMap Painted(params string[] rows)
+        {
+            BiomeRules Always(string key, string weather) => new BiomeRules { Id = key, Key = key, MinClear = 0, WeatherChance = weather == null ? 0 : 100, MinWeather = 1, ClearChance = 0, Weather = new Dictionary<string, double> { [weather ?? "storm"] = 1 } };
+            BiomeFile file = File(rows);
+            file.Biomes = new List<BiomeRules> { Always("S", "snowHeavy"), Always("L", "snowLight"), Always("R", "rainHeavy"), Always("N", null) };
+
+            return new BiomeMap(file);
+        }
 
         // The same numbers as tools/biome-editor/tests/weather.test.ts. If either side changes, the
         // editor and the game, or two players, no longer show the same weather.

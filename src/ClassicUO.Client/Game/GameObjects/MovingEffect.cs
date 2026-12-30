@@ -1,11 +1,18 @@
 ﻿// SPDX-License-Identifier: BSD-2-Clause
 
 using System;
+using System.Collections.Generic;
 using ClassicUO.Game.Managers;
+using ClassicUO.Renderer;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 
 namespace ClassicUO.Game.GameObjects
 {
+    /// <summary>
+    /// Something that flies from one place to another, an arrow or a fireball. It leaves the hands of whoever sent
+    /// it and goes for the middle of the target's body. The server only tells who and whom.
+    /// </summary>
     internal sealed class MovingEffect : GameEffect
     {
         public MovingEffect
@@ -34,9 +41,6 @@ namespace ClassicUO.Game.GameObjects
 
             IntervalInMs = (uint)(d + (speed * d));
 
-            // moving effects want a +22 to the X
-            Offset.X += 22;
-
             Entity source = World.Get(src);
 
             if (SerialHelper.IsValid(src) && source != null)
@@ -51,7 +55,8 @@ namespace ClassicUO.Game.GameObjects
 
             Entity target = World.Get(trg);
 
-            if (SerialHelper.IsValid(trg) && target != null)
+            // something in a bag has no place of its own
+            if (SerialHelper.IsValid(trg) && target != null && target is not Item { OnGround: false })
             {
                 SetTarget(target);
             }
@@ -59,105 +64,134 @@ namespace ClassicUO.Game.GameObjects
             {
                 SetTarget(xTarget, yTarget, zTarget);
             }
+
+            Launch();
         }
 
         public readonly bool FixedDir;
 
+        // Where the sprite's middle is on screen (camera left out), and over which spot of the ground.
+        private Vector2 _at;
+        private Vector3 _ground;
+
+        // Where it is headed, the same way. Kept from the last frame the target was there.
+        private Vector2 _goal;
+        private Vector3 _goalGround;
+        private float _goalLift;
+
+        private bool _started, _arrived;
 
         public override void Update()
         {
             base.Update();
-            UpdateOffset();
+
+            if (IsDestroyed)
+            {
+                return;
+            }
+
+            if (_arrived)
+            {
+                RemoveMe();
+
+                return;
+            }
+
+            FindGoal();
+
+            if (!_started)
+            {
+                // the first frame shows it leaving the hands
+                _started = true;
+                TurnToGoal();
+
+                return;
+            }
+
+            TurnToGoal();
+
+            float part = ProjectileFlight.Step(Vector2.Distance(_at, _goal), IntervalInMs * Time.Delta, out _arrived);
+            _at = Vector2.Lerp(_at, _goal, part);
+            _ground = Vector3.Lerp(_ground, _goalGround, part);
+            Place();
         }
 
+        private void Launch()
+        {
+            _ground = new Vector3(X, Y, Z);
+            _at = ProjectileFlight.OnScreen(_ground);
 
-        private void UpdateOffset()
+            FindGoal();
+
+            if (Source is Mobile shooter)
+            {
+                _at += ProjectileFlight.Hands(Body.Of(shooter), _goal - _at) + Walked(shooter);
+            }
+
+            Place();
+        }
+
+        private void FindGoal()
         {
             if (Target != null && Target.IsDestroyed)
             {
-                TargetX = Target.X;
-                TargetY = Target.Y;
-                TargetZ = Target.Z;
-            }
-
-            int playerX = World.Player.X;
-            int playerY = World.Player.Y;
-            int playerZ = World.Player.Z;
-
-            (int sX, int sY, int sZ) = GetSource();
-            int offsetSourceX = sX - playerX;
-            int offsetSourceY = sY - playerY;
-            int offsetSourceZ = sZ - playerZ;
-
-            (int tX, int tY, int tZ) = GetTarget();
-            int offsetTargetX = tX - playerX;
-            int offsetTargetY = tY - playerY;
-            int offsetTargetZ = tZ - playerZ;
-
-            Vector2 source = new Vector2((offsetSourceX - offsetSourceY) * 22, (offsetSourceX + offsetSourceY) * 22 - offsetSourceZ * 4);
-
-            source.X += Offset.X;
-            source.Y += Offset.Y;
-
-            Vector2 target = new Vector2((offsetTargetX - offsetTargetY) * 22, (offsetTargetX + offsetTargetY) * 22 - offsetTargetZ * 4);
-
-            var offset = target - source;
-            var distance = offset.Length();
-            var frameIndependentSpeed = IntervalInMs * Time.Delta;
-            Vector2 s0;
-
-            if (distance > frameIndependentSpeed)
-            {
-                offset.Normalize();
-                s0 = offset * frameIndependentSpeed;
-            }
-            else
-            {
-                s0 = target;
-            }
-
-
-            if (distance <= 22)
-            {
-                RemoveMe();
+                SetTarget(Target.X, Target.Y, Target.Z);
 
                 return;
             }
 
-            int newOffsetX = (int) (source.X / 22f);
-            int newOffsetY = (int) (source.Y / 22f);
-
-            TileOffsetOnMonitorToXY(ref newOffsetX, ref newOffsetY, out int newCoordX, out int newCoordY);
-
-            int newX = playerX + newCoordX;
-            int newY = playerY + newCoordY;
-
-            if (newX == tX && newY == tY)
+            if (Target == null && _goalLift != 0f)
             {
-                RemoveMe();
-
-                return;
+                return; // the target is gone, carry on to where it was
             }
 
+            (ushort x, ushort y, sbyte z) = GetTarget();
+            _goalGround = new Vector3(x, y, z);
+            _goal = ProjectileFlight.OnScreen(_goalGround);
 
-            IsPositionChanged = true;
-            AngleToTarget = (float) Math.Atan2(-offset.Y, -offset.X);
-
-            if (newX != sX || newY != sY)
+            if (Target is Mobile mobile)
             {
-                // TODO: Z is wrong. We have to calculate an average
-                SetSource((ushort) newX, (ushort) newY, (sbyte)sZ);
-
-                Vector2 nextSource = new Vector2((newCoordX - newCoordY) * 22, (newCoordX + newCoordY) * 22 - offsetSourceZ * 4);
-
-                Offset.X = source.X - nextSource.X;
-                Offset.Y = source.Y - nextSource.Y;
+                _goalLift = Body.Of(mobile).Middle;
+                _goal += Walked(mobile);
+            }
+            else if (Target is Item item)
+            {
+                _goalLift = item.IsCorpse ? 6f : Math.Max(1f, item.ItemData.Height * 2f);
             }
 
-            Offset.X += s0.X;
-            Offset.Y += s0.Y;
+            _goal.Y -= _goalLift;
         }
 
+        /// <summary>How far a creature is drawn from its tile while it walks.</summary>
+        private static Vector2 Walked(Mobile mobile) => new Vector2(mobile.Offset.X, mobile.Offset.Y - mobile.Offset.Z);
+
+        private void TurnToGoal()
+        {
+            Vector2 way = _goal - _at;
+
+            // the pictures point left
+            if (way != Vector2.Zero)
+            {
+                AngleToTarget = MathF.Atan2(-way.Y, -way.X);
+            }
+        }
+
+        private void Place()
+        {
+            ushort x = (ushort)MathF.Round(_ground.X);
+            ushort y = (ushort)MathF.Round(_ground.Y);
+            sbyte z = (sbyte)MathF.Round(_ground.Z);
+
+            if (x != X || y != Y || z != Z)
+            {
+                SetSource(x, y, z);
+            }
+
+            Vector2 offset = _at - ProjectileFlight.OnScreen(new Vector3(X, Y, Z));
+            Offset.X = offset.X;
+            Offset.Y = offset.Y;
+            IsPositionChanged = true;
+        }
 
         private void RemoveMe()
         {
@@ -167,63 +201,64 @@ namespace ClassicUO.Game.GameObjects
             Destroy();
         }
 
-        private static void TileOffsetOnMonitorToXY(ref int ofsX, ref int ofsY, out int x, out int y)
+        // A binding that says nothing else has its impact at this height.
+        private const float USUAL_IMPACT_HEIGHT = 6f;
+
+        /// <summary>
+        /// On a creature the usual height is where it was hit, on a dragon higher than on a rat, and other heights
+        /// go up and down with it.
+        /// </summary>
+        protected override float ImpactLift(float height)
         {
-            y = 0;
+            return Target is Mobile ? height / USUAL_IMPACT_HEIGHT * (_goalLift / 4f) : height;
+        }
 
-            if (ofsX == 0)
+        protected override Vector2 SpriteMiddle() => _at;
+
+        protected override void DrawSprite(UltimaBatcher2D batcher, int x, int y, Vector3 hue, float depth)
+        {
+            ref readonly var art = ref Client.Game.UO.Arts.GetArt(AnimationGraphic);
+
+            if (art.Texture == null)
             {
-                x = y = ofsY >> 1;
+                return;
             }
-            else if (ofsY == 0)
+
+            // In front of the creatures on the tile it is over, behind the walls on the next.
+            depth = MathF.Round(_ground.X) + MathF.Round(_ground.Y) + (127f + _ground.Z) * 0.01f + 1.4f;
+
+            batcher.Draw
+            (
+                art.Texture,
+                new Vector2(x + 22, y + 22),
+                art.UV,
+                hue,
+                AngleToTarget,
+                MiddleOf(Graphic),
+                1f,
+                SpriteEffects.None,
+                depth
+            );
+        }
+
+        private static readonly Dictionary<ushort, Vector2> _middles = new Dictionary<ushort, Vector2>();
+
+        /// <summary>
+        /// The middle of what is visible in a projectile's picture. Most sit off to one side in theirs, and some
+        /// have a stray pixel in the corner, so it is the average place of the pixels.
+        /// </summary>
+        private static Vector2 MiddleOf(ushort graphic)
+        {
+            if (_middles.TryGetValue(graphic, out Vector2 middle))
             {
-                x = ofsX >> 1;
-                y = -x;
+                return middle;
             }
-            else
-            {
-                int absX = Math.Abs(ofsX);
-                int absY = Math.Abs(ofsY);
-                x = ofsX;
 
-                if (ofsY > ofsX)
-                {
-                    if (ofsX < 0 && ofsY < 0)
-                    {
-                        y = absX - absY;
-                    }
-                    else if (ofsX > 0 && ofsY > 0)
-                    {
-                        y = absY - absX;
-                    }
-                }
-                else if (ofsX > ofsY)
-                {
-                    if (ofsX < 0 && ofsY < 0)
-                    {
-                        y = -(absY - absX);
-                    }
-                    else if (ofsX > 0 && ofsY > 0)
-                    {
-                        y = -(absX - absY);
-                    }
-                }
+            Rectangle uv = Client.Game.UO.Arts.GetArt(graphic).UV;
+            middle = ProjectileFlight.MiddleOf(uv.Width, uv.Height, (x, y) => Client.Game.UO.Arts.PixelCheck(graphic, x, y));
+            _middles[graphic] = middle;
 
-                if (y == 0 && ofsY != ofsX)
-                {
-                    if (ofsY < 0)
-                    {
-                        y = -(absX + absY);
-                    }
-                    else
-                    {
-                        y = absX + absY;
-                    }
-                }
-
-                y /= 2;
-                x += y;
-            }
+            return middle;
         }
     }
 }

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using ClassicUO.Configuration;
+using ClassicUO.Game.Biomes;
 using ClassicUO.Game.Data;
 using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.Lighting;
@@ -34,12 +35,16 @@ namespace ClassicUO.Game.Scenes
         private float _relief;
 
         // What the rain has wet: whether that is drawn this frame, and whether the light map holds its gleam.
-        private readonly SurfaceWetness _wetness = new SurfaceWetness();
-        private readonly Color[] _wetTable = new Color[WorldLightRenderer.MATERIALS];
+        private readonly Color[] _wetTable = new Color[WorldLightRenderer.MATERIALS * WorldLightRenderer.AREAS];
         private bool _drawWet, _gleam;
 
-        // The snow that lies, whether it is drawn this frame, and the fires it melts around.
-        private readonly SnowCover _snow = new SnowCover();
+        // The snow and wet that lie, in each area of the weather around, and the map of where those are.
+        private readonly SettledWeather _settled = new SettledWeather();
+        private readonly Color[] _shares = new Color[WeatherBlend.MAP_SIZE * WeatherBlend.MAP_SIZE];
+        private Texture2D _shareMap;
+        private (int layout, Point corner) _shareMapOf;
+
+        // Whether snow is drawn this frame, and the fires it melts around.
         private readonly Vector4[] _warm = new Vector4[WorldLightRenderer.WARM_PLACES];
         private readonly List<Vector4> _fires = new List<Vector4>();
         private float _sinceFires;
@@ -82,6 +87,8 @@ namespace ClassicUO.Game.Scenes
             _volumeTexture = null;
             _linkTexture?.Dispose();
             _linkTexture = null;
+            _shareMap?.Dispose();
+            _shareMap = null;
             _volume = null;
         }
 
@@ -104,9 +111,8 @@ namespace ClassicUO.Game.Scenes
 
             uint now = Time.Ticks;
             float passed = (now - _weatherCoverAt) / 1000f;
-            WeatherCover weather = _world.CurrentWeatherCover(out bool snow);
-            _weatherCover = SkyAmbient.Ease(_weatherCover, weather, passed);
-            _rainCover = SkyAmbient.Ease(_rainCover, snow ? WeatherCover.None : weather, passed);
+            _weatherCover = SkyAmbient.Ease(_weatherCover, _world.WeatherBlend.Clouds(out float rain), passed);
+            _rainCover = SkyAmbient.Ease(_rainCover, rain, passed);
             _weatherCoverAt = now;
             renderTargets.WantHighRange = on && s.HighRange;
             _compose = on && (_drawSky || renderTargets.IsHighRange);
@@ -139,40 +145,16 @@ namespace ClassicUO.Game.Scenes
         private static bool SnowSettles => ShapeLighting.Instance.Settings.World.SnowSettles && (ProfileManager.CurrentProfile?.SnowSettles ?? true);
 
         /// <summary>
-        /// Where you arrive (you log in, recall, take a gate) the ground is as the weather has left it so
+        /// Lets snow settle or melt and things get wet or dry, and looks for the fires it melts around. Where
+        /// you arrive (you log in, recall, take a gate) or an area comes near, it is as the weather has left it so
         /// far, if that is the biomes': deep in snow it has snowed for a while, or still wet after rain.
         /// </summary>
-        private void ArriveInWeather()
+        private void UpdateSettled()
         {
-            _snow.MoveTo(_world.MapIndex, _world.Player.X, _world.Player.Y);
-            System.DateTime now = System.DateTime.UtcNow;
-
-            if (_world.TryGetPastWeather(now, out _, out _))
-            {
-                PastWeather.Replay(Ago, SnowSettles ? _snow : null, _wetness, MaterialLibrary.Instance.Rules);
-            }
-
-            (WeatherCover, float) Ago(float seconds) => _world.TryGetPastWeather(now.AddSeconds(-seconds), out WeatherCover snow, out float rain) ? (snow, rain) : default;
-        }
-
-        /// <summary>Lets snow settle or melt, and looks for the fires it melts around.</summary>
-        private void UpdateSnow()
-        {
-            MaterialRules rules = MaterialLibrary.Instance.Rules;
-            WeatherCover weather = _world.CurrentWeatherCover(out bool snow);
-
-            if (!SnowSettles)
-            {
-                _snow.Reset(0f);
-
-                return;
-            }
-
-            _snow.MoveTo(_world.MapIndex, _world.Player.X, _world.Player.Y);
-            _snow.Update(snow ? weather : WeatherCover.None, _world.RainAmount(), Time.Delta, rules);
+            _settled.Update(_world.WeatherBlend, _world.MapIndex, _world.Player.X, _world.Player.Y, DateTime.UtcNow, SnowSettles, Time.Delta, MaterialLibrary.Instance.Rules);
             _sinceFires += Time.Delta;
 
-            if (!_snow.Lies || _sinceFires < FIRES_EVERY || _world.Map == null)
+            if (!_settled.SnowLies || _sinceFires < FIRES_EVERY || _world.Map == null)
             {
                 return;
             }
@@ -190,13 +172,48 @@ namespace ClassicUO.Game.Scenes
 
                         if (warmth > 0f && !o.IsDestroyed)
                         {
-                            _fires.Add(SnowCover.WarmFrom(_world.Tiles, x, y, o.Z, warmth));
+                            _fires.Add(SnowFires.WarmFrom(_world.Tiles, x, y, o.Z, warmth));
                         }
                     }
                 }
             }
 
-            _snow.SetFires(_fires);
+            _settled.Fires.SetFires(_fires);
+        }
+
+        // How far over the ground (in tiles down the screen) roofs and treetops in view may stand on tiles out of it,
+        // and how far the line between two areas wanders (WorldLight.fx WANDER).
+        private const int PAST_VIEW = 16;
+
+        /// <summary>Tells the renderer where which weather is. The areas in view, a bit for each.</summary>
+        private int PrepareShares(ref SkyLight light)
+        {
+            WeatherBlend blend = _world.WeatherBlend;
+            Point player = new Point(_world.Player.X, _world.Player.Y);
+            Point a = Camera.ScreenToWorld(Point.Zero);
+            Point b = Camera.ScreenToWorld(new Point(Camera.Bounds.Width, Camera.Bounds.Height));
+            int seen = blend.Within(player.X, player.Y, (Math.Abs(b.X - a.X) + Math.Abs(b.Y - a.Y)) / 88 + PAST_VIEW);
+            light.Area = System.Numerics.BitOperations.TrailingZeroCount(seen);
+
+            if (System.Numerics.BitOperations.IsPow2(seen))
+            {
+                return seen;
+            }
+
+            Point corner = WeatherBlend.MapCorner(player.X, player.Y);
+
+            if (_shareMap == null || _shareMapOf != (blend.Layout, corner))
+            {
+                _shareMap ??= new Texture2D(Client.Game.GraphicsDevice, WeatherBlend.MAP_SIZE, WeatherBlend.MAP_SIZE, false, SurfaceFormat.Color);
+                blend.Fill(_shares, corner);
+                _shareMap.SetData(_shares);
+                _shareMapOf = (blend.Layout, corner);
+            }
+
+            light.Shares = _shareMap;
+            light.ShareOffset = _gridCentre + new Vector2(0.5f - corner.X, 0.5f - corner.Y);
+
+            return seen;
         }
 
         private bool IsUnderground => _world.MapIndex <= 1 && _world.Player.X >= DUNGEONS_X && _world.Player.Y < DUNGEONS_Y;
@@ -265,16 +282,19 @@ namespace ClassicUO.Game.Scenes
             Point offset = ComputeDrawOffset();
             light.PixelOrigin = new Vector2(toArt.M41 + offset.X, toArt.M42 + offset.Y);
 
-            if (SnowSettles && _snow.Lies && !underground && renderTargets.BeginSnow(Client.Game.GraphicsDevice, out Texture2D world))
+            int seen = PrepareShares(ref light);
+            Vector4 depths = default;
+            bool snowLies = SnowSettles && !underground && _settled.FillSnow(seen, profile.SnowLightBuildup / 100f, profile.SnowHeavyBuildup / 100f, out depths);
+
+            if (snowLies && renderTargets.BeginSnow(Client.Game.GraphicsDevice, out Texture2D world))
             {
-                _snow.FillWarm(_warm, _gridCentre);
-                _drawSnow = _worldLight.DrawSnow(light, world, _snow.Depth, _warm);
+                _settled.Fires.FillWarm(_warm, _gridCentre);
+                _drawSnow = _worldLight.DrawSnow(light, world, depths, _warm);
                 Client.Game.GraphicsDevice.SetRenderTarget(renderTargets.LightRenderTarget);
             }
 
-            if (s.WetSurfaces && profile.WetSurfaces && _wetness.IsWet && !underground && _worldLight != null && renderTargets.BeginWet(Client.Game.GraphicsDevice))
+            if (s.WetSurfaces && profile.WetSurfaces && !underground && _settled.FillWet(seen, _wetTable, MaterialLibrary.Instance.Rules) && renderTargets.BeginWet(Client.Game.GraphicsDevice))
             {
-                _wetness.Fill(_wetTable, MaterialLibrary.Instance.Rules);
                 _drawWet = _worldLight.DrawWet(light, _wetTable);
 
                 // A light at part strength blended the old way is dimmed by its alpha, which the gleam needs.

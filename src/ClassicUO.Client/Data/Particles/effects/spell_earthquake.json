@@ -1,18 +1,41 @@
 {
-  "description": "Your Earthquake (sound 0x220 from you): stone spikes that burst out of the ground on every tile the spell hits and sink back within a second, dust and stones thrown up across the whole square, and a glowing line along its edge so you can see its true reach. The 'earthquake' binding's area sizes the square from your Magery: 1 + Magery / 15 tiles each way.",
+  "description": "Your Earthquake (sound 0x220 from you): a rock and a burst of dust thrown out of the ground on every tile the spell hits, all down again within a second, dust and small stones thrown up across the whole square, and a glowing line along its edge so you can see its true reach. The 'earthquake' binding's area sizes the square from your Magery: 1 + Magery / 15 tiles each way.",
   "duration": 2.2,
   "emitters": [
     {
-      "name": "spikes",
-      "texture": "stalagmite",
-      "frames": 2,
-      "frameMode": "random",
+      "name": "rocks",
+      "texture": "rock1",
       "blend": "alpha",
+      "fade": "dither",
       "burst": [1],
-      "life": [1],
-      "spawn": { "shape": "tiles", "z": [2.75] },
-      "riseOverLife": [[0, 0], [0.12, 1], [0.8, 1], [1, 0]],
-      "depthBias": -0.3
+      "life": [0.8, 1],
+      "spawn": { "shape": "tiles", "z": [0, 1] },
+      "velocity": { "speed": [0.2, 1.2], "up": [24, 46] },
+      "gravity": 130,
+      "size": [0.4, 0.85],
+      "rotation": [0, 360],
+      "spin": [-240, 240],
+      "alphaOverLife": [[0, 1], [0.75, 1], [1, 0]],
+      "collision": { "bounce": 0.25, "friction": 0.6 },
+      "depthBias": -0.05
+    },
+    {
+      "name": "burst",
+      "texture": "soft16",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [3],
+      "life": [0.4, 0.7],
+      "spawn": { "shape": "tiles", "z": [0, 2] },
+      "velocity": { "speed": [0.2, 0.8], "up": [8, 18] },
+      "drag": 2,
+      "size": [0.8, 1.2],
+      "sizeOverLife": [[0, 0.4], [1, 1.6]],
+      "color": [
+        { "t": 0, "c": "#a89878" },
+        { "t": 1, "c": "#5a4a3800" }
+      ],
+      "depthBias": -0.05
     },
     {
       "name": "dust",

@@ -4843,7 +4843,10 @@ namespace ClassicUO.Network
 
                 if (string.IsNullOrEmpty(entity.Name))
                 {
-                    entity.Name = name;
+                    // "the remains of ..." comes as the text of a click's answer, with no name beside it
+                    entity.Name = string.IsNullOrEmpty(name) && type == MessageType.Label && entity is Item { IsCorpse: true }
+                        ? text
+                        : name;
                 }
             }
             else

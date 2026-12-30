@@ -265,8 +265,6 @@ namespace ClassicUO.Game.Managers
                 return false;
             }
 
-            NameplateTools.OnTargeted(entity);
-
             NetClient.Socket.Send_TargetObject(
                 entity,
                 entity.Graphic,
@@ -385,8 +383,6 @@ namespace ClassicUO.Game.Managers
 
                         if (TargetingState != CursorTarget.SetTargetClientSide)
                         {
-                            NameplateTools.OnTargeted(entity);
-
                             _lastDataBuffer[0] = 0x6C;
 
                             _lastDataBuffer[1] = 0x00;

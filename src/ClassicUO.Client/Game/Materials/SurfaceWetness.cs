@@ -17,36 +17,16 @@ namespace ClassicUO.Game.Materials
         private const float LIGHT_WETS = 0.45f;
         private const float LIGHT_SOAKS = 0.35f;
 
-        // A step further than this, in tiles, is a journey: the rain there is another.
-        internal const int JOURNEY = 64;
-
         // Under this nothing shows.
         private const float DRY = 0.004f;
 
         private readonly float[] _wet = new float[MaterialNames.COUNT];
-        private int _map = -1, _x, _y;
 
         /// <summary>Whether anything is wet enough to show.</summary>
         public bool IsWet { get; private set; }
 
         /// <summary>How wet things of <paramref name="material"/> are out in the open, 0..1.</summary>
         public float this[TileMaterial material] => _wet[(int)material];
-
-        /// <summary>Says where the player is: far from where they were, all is dry until it has rained on them there.</summary>
-        /// <returns>Whether it is a journey: you arrive somewhere else, or for the first time.</returns>
-        public bool MoveTo(int map, int x, int y)
-        {
-            bool journey = map != _map || Math.Max(Math.Abs(x - _x), Math.Abs(y - _y)) > JOURNEY;
-
-            if (journey)
-            {
-                Reset(0f);
-            }
-
-            (_map, _x, _y) = (map, x, y);
-
-            return journey;
-        }
 
         /// <summary>Makes everything as wet as <paramref name="wet"/>.</summary>
         public void Reset(float wet)
@@ -73,10 +53,10 @@ namespace ClassicUO.Game.Materials
         }
 
         /// <summary>
-        /// The renderer's table (WorldLightRenderer.DrawWet): for each material how much darker it is
+        /// Its row in the renderer's table (WorldLightRenderer.DrawWet): for each material how much darker it is
         /// now (red), how much it gleams (green) and how sharply (blue).
         /// </summary>
-        public void Fill(Color[] table, MaterialRules rules)
+        public void Fill(Span<Color> table, MaterialRules rules)
         {
             for (int i = 0; i < table.Length; i++)
             {

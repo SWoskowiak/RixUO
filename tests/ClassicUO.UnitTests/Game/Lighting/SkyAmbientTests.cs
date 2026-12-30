@@ -126,12 +126,12 @@ namespace ClassicUO.UnitTests.Game.Lighting
         [Fact]
         public void CloudsGatherOverSomeSecondsAndClearAgain()
         {
-            float cover = SkyAmbient.Ease(0f, WeatherCover.Heavy, 1f);
+            float cover = SkyAmbient.Ease(0f, (float)WeatherCover.Heavy, 1f);
             cover.Should().BeInRange(0.1f, 1f);
             SkyAmbient.Cut(Settings, 0f, cover).Should().BeInRange(0.01f, 0.24f);
 
-            SkyAmbient.Ease(cover, WeatherCover.Heavy, 60f).Should().Be(2f);
-            SkyAmbient.Ease(cover, WeatherCover.None, 60f).Should().Be(0f);
+            SkyAmbient.Ease(cover, (float)WeatherCover.Heavy, 60f).Should().Be(2f);
+            SkyAmbient.Ease(cover, (float)WeatherCover.None, 60f).Should().Be(0f);
         }
 
         [Theory]

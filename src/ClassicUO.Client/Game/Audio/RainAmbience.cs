@@ -103,9 +103,10 @@ namespace ClassicUO.Game.Audio
         }
 
         /// <param name="amount">How much it rains (see <see cref="RainAmount"/>); 0 fades the sound out.</param>
+        /// <param name="share">How much of that is heard, 0..1: less near the edge of the rain.</param>
         /// <param name="indoors">The player is under a roof or ceiling.</param>
         /// <param name="masterVolume">The player's sound volume, 0..1; 0 stops at once.</param>
-        public void Update(float amount, bool indoors, float masterVolume, float dt)
+        public void Update(float amount, float share, bool indoors, float masterVolume, float dt)
         {
             if (masterVolume <= 0f)
             {
@@ -126,7 +127,7 @@ namespace ClassicUO.Game.Audio
 
             CheckSettings(dt);
 
-            _mixer.TargetLevel = _settings.VolumeFor(amount);
+            _mixer.TargetLevel = _settings.VolumeFor(amount) * Math.Clamp(share, 0f, 1f);
             _mixer.MasterVolume = Math.Clamp(masterVolume, 0f, 1f);
             _mixer.Indoors = indoors;
 
