@@ -1,62 +1,56 @@
-<p align="center">
-    <img src="https://i.imgur.com/CgpwyIQ.png" width="190" height="200" >
-</p>
-
-An open source implementation of the Ultima Online Classic Client.
-
-Individuals/hobbyists: support continued maintenance and development via the monthly Patreon:
-<br>&nbsp;&nbsp;[![Patreon](https://raw.githubusercontent.com/wiki/ocornut/imgui/web/patreon_02.png)](http://www.patreon.com/classicuo)
-
-Individuals/hobbyists: support continued maintenance and development via PayPal:
-<br>&nbsp;&nbsp;[![PayPal](https://www.paypalobjects.com/en_US/i/btn/btn_donate_LG.gif)](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=9ZWJBY6MS99D8)
-
-<a href="https://discord.gg/VdyCpjQ">
-<img src="https://img.shields.io/discord/458277173208547350.svg?logo=discord"
-alt="chat on Discord"></a>
-
 [![Build-Test](https://github.com/SWoskowiak/RixUO/actions/workflows/build-test.yml/badge.svg)](https://github.com/SWoskowiak/RixUO/actions/workflows/build-test.yml)
 [![Release](https://github.com/SWoskowiak/RixUO/actions/workflows/release.yml/badge.svg)](https://github.com/SWoskowiak/RixUO/releases/latest)
-
-# Introduction
-ClassicUO is an open source implementation of the Ultima Online Classic Client. This client is intended to emulate all standard client versions and is primarily tested against Ultima Online free shards.
-
-The client is currently under heavy development but is functional. The code is based on the [FNA-XNA](https://fna-xna.github.io/) framework. C# is chosen because there is a large community of developers working on Ultima Online server emulators in C#, because FNA-XNA exists and seems reasonably suitable for creating this type of game.
-
-![screenshot_2020-07-06_12-29-02](https://user-images.githubusercontent.com/20810422/208747312-04f6782f-3dc8-4951-b0a0-73d2305bbfca.png)
-
-
-ClassicUO is natively cross platform and supports:
-* Browser [Chrome]
-* Windows [DirectX 11, OpenGL, Vulkan]
-* Linux   [OpenGL, Vulkan]
-* macOS   [Metal, OpenGL, MoltenVK]
 
 # RixUO
 RixUO is a fork of ClassicUO. Its Windows, Linux and macOS builds are on the [release page](https://github.com/SWoskowiak/RixUO/releases/latest).
 Extract them into a folder of their own: the ClassicUO launcher installs and updates the original client, not this one.
 
-This is mostly aided in development in-tadem with AI tooling for coding. No AI was utilized for art or sound generation which I am against. I also am a developer of 15 years so this is not exactly vibe coded from nothing.
+This is mostly aided in development in-tadem with AI tooling for coding. No AI was utilized for art or sound generation, which I am against. I also am a developer of 15 years so this is not exactly vibe coded from nothing.
 
 This client adds the following features:
 
-* Dynamic 3D-style Lighting System - Lights mostly follow the shape of the world
-    * Day-Night lighting and shadows
+**Dynamic Lighting**
+- Torches, lamps, windows and spells light walls, roofs and terrain by their shape
+- Moving sun and moon with shadows from buildings, trees and characters
+- Separate brightness settings for day and night
 
-* Enhanced Weather effects
-    * Rain
-        * light/heavy rain - cozy rain ambience when indoors
-    * Snow
-        * light/heavy snow - snow lightly sticks to the ground 
+**Weather**
+- Light and heavy rain and snow, with rain sounds that soften indoors
+- Wet surfaces in the rain!
+- Snow builds up on the ground, roofs and treetops, and melts around forges and campfires etc.! 
 
-* Enhanced nameplates
-    * more game friendly health bars and names displayed
-    * quick options for skinning and cutting hides (provided you have the required items on you)
+**Biomes**
+- 13 biomes across the map, from arctic to desert, each with its own weather
+- Everyone sees the same weather in the same place, with no server changes needed
+
+**Effects**
+- New particle effects for spells, fires, forges, chimneys and moongates
+    - NOTE: Most of these effects are a WIP! You can toggle them off by category if you find them annoying. 
+
+**Nameplates**
+- Cleaner names and health bars
+- Quick buttons to shear sheep, skin corpses and cut hides
+
+**Fixes**
+- More accurate clicking on items, (spider's silk is much easier to select)
+- Multiple tile layering issues in ClassicUO fixed 
+- Better linux support with fixes around case-sensitive file name loading
+
+Most the above are _optional_ with the ability to toggle parts of them on and off or disable completely.
 
 The login screen says when there is a newer build. To turn that off, set `"check_for_updates": false` in `settings.json`.
 
 The builds are not code-signed, so Windows may show a warning the first time.
 
 If you wish to support this project in anyway please send it to the classicUO team as this is entirely based off their efforts. 
+
+ClassicUO team patreon
+<br>&nbsp;&nbsp;[![Patreon](https://raw.githubusercontent.com/wiki/ocornut/imgui/web/patreon_02.png)](http://www.patreon.com/classicuo)
+
+ClassicUO team paypal
+<br>&nbsp;&nbsp;[![PayPal](https://www.paypalobjects.com/en_US/i/btn/btn_donate_LG.gif)](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=9ZWJBY6MS99D8)
+
+
 
 ## Linux
 1. Extract `RixUO-<version>-linux-x64.zip`.
@@ -84,19 +78,6 @@ If you wish to support this project in anyway please send it to the classicUO te
 
 Or visit the [ClassicUO Website](https://www.classicuo.eu/)
 
-# How to generate a release build
-```
-git clone --recursive https://github.com/ClassicUO/ClassicUO.git
-cd ClassicUO/scripts
-bash build-naot.sh
-```
-Binaries available in `bin/dist` folder
-> [!WARNING] 
-> To execute .sh scripts on Windows, use Git Bash which can be installed with Git itself: https://git-scm.com/download/win
-
-# Contribute
-Everyone is welcome to contribute! The GitHub issues and project tracker are kept up to date with tasks that need work.
-
 # Legal
 The code itself has been written using the following projects as a reference:
 
@@ -108,7 +89,7 @@ The code itself has been written using the following projects as a reference:
 Backend:
 * [FNA](https://github.com/FNA-XNA/FNA)
 
-This work is released under the BSD 4 license. This project does not distribute any copyrighted game assets. In order to run this client you'll need to legally obtain a copy of the Ultima Online Classic Client.
-Using a custom client to connect to official UO servers is strictly forbidden. We do not assume any responsibility of the usage of this client.
+This work is released under the BSD 4 license. In order to run this client you'll need to legally obtain a copy of the Ultima Online Classic Client.
+Using a custom client to connect to official UO servers is strictly forbidden. I do not assume any responsibility of the usage of this client.
 
 Ultima Online(R) © 2024 Electronic Arts Inc. All Rights Reserved.
