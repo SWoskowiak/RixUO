@@ -47,6 +47,13 @@ namespace ClassicUO
 
             DllMap.Init();
 
+            if (Array.IndexOf(args, StartupCheck.ARGUMENT) >= 0)
+            {
+                StartupCheck.Run();
+
+                return;
+            }
+
             CUOEnviroment.GameThread = Thread.CurrentThread;
             CUOEnviroment.GameThread.Name = "CUO_MAIN_THREAD";
 #if !DEBUG
@@ -103,7 +110,7 @@ namespace ClassicUO
             Environment.SetEnvironmentVariable("FNA3D_BACKBUFFER_SCALE_NEAREST", "1");
             Environment.SetEnvironmentVariable("FNA3D_OPENGL_FORCE_COMPATIBILITY_PROFILE", "1");
             Environment.SetEnvironmentVariable(SDL.SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
-            Environment.SetEnvironmentVariable("PATH", Environment.GetEnvironmentVariable("PATH") + ";" + Path.Combine(CUOEnviroment.ExecutablePath, "Data", "Plugins"));
+            Environment.SetEnvironmentVariable("PATH", Environment.GetEnvironmentVariable("PATH") + Path.PathSeparator + Path.Combine(CUOEnviroment.ExecutablePath, "Data", "Plugins"));
 
             string globalSettingsPath = Settings.GetSettingsFilepath();
 
@@ -214,6 +221,11 @@ namespace ClassicUO
                         Environment.SetEnvironmentVariable("FNA3D_FORCE_DRIVER", "Vulkan");
 
                         break;
+                }
+
+                if (Settings.GlobalSettings.CheckForUpdates)
+                {
+                    UpdateCheck.Start(CUOEnviroment.Version);
                 }
 
                 Client.Run(pluginHost);

@@ -210,7 +210,7 @@ namespace ClassicUO.Game.Managers
                         break;
 
                     // A click's name would only repeat the one already floating there
-                    if (type == MessageType.Label && string.Equals(text, parent.NameplateText, StringComparison.OrdinalIgnoreCase))
+                    if (type == MessageType.Label && parent.IsOnNameplate(text))
                         break;
 
                     TextObject msg = CreateMessage

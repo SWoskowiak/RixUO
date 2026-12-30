@@ -70,6 +70,9 @@ namespace ClassicUO.Game.Scenes
         private Vector4[] _dynamicWorlds = Array.Empty<Vector4>();
         private ParticleInstance[] _uncovered = Array.Empty<ParticleInstance>();
 
+        // With ClassicUO lighting: its fixed shadow under everyone.
+        private static readonly ShadowSettings _classicShadows = new ShadowSettings { Enabled = false };
+
         // This frame's classic lights, handed to shape lighting next frame (it draws with the world).
         private readonly List<Vector4> _shapeFeed = new List<Vector4>();
         private readonly List<(float Strength, float Ceiling)> _shapeFeedStrength = new List<(float Strength, float Ceiling)>();
@@ -109,7 +112,7 @@ namespace ClassicUO.Game.Scenes
             ObjectShadows shadows = ObjectShadows.Instance;
             Profile profile = ProfileManager.CurrentProfile;
             float clear = _drawSky ? 1f - SkyAmbient.ShadowCut(shapes.Settings.World, _weatherCover) : 1f;
-            shadows.BeginFrame(shapes.Settings.Shadows, Daylight(), profile.UseTimeOfDay ? profile.TimeOfDay : null, PrepareSunShade(batcher), clear);
+            shadows.BeginFrame(DynamicLighting ? shapes.Settings.Shadows : _classicShadows, Daylight(), profile.FixedHour, PrepareSunShade(batcher), clear);
 
             // Dynamic lights from particle effects. At night they join the normal light map; in
             // daylight they are drawn alone and composited as world * (1 + light), which is exactly
@@ -130,7 +133,7 @@ namespace ClassicUO.Game.Scenes
             InitializeRenderTargets(renderTargets, daylightGlow);
             _lightPass = dark ? LightPass.Dark : _drawSky ? LightPass.Day : daylightGlow ? LightPass.DaylightGlow : LightPass.None;
 
-            _writeWorldInfo = _lightPass != LightPass.None && (WallsStopLightSetting || _shapeLights || _drawSky) && renderTargets.WorldInfoRenderTarget != null;
+            _writeWorldInfo = _lightPass != LightPass.None && DynamicLighting && (WallsStopLightSetting || _shapeLights || _drawSky) && renderTargets.WorldInfoRenderTarget != null;
             _gridCentre = new Vector2(_world.Player.X, _world.Player.Y);
             batcher.SetWorldGrid(_gridCentre, LIGHT_GRID);
 
@@ -143,7 +146,7 @@ namespace ClassicUO.Game.Scenes
             }
 
             // With relief on, round things are shaded with everything else.
-            shapes.BeginFrame(!(_shapeLights && _relief > 0f), Vector3.Dot(AmbientLight(), new Vector3(1f / 3f)));
+            shapes.BeginFrame(DynamicLighting && !(_shapeLights && _relief > 0f), Vector3.Dot(AmbientLight(), new Vector3(1f / 3f)));
 
             for (int i = 0; i < _shapeFeed.Count; i++)
             {
@@ -190,16 +193,24 @@ namespace ClassicUO.Game.Scenes
         /// </summary>
         private Vector3 AmbientLight()
         {
-            float darker = ProfileManager.CurrentProfile.UseDarkNights ? 0.04f : 0f;
+            if (!DynamicLighting)
+            {
+                return new Vector3(_world.Light.IsometricLevel - (ProfileManager.CurrentProfile.DarkNightsOn ? 0.04f : 0f));
+            }
 
-            return _drawSky && !IsUnderground
-                ? SkyAmbient.At(ShapeLighting.Instance.Settings.World, _world.Light.SkyLevel - darker, _world.Light.PersonalLevel - darker, Daylight(), _rainCover)
-                : new Vector3(_world.Light.IsometricLevel - darker);
+            if (IsUnderground)
+            {
+                return new Vector3(_world.Light.IsometricLevel);
+            }
+
+            return _drawSky
+                ? SkyAmbient.At(ShapeLighting.Instance.Settings.World, _world.Light.SkyLevel, _world.Light.PersonalLevel, Daylight(), _rainCover, SkyStrength)
+                : new Vector3(Math.Max(_world.Light.SkyLevel * SkyStrength, _world.Light.PersonalLevel));
         }
 
         /// <summary>The light everywhere when the world is drawn fully lit, less by day under rain.</summary>
         private Vector3 FullLight() =>
-            IsUnderground ? Vector3.One : SkyAmbient.FullDay(ShapeLighting.Instance.Settings.World, Daylight(), _rainCover);
+            IsUnderground ? Vector3.One : SkyAmbient.FullDay(ShapeLighting.Instance.Settings.World, Daylight(), _rainCover, SkyStrength, _world.Light.PersonalLevel);
 
         /// <summary>After the world: draws this frame's lights into the light map.</summary>
         private void DrawLightMap(UltimaBatcher2D batcher, ref Matrix matrix, RenderTargets renderTargets)
@@ -254,6 +265,39 @@ namespace ClassicUO.Game.Scenes
             DrawDynamicLights(ref matrix, occlude);
         }
 
+        /// <summary>The lights as ClassicUO draws them: their sprites added to one flat light level.</summary>
+        private void DrawClassicLights(UltimaBatcher2D batcher, ref Matrix matrix)
+        {
+            _drawnLights.Clear();
+            batcher.Begin(null, matrix);
+            batcher.SetBlendState(BlendState.Additive);
+
+            for (int i = 0; i < _lightCount; i++)
+            {
+                ref LightData l = ref _lights[i];
+                ref readonly var info = ref Client.Game.UO.Lights.GetLight(l.ID);
+
+                if (info.Texture == null)
+                {
+                    continue;
+                }
+
+                var position = new Vector2(l.DrawX - info.UV.Width * 0.5f, l.DrawY - info.UV.Height * 0.5f);
+                batcher.Draw(info.Texture, position, info.UV, LightHue(l, 1f), 0f);
+                _drawnLights.Add(new DrawnLight(l.TileX, l.TileY, l.TileZ, l.OnWall, l.IsWindow, l.WorldX, l.WorldY, l.TileZ, info.UV.Width * 0.5f, 1f, l.Ceiling));
+            }
+
+            batcher.SetBlendState(null);
+            batcher.End();
+        }
+
+        private static Vector3 LightHue(in LightData l, float strength) => new Vector3
+        (
+            l.Color,
+            l.Color <= 1 ? ShaderHueTranslator.SHADER_NONE : l.IsHue ? ShaderHueTranslator.SHADER_HUED : ShaderHueTranslator.SHADER_LIGHTS,
+            strength
+        );
+
         private void DrawDarkLights(UltimaBatcher2D batcher, ref Matrix matrix, RenderTargets renderTargets)
         {
             GraphicsDevice device = batcher.GraphicsDevice;
@@ -262,6 +306,13 @@ namespace ClassicUO.Game.Scenes
             if (!UseAltLights)
             {
                 device.Clear(ClearOptions.Target, new Vector4(AmbientLight(), 1f), 0f, 0);
+            }
+
+            if (!DynamicLighting)
+            {
+                DrawClassicLights(batcher, ref matrix);
+
+                return;
             }
 
             ShapeLighting shapes = ShapeLighting.Instance;
@@ -344,8 +395,6 @@ namespace ClassicUO.Game.Scenes
                 batcher.SetLightOcclusion(_occlusion);
             }
 
-            Vector3 hue = Vector3.Zero;
-
             for (int i = 0; i < _lightCount; i++)
             {
                 ref LightData l = ref _lights[i];
@@ -363,15 +412,7 @@ namespace ClassicUO.Game.Scenes
 
                 ref readonly var lightInfo = ref Client.Game.UO.Lights.GetLight(l.ID);
 
-                hue.X = l.Color;
-                hue.Y =
-                    hue.X > 1.0f
-                        ? l.IsHue
-                            ? ShaderHueTranslator.SHADER_HUED
-                            : ShaderHueTranslator.SHADER_LIGHTS
-                        : ShaderHueTranslator.SHADER_NONE;
-                hue.Z = l.Strength;
-
+                Vector3 hue = LightHue(l, l.Strength);
                 float z = l.TileZ + (l.Carried ? carriedHeight : lightHeight);
 
                 if (occlude)

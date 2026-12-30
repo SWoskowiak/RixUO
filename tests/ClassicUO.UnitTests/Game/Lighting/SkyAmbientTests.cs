@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
+using ClassicUO.Configuration;
 using ClassicUO.Game;
 using ClassicUO.Game.Lighting;
 using ClassicUO.Game.Particles;
@@ -54,6 +55,36 @@ namespace ClassicUO.UnitTests.Game.Lighting
         {
             At(2f, personal: 0.6f).Should().Be(new Vector3(0.6f));
             SkyAmbient.FullDay(Settings, 0f, 2f).Should().Be(Vector3.One);
+        }
+
+        [Theory]
+        [InlineData(0.1f)]
+        [InlineData(0.5f)]
+        [InlineData(2f)]
+        public void TheOptionsScaleSunAndMoonAlike(float strength)
+        {
+            (SkyAmbient.At(Settings, NIGHT, 0f, 0f, 2f, strength) - At(2f) * strength).Length().Should().BeLessThan(0.0001f);
+            SkyAmbient.FullDay(Settings, 1f, 2f, strength).X.Should().BeApproximately(SkyAmbient.FullDay(Settings, 1f, 2f).X * strength, 0.0001f);
+
+            // No step between dusk and full day.
+            SkyAmbient.At(Settings, 1f, 0f, 1f, 0f, strength).X.Should().BeApproximately(SkyAmbient.FullDay(Settings, 1f, 0f, strength).X, 0.0001f);
+        }
+
+        [Fact]
+        public void TheOptionsTakeNothingFromNightSight()
+        {
+            SkyAmbient.At(Settings, NIGHT, 0.6f, 0f, 0f, 0.1f).Should().Be(new Vector3(0.6f));
+            SkyAmbient.FullDay(Settings, 0f, 0f, 0.1f, 0.8f).Should().Be(Vector3.One);
+            SkyAmbient.FullDay(Settings, 1f, 0f, 0.1f, 0.8f).Should().Be(new Vector3(0.8f), "a day turned down is seen by it too");
+            SkyAmbient.FullDay(Settings, 1f, 2f, 1f, 0.9f).Should().Be(SkyAmbient.FullDay(Settings, 1f, 2f), "at 1 all is as without the option");
+        }
+
+        [Fact]
+        public void TheStrengthStaysInItsRange()
+        {
+            SkyAmbient.Strength(null).Should().Be(1f);
+            SkyAmbient.Strength(new Profile { GlobalIllumination = 0f }).Should().Be(SkyAmbient.MIN_STRENGTH);
+            SkyAmbient.Strength(new Profile { GlobalIllumination = 50f }).Should().Be(SkyAmbient.MAX_STRENGTH);
         }
 
         [Fact]

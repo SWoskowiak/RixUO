@@ -1,0 +1,118 @@
+name: Release
+
+# Actions > Release > Run workflow, and choose what to raise:
+#   patch  1.2.3 -> 1.2.4  fixes
+#   minor  1.2.3 -> 1.3.0  new features
+#   major  1.2.3 -> 2.0.0  big or breaking changes
+# The last v* tag is the current version, so there is no number to edit in the source. This tests and
+# builds main, and only if all of that worked, tags it and publishes the zips.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the version to raise
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+concurrency:
+  group: release
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Work out the next version
+        id: next
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Releases are made from main, not from $GITHUB_REF_NAME."
+            exit 1
+          fi
+
+          last=$(git tag --list | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+
+          if [ -z "$last" ]; then
+            next=1.0.0
+          elif [ "$(git rev-parse "$last^{commit}")" = "$(git rev-parse HEAD)" ]; then
+            echo "::error::Nothing has changed since $last."
+            exit 1
+          else
+            IFS=. read -r major minor patch <<< "${last#v}"
+            case "$BUMP" in
+              major) next=$((major + 1)).0.0 ;;
+              minor) next=$major.$((minor + 1)).0 ;;
+              patch) next=$major.$minor.$((patch + 1)) ;;
+              *)     echo "::error::Unknown bump '$BUMP'."; exit 1 ;;
+            esac
+          fi
+
+          echo "version=$next" >> "$GITHUB_OUTPUT"
+          echo "**${last:-first release} → $next**" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: version
+    uses: ./.github/workflows/build-test.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v5
+        with:
+          path: files
+          pattern: RixUO-${{ needs.version.outputs.version }}-*
+          merge-multiple: true
+
+      - name: Write release notes
+        run: |
+          last=$(git tag --list | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+
+          {
+            if [ -n "$last" ]; then
+              echo "## Changes since $last"
+              git log --first-parent --max-count=100 --format='- %s' "$last..HEAD"
+            else
+              echo "The first RixUO release."
+            fi
+            echo
+            echo "These builds are not signed, so Windows may show a warning the first time."
+          } > notes.md
+
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      # The client reads version.txt from the latest release to tell people about a newer version
+      # (src/ClassicUO.Client/Network/UpdateCheck.cs).
+      - name: Tag and publish
+        run: |
+          echo "$VERSION" > files/version.txt
+          gh release create "v$VERSION" files/RixUO-$VERSION-*.zip files/version.txt \
+            --target "$GITHUB_SHA" --title "RixUO $VERSION" --notes-file notes.md --latest

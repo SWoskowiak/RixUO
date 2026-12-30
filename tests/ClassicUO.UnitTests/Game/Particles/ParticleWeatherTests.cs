@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
+using ClassicUO.Configuration;
+using ClassicUO.Game.Audio;
 using System.Collections.Generic;
 using System.Linq;
 using ClassicUO.Game;
@@ -281,6 +283,32 @@ namespace ClassicUO.UnitTests.Game.Particles
 
             weather.Resolve(WeatherPreview.RainLight, WeatherType.WT_RAIN, 10, 40, out hide, out _).Should().BeNull("that effect is missing");
             hide.Should().BeTrue("a preview never falls back to the server's weather");
+        }
+
+        [Fact]
+        public void ClassicWeatherIsTheServersWithoutParticlesOrDimming()
+        {
+            var (weather, _) = CreateWeather(ParticleWeather.RAIN_HEAVY);
+
+            weather.Resolve(WeatherPreview.Classic, WeatherType.WT_RAIN, 70, 40, out bool hide, out _).Should().BeNull();
+            hide.Should().BeFalse("the old lines are drawn");
+            weather.Cover(WeatherPreview.Classic, WeatherType.WT_RAIN, 70, 40, out _).Should().Be(WeatherCover.None);
+            RainAmbience.RainAmount(WeatherPreview.Classic, WeatherType.WT_RAIN, 70, 40).Should().Be(1f, "it still sounds");
+        }
+
+        [Fact]
+        public void TheOptionsPickTheWeather()
+        {
+            var profile = new Profile();
+            ParticleWeather.Choice(profile).Should().Be(WeatherPreview.Server);
+
+            profile.WeatherPreview = 5;
+            ParticleWeather.Choice(profile).Should().Be(WeatherPreview.SnowHeavy);
+
+            profile.WeatherSystem = 1;
+            ParticleWeather.Choice(profile).Should().Be(WeatherPreview.Classic, "a fixed weather is the RixUO system's");
+
+            ParticleWeather.Choice(new Profile { WeatherPreview = 99 }).Should().Be(WeatherPreview.SnowHeavy, "never the classic one by a bad number");
         }
 
         [Fact]

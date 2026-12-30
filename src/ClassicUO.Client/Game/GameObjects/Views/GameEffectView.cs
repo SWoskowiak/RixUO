@@ -252,7 +252,7 @@ namespace ClassicUO.Game.GameObjects
 
             // Bound effects carry their own light that follows the sprite; the tiledata light
             // would sit on the caster instead.
-            if (data.IsLight && Source != null && ParticleBinding == null)
+            if (data.IsLight && Source != null && (ParticleBinding == null || !World.Particles.GivesLight))
             {
                 Client.Game.GetScene<GameScene>().AddLight(Source, Source, posX + 22, posY + 22);
             }

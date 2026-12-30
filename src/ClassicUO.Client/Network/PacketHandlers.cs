@@ -920,15 +920,9 @@ namespace ClassicUO.Network
             world.RangeSize.X = x;
             world.RangeSize.Y = y;
 
-            if (
-                ProfileManager.CurrentProfile != null
-                && ProfileManager.CurrentProfile.UseCustomLightLevel
-            )
+            if (ProfileManager.CurrentProfile != null && ProfileManager.CurrentProfile.CustomLightLevelOn)
             {
-                world.Light.Overall =
-                    ProfileManager.CurrentProfile.LightLevelType == 1
-                        ? Math.Min(world.Light.Overall, ProfileManager.CurrentProfile.LightLevel)
-                        : ProfileManager.CurrentProfile.LightLevel;
+                world.Light.Overall = LightLevels.Overall(ProfileManager.CurrentProfile, world.Light.Overall);
             }
 
             Client.Game.Audio.UpdateCurrentMusicVolume();
@@ -2172,10 +2166,7 @@ namespace ClassicUO.Network
 
                 world.Light.RealPersonal = level;
 
-                if (!ProfileManager.CurrentProfile.UseCustomLightLevel)
-                {
-                    world.Light.Personal = level;
-                }
+                world.Light.Personal = LightLevels.Personal(ProfileManager.CurrentProfile, level);
             }
         }
 
@@ -2195,16 +2186,7 @@ namespace ClassicUO.Network
 
             world.Light.RealOverall = level;
 
-            if (
-                !ProfileManager.CurrentProfile.UseCustomLightLevel
-                || ProfileManager.CurrentProfile.LightLevelType == 1
-            )
-            {
-                world.Light.Overall =
-                    ProfileManager.CurrentProfile.LightLevelType == 1
-                        ? Math.Min(level, ProfileManager.CurrentProfile.LightLevel)
-                        : level;
-            }
+            world.Light.Overall = LightLevels.Overall(ProfileManager.CurrentProfile, level);
         }
 
         private static void PlaySoundEffect(World world, ref StackDataReader p)

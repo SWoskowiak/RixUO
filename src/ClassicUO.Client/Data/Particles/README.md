@@ -28,6 +28,21 @@ Files may contain `//` comments, but the editor's forms rewrite a file without t
 | `-particlereload` | Reload now |
 | `-particlestats` | Show particle counts, the data folder and current warnings |
 
+## Names and the options
+
+**Options → Video → Particle FX** turns effects off by kind, and an effect's kind is the start of its name:
+
+| Name | Option |
+|---|---|
+| `spell_*` | Spell effect particles: spells, their fields and the auras of buffs |
+| `arrow_*`, `combat_*` | Physical Combat FX: blows and shots without magic |
+| `weather_*` | None: weather has its own options (see Weather) |
+| anything else | Static effect particles: forges, torches, moongates |
+
+A binding goes by its `attach` effect, or by its `impact` if it has none. With an effect turned off, the game's own sprite and light show in its place, even where the binding hides them. The particle editor's ▶ Play plays effects of any kind, but not auras of a kind that is off.
+
+With **ClassicUO** picked as the lighting system, effects still show but give no light: objects keep the client's own.
+
 ## Units
 
 - **x/y:** tiles, and tiles per second.
@@ -137,7 +152,7 @@ The server's density (0-70) also scales how much of the effect you see. Each eff
 
 Rain and snow land on roofs. When you go indoors and the client hides the roofs and upper floors, every colliding particle above a hidden surface is removed, including flakes already lying on the roof, so nothing falls into or hangs over the cut-away building. Particles without collision ignore roofs. While one of these effects shows the weather, the old blue lines and white squares are hidden; the server's messages, timers and thunder or wind sounds stay. If an effect file is missing, that weather falls back to the old drawing.
 
-**Options → Video → Weather preview** replaces the server's weather locally: server weather, no weather, or light/heavy rain or snow. In the editor, ▶ Play on an effect with a `view` emitter shows it as the weather until ■ Stop; saved edits apply while it runs.
+**Options → Video → Weather** picks the weather system. *RixUO Weather* shows these effects, for the server's weather or for a fixed one of your choice (none, light or heavy rain or snow). *ClassicUO Weather* shows the server's weather with the old lines and flakes, which neither dim the world nor soften its shadows. In the editor, ▶ Play on an effect with a `view` emitter shows it as the weather until ■ Stop; saved edits apply while it runs.
 
 ## Bindings
 
@@ -181,13 +196,13 @@ Magery only. Every effect is layered on top of the classic sprite. Graphics and 
 | Harm, Mind Blast | 0x374A + 0x1F1 or 0x0FC, 0x213 | violet |
 | Mana Drain, Mana Vampire | 0x374A or 0x3789 + 0x1F8, 0x374A + 0x1F9 | deep blue spirals |
 | Magic Arrow, Energy Bolt | moving 0x36E4, 0x379F | trails and impacts |
-| Fireball, Meteor Swarm | moving 0x36D4, Meteor with 0x160 | `fireball_*`, `meteor_impact` |
+| Fireball, Meteor Swarm | moving 0x36D4, Meteor with 0x160 | `spell_fireball_*`, `spell_meteor_impact` |
 | Explosion, Flame Strike | 0x36BD, 0x3709 | fire |
-| Lightning, Chain Lightning | 0x4E20 | `lightning_strike` |
+| Lightning, Chain Lightning | 0x4E20 | `spell_lightning_strike` |
 | Recall, Gate Travel | sound 0x1FC, 0x20E | blue-white swirl |
 | Teleport, Mark | 0x376A + 0x1FE, 0x3779 + 0x1FA | blue-white swirl |
 | Magic Lock, Unlock, Telekinesis, Magic Trap, Remove Trap, Wall of Stone | 0x376A + 0x1FA / 0x1FF / 0x1F5 / 0x1EF / 0x1F0 / 0x1F6 | small effects on the target |
-| Fire, Poison, Paralyze and Energy Field | items 0x398C/0x3996, 0x3915/0x3922, 0x3967/0x3979, 0x3946/0x3956 | `field_*` while the field stands |
+| Fire, Poison, Paralyze and Energy Field | items 0x398C/0x3996, 0x3915/0x3922, 0x3967/0x3979, 0x3946/0x3956 | `spell_*_field` while the field stands |
 | Moongates | items 0xF6C, 0xDDA | `moongate`, `moongate_red` |
 | Resurrection | 0x376A + 0x214 | `spell_resurrection`: a gold light column |
 | Earthquake | sound 0x220 | yours: `spell_earthquake`, dust over the true area and a glowing edge; anyone else's: `spell_earthquake_rumble` |

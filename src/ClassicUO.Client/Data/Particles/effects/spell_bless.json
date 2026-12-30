@@ -1,5 +1,5 @@
 {
-  "description": "Bless cast (0x373A with sound 0x1EA): a golden burst lifting round the target. The buff_bless aura then stays while Bless is up.",
+  "description": "Bless cast (0x373A with sound 0x1EA): a golden burst lifting round the target. The spell_buff_bless aura then stays while Bless is up.",
   "duration": 0.6,
   "light": {
     "radius": 2.6,

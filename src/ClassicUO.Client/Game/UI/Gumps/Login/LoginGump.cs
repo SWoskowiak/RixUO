@@ -6,6 +6,7 @@ using ClassicUO.Game.Managers;
 using ClassicUO.Game.Scenes;
 using ClassicUO.Game.UI.Controls;
 using ClassicUO.Input;
+using ClassicUO.Network;
 using ClassicUO.Renderer;
 using ClassicUO.Resources;
 using ClassicUO.Utility;
@@ -25,6 +26,7 @@ namespace ClassicUO.Game.UI.Gumps.Login
         private readonly StbTextBox _textboxAccount;
 
         private float _time;
+        private bool _updateShown;
 
         public LoginGump(World world, LoginScene scene) : base(world, 0, 0)
         {
@@ -143,7 +145,7 @@ namespace ClassicUO.Game.UI.Gumps.Login
 
                 Add
                 (
-                    new Label(string.Format(ResGumps.CUOVersion0, CUOEnviroment.Version), false, 0x034E, font: 9)
+                    new Label($"RixUO Version {CUOEnviroment.Version}", false, 0x034E, font: 9)
                     {
                         X = 286,
                         Y = 465
@@ -244,7 +246,7 @@ namespace ClassicUO.Game.UI.Gumps.Login
 
                 Add
                 (
-                    new Label(string.Format(ResGumps.CUOVersion0, CUOEnviroment.Version), false, 0x0481, font: 9)
+                    new Label($"RixUO Version {CUOEnviroment.Version}", false, 0x0481, font: 9)
                     {
                         X = 286,
                         Y = 465
@@ -510,6 +512,30 @@ namespace ClassicUO.Game.UI.Gumps.Login
             }
 
             base.Update();
+
+            if (!_updateShown && UpdateCheck.NewVersion != null)
+            {
+                _updateShown = true;
+
+                Add
+                (
+                    new HtmlControl
+                    (
+                        130,
+                        461,
+                        150,
+                        15,
+                        false,
+                        false,
+                        false,
+                        $"<body link=\"#FFFFFF00\" vlink=\"#FFFFFF00\" ><a href=\"{UpdateCheck.DOWNLOAD_PAGE}\">New: RixUO {UpdateCheck.NewVersion}",
+                        0x32,
+                        true,
+                        isunicode: true,
+                        style: FontStyle.BlackBorder
+                    )
+                );
+            }
 
             if (_time < Time.Ticks)
             {

@@ -1,0 +1,112 @@
+// Tile materials: what each land tile and static is made of, and how much light passes through
+// walls, doors and trees. Footsteps, rain and wetness will read the material; lights read the
+// light values. Saved changes apply within a second. Check a tile in game with -tile.
+{
+  // How much light passes through a wall piece, door or tree made of each material:
+  // 0 stops light, 1 lets it all through. A wall piece of a material that lets everything
+  // through (grass, water, lava) still stops light unless an "openWalls" rule says otherwise.
+  "materials": {
+    "stone":   { "light": 0 },
+    "wood":    { "light": 0 },
+    "dirt":    { "light": 0 },
+    "mud":     { "light": 0 },
+    "grass":   { "light": 1 },
+    "sand":    { "light": 0 },
+    "snow":    { "light": 0 },
+    "water":   { "light": 1 },
+    "cloth":   { "light": 0.15 },
+    "metal":   { "light": 0 },
+    "foliage": { "light": 0.5 },
+    "thatch":  { "light": 0 },
+    "glass":   { "light": 0.85 },
+    "lava":    { "light": 1 }
+  },
+
+  // A graphic's material comes from the words of its tiledata name. Words saying what a thing
+  // is made of are checked first, in this order, and the first match wins; then words saying
+  // what kind of thing it is. "barrel*" matches any word starting "barrel"; "sand stone" is a
+  // phrase. Names nothing matches fall back to tiledata flags (foliage, wet) and then to the
+  // graphic's average colour. Material "none" stops the search (spider webs, effects).
+  "materialWords": [
+    { "material": "none",  "words": [ "void", "nodraw", "no draw" ] },
+    { "material": "water", "words": [ "water", "ocean", "sea", "pond", "waterfall*", "stream", "lake" ] },
+    { "material": "snow",  "words": [ "snow*", "ice", "icicle*", "frozen" ] },
+    { "material": "lava",  "words": [ "lava", "magma", "acid" ] },
+    { "material": "mud",   "words": [ "mud", "muddy", "swamp*", "bog", "marsh*", "muck", "mire", "silt" ] },
+    { "material": "glass", "words": [ "glass", "crystal*" ] },
+    { "material": "metal", "words": [ "iron", "metal", "steel", "bronze", "copper", "brass", "gold", "golden", "silver", "tin" ] },
+    { "material": "wood",  "words": [ "wood", "wooden", "wooded", "plank*", "log", "logs", "timber", "bamboo", "wicker", "rattan" ] },
+    { "material": "stone", "words": [ "stone", "stones", "sandstone", "sand stone", "rock", "rocks", "cobble*", "brick*", "marble",
+                                      "granite", "slate", "plaster", "flagstone*", "tile", "tiles", "ceramic", "cave", "mountain",
+                                      "boulder*", "flowstone", "stalagmite*", "stalactite*" ] },
+    { "material": "thatch", "words": [ "thatch*", "straw", "hay" ] },
+    { "material": "cloth", "words": [ "cloth", "fabric", "silk", "canvas", "leather", "fur", "furs", "hide", "hides", "wool", "linen" ] },
+    { "material": "sand",  "words": [ "sand", "dune", "dunes", "beach" ] },
+    { "material": "dirt",  "words": [ "dirt", "earth", "furrow*", "clay", "soil", "embank*", "ash", "ashes" ] },
+    { "material": "grass", "words": [ "grass", "jungle", "forest", "meadow", "moss" ] }
+  ],
+  "objectWords": [
+    { "material": "none",    "words": [ "web", "webs", "spiderweb*", "cobweb*" ] },
+    { "material": "cloth",   "words": [ "rug", "rugs", "carpet*", "bed", "beds", "bedroll*", "blanket*", "pillow*", "curtain*",
+                                        "banner*", "tapestry", "tent", "sail", "sails", "flag", "sheet", "sheets", "cushion*", "mat" ] },
+    { "material": "glass",   "words": [ "window*", "bottle*", "vial*", "mirror", "display case", "flask*" ] },
+    { "material": "metal",   "words": [ "anvil", "forge", "chain*", "cannon*", "armor", "ingot*", "kettle", "cauldron", "grate", "bars",
+                                        "candelabra", "lantern", "lamp", "lamp post", "sword", "axe", "weapon*", "ore", "pot", "pan",
+                                        "key", "scales", "shackle*", "cage", "portcullis" ] },
+    { "material": "foliage", "words": [ "leaf", "leaves", "tree", "trees", "bush*", "shrub*", "plant*", "flower*", "vine*", "fern*",
+                                        "ivy", "reed*", "rushes", "bulrush*", "cattail*", "crop*", "corn", "wheat", "mushroom*",
+                                        "branch*", "foliage", "weed*", "cactus", "grasses", "lily", "lilies", "lilypad*", "lilly pad*",
+                                        "cotton", "flax", "hops", "blossom*", "sapling*", "stump", "palm", "frond*", "hedge*",
+                                        "bramble*", "morning glor*", "tuft*", "briar*", "cedar", "oak", "willow", "yew", "pine",
+                                        "cypress", "walnut", "apple", "peach", "pear", "banana", "coconut", "orchid*", "vegetation",
+                                        "seaweed", "poppies", "campion", "foxglove" ] },
+    { "material": "wood",    "words": [ "barrel*", "keg*", "crate*", "chest*", "table*", "chair*", "bench*", "stool*", "shelf",
+                                        "shelves", "bookcase*", "armoire*", "dresser*", "door*", "fence*", "ladder*", "counter*",
+                                        "post", "posts", "cabinet*", "loom*", "wheel*", "cart*", "boat*", "deck*", "hull*", "mast*",
+                                        "shingle*", "stair*", "step", "steps", "throne*", "drawer*", "box", "boxes", "rack*",
+                                        "stand", "trough*", "bridge*", "dock*", "pier*", "palisade*", "frame*", "floor", "beam*",
+                                        "easel*", "desk*", "wardrobe*", "coffin*", "gallows", "stocks", "pillory", "tub", "bucket*",
+                                        "spool*", "ship", "hatch", "rudder", "tiller*", "prow", "banister*", "railing*", "shutter*" ] },
+    { "material": "stone",   "words": [ "pillar*", "column*", "statue*", "obelisk*", "gravestone*", "tombstone*", "wall", "walls",
+                                        "fireplace*", "hearth*", "oven*", "well", "altar*", "pedestal*", "fountain*", "crypt*",
+                                        "ruin", "ruins", "paver*", "dungeon", "bone", "bones", "skull*", "grave*", "monolith*",
+                                        "arch", "arches", "archway*", "battlement*", "crenel*", "parapet*", "merlon*", "sarcophag*",
+                                        "chimney*" ] },
+    { "material": "dirt",    "words": [ "road", "path", "ground", "dung", "blood", "garbage", "debris", "rubble", "vomit", "puddle*", "refuse" ] }
+  ],
+
+  // Wall pieces that let some light through whatever they are made of. Windows (by their
+  // tiledata flag) let through what glass does.
+  "openWalls": [
+    { "light": 0.6, "words": [ "latticed", "lattice*", "trellis*", "screen", "screens" ] },
+    { "light": 0.8, "words": [ "fence*", "railing*", "banister*", "bar", "bars", "barred", "grate*", "gate", "gates", "portcullis" ] }
+  ],
+
+  // Walls, doors and trees stop the light of lamps and effects; false lets light through everything.
+  "wallsStopLight": true,
+
+  // Share of a light that still gets behind a wall, as if bounced off the ground and walls
+  // around: 0 leaves shadows to the night's darkness, 1 is no shadows at all.
+  "shadowFill": 0.25,
+
+  // How wide a light is, in tiles. A wall's shadow softens past the wall's end and over its top by
+  // the share of the light the wall hides: sharp where the shadow meets the wall, softer further
+  // out. 0 is a point light with hard shadow edges; about 1 is very soft.
+  "shadowSoftness": 0.6,
+
+  // Trees and bushes at least this tall (z) stop some light, by the "foliage" value above;
+  // lower plants and flowers do not.
+  "foliageMinHeight": 8,
+
+  // Fixes for single graphics or ranges, statics and land separately, e.g.
+  //   "0x0E77": { "material": "wood" }
+  //   "0x2713-0x2718": { "light": 0.5 }
+  //   "0x1234": { "block": "none" }       (edge, centre or none)
+  "statics": {
+    // Snowdrops are flowers, not snow.
+    "0x0C88": { "material": "foliage" },
+    "0x0C8E": { "material": "foliage" }
+  },
+  "land": {
+  }
+}

@@ -88,6 +88,9 @@ namespace ClassicUO.Configuration
 
         [JsonPropertyName("encryption")] public byte Encryption { get; set; }
 
+        /** Ask GitHub at startup whether there is a newer RixUO; the login screen tells */
+        [JsonPropertyName("check_for_updates")] public bool CheckForUpdates { get; set; } = true;
+
         [JsonPropertyName("plugins")] public string[] Plugins { get; set; } = { @"./Assistant/Razor.dll" };
         
         [JsonPropertyName("files_override")] public string OverrideFile { get; set; }

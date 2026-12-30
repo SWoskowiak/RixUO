@@ -52,6 +52,7 @@ namespace ClassicUO.Game.Lighting
         private uint _drawnTime;
         private bool _drawn;
         private int _mapIndex = -1;
+        private bool _stumps;
 
         public SunShadows(World world)
         {
@@ -106,6 +107,15 @@ namespace ClassicUO.Game.Lighting
                 _mapIndex = _world.MapIndex;
                 _chunks.Clear();
                 _drawn = false;
+            }
+
+            bool stumps = WorldTilePieces.TreesAreStumps;
+
+            if (_stumps != stumps)
+            {
+                // Looks at everything again at once, not a chunk at a time.
+                _stumps = stumps;
+                _chunks.Clear();
             }
 
             uint now = Time.Ticks;
@@ -255,6 +265,11 @@ namespace ClassicUO.Game.Lighting
         private void Add(Casters into, ref HashCode hash, GameObject o, ushort graphic, ref StaticTiles data, int land)
         {
             if (data.IsWet || data.IsInternal || !GameObject.CanBeDrawn(_world, graphic))
+            {
+                return;
+            }
+
+            if (_stumps && WorldTilePieces.IsCutDown(o, graphic, in data))
             {
                 return;
             }

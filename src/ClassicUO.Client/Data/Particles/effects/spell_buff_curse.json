@@ -1,5 +1,5 @@
 {
-  "description": "Shown on your character while Curse is up (the 'curse' buff binding in bindings.json). Red motes and dark wisps sink from above your head and die at your feet, over a dim red pool: the opposite of buff_bless, which rises.",
+  "description": "Shown on your character while Curse is up (the 'curse' buff binding in bindings.json). Red motes and dark wisps sink from above your head and die at your feet, over a dim red pool: the opposite of spell_buff_bless, which rises.",
   "duration": -1,
   "light": {
     "radius": 1.8,

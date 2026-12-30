@@ -636,8 +636,7 @@ namespace ClassicUO.Game.Scenes
 
             // hacky way to render shadows without z-fight
             bool isShadow =
-                ProfileManager.CurrentProfile.ShadowsEnabled
-                && ProfileManager.CurrentProfile.ShadowsStatics
+                ProfileManager.CurrentProfile.StaticShadowsOn
                 && (
                     StaticFilters.IsTree(obj.Graphic, out _)
                     || itemData.IsFoliage

@@ -17,6 +17,12 @@ namespace ClassicUO.IO.Audio
         public bool CalculateByDistance { get; set; }
         public int X, Y;
 
+        /// <summary>The weather's own, so the weather volume counts as well as the sound volume.</summary>
+        public bool IsWeather;
+
+        /// <summary>How much of the volume is lost to distance, 0..1.</summary>
+        public float Falloff;
+
         protected override void OnBufferNeeded(object sender, EventArgs e)
         {
             // not needed.

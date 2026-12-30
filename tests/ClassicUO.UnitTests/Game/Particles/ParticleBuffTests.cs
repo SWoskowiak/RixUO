@@ -212,8 +212,8 @@ namespace ClassicUO.UnitTests.Game.Particles
             BindingDefinition bless = result.Bindings.Find(b => b.Name == "bless aura");
             bless.Should().NotBeNull();
             bless.Buff.Should().Be((int)BuffIconType.Bless);
-            bless.Attach.Should().Be("buff_bless");
-            result.Effects.Should().Contain(e => e.Id == "buff_bless");
+            bless.Attach.Should().Be("spell_buff_bless");
+            result.Effects.Should().Contain(e => e.Id == "spell_buff_bless");
         }
     }
 }

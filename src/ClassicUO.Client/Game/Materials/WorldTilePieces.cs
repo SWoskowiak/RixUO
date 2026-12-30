@@ -2,6 +2,8 @@
 
 using System.Collections.Generic;
 using ClassicUO.Assets;
+using ClassicUO.Configuration;
+using ClassicUO.Game.Data;
 using ClassicUO.Game.GameObjects;
 
 namespace ClassicUO.Game.Materials
@@ -13,6 +15,7 @@ namespace ClassicUO.Game.Materials
         private readonly MaterialLibrary _library;
         private int _mapIndex = -1;
         private int _mapChanges;
+        private bool _openTrees;
 
         public WorldTilePieces(World world, MaterialLibrary library)
         {
@@ -24,9 +27,10 @@ namespace ClassicUO.Game.Materials
         {
             get
             {
-                if (_world.MapIndex != _mapIndex)
+                if (_world.MapIndex != _mapIndex || _openTrees != TreesPassLight)
                 {
                     _mapIndex = _world.MapIndex;
+                    _openTrees = TreesPassLight;
                     _mapChanges++;
                 }
 
@@ -66,13 +70,13 @@ namespace ClassicUO.Game.Materials
 
                     // A rock or plant of the map left under a house stays out: the house stands over it.
                     case Static s when !Buried(s, houseTop):
-                        Add(into, s.Graphic, s.Z, ref s.ItemData);
+                        Add(into, s.Graphic, s.Z, ref s.ItemData, passesLight: TreesPassLight && IsCutDown(s, s.Graphic, in s.ItemData));
 
                         break;
 
                     // A pre-built house's pieces are flagged too (don't remove): only skip what is not really there.
                     case Multi m when m.IsPlaced:
-                        Add(into, m.Graphic, m.Z, ref m.ItemData);
+                        Add(into, m.Graphic, m.Z, ref m.ItemData, passesLight: TreesPassLight && IsCutDown(m, m.Graphic, in m.ItemData));
 
                         break;
 
@@ -83,6 +87,19 @@ namespace ClassicUO.Game.Materials
                 }
             }
         }
+
+        /// <summary>The option to show trees as stumps.</summary>
+        internal static bool TreesAreStumps => ProfileManager.CurrentProfile?.TreeToStumps ?? false;
+
+        /// <summary>Whether lamplight goes past trees: they are stumps, or shadows are turned off.</summary>
+        private static bool TreesPassLight => TreesAreStumps || !(ProfileManager.CurrentProfile?.ShadowsEnabled ?? true);
+
+        /// <summary>
+        /// Whether showing trees as stumps takes this away: a tree of the map, drawn as a stump, or foliage, not
+        /// drawn at all. Neither casts a shadow or stops light then.
+        /// </summary>
+        internal static bool IsCutDown(GameObject o, ushort graphic, in StaticTiles data) =>
+            o is Static ? data.IsFoliage || StaticFilters.IsTree(graphic, out _) : data.IsFoliage && !data.IsMultiMovable;
 
         /// <summary>
         /// The top of the highest piece of a house (or other multi) on the tile whose objects start
@@ -128,11 +145,11 @@ namespace ClassicUO.Game.Materials
         /// </summary>
         internal static LightBlock ItemBlock(LightBlock block) => block == LightBlock.Centre ? LightBlock.None : block;
 
-        private void Add(List<TilePiece> into, ushort graphic, sbyte z, ref StaticTiles data, bool isItem = false)
+        private void Add(List<TilePiece> into, ushort graphic, sbyte z, ref StaticTiles data, bool isItem = false, bool passesLight = false)
         {
             ref readonly StaticMaterial m = ref _library.Static(graphic);
             int height = data.IsBridge ? data.Height / 2 : data.Height;
-            LightBlock block = isItem ? ItemBlock(m.Block) : m.Block;
+            LightBlock block = passesLight ? LightBlock.None : isItem ? ItemBlock(m.Block) : m.Block;
 
             into.Add(new TilePiece
             {

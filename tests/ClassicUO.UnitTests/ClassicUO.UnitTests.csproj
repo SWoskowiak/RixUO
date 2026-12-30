@@ -33,5 +33,8 @@
   <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
     <None Include="..\..\external\lib64\*.*" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <None Include="..\..\external\osx\*.*" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
 
 </Project>

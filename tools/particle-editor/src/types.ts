@@ -160,7 +160,7 @@ export interface TextureInfo {
 }
 
 export interface Issue {
-  /** Document path, e.g. "effects/fireball_trail.json". */
+  /** Document path, e.g. "effects/spell_fireball_trail.json". */
   doc: string;
   /** Where in the document, e.g. "emitters[1].life". */
   at: string;

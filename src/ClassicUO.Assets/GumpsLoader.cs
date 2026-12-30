@@ -131,14 +131,14 @@ namespace ClassicUO.Assets
         {
             _ours.Clear();
 
-            string folder = Path.Combine(FileManager.BasePath, "Gumps");
+            string folder = FileManager.GetUOFilePath("Gumps");
 
             if (!Directory.Exists(folder))
             {
                 return;
             }
 
-            foreach (string path in Directory.EnumerateFiles(folder, "*.gump"))
+            foreach (string path in FileSystemHelper.GetFilesIgnoreCase(folder, "*.gump"))
             {
                 if (int.TryParse(Path.GetFileNameWithoutExtension(path), out int id)
                     && id >= 0 && id < MAX_GUMP_DATA_INDEX_COUNT)

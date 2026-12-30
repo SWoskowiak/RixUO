@@ -302,6 +302,11 @@ namespace ClassicUO.Game
                     }
                 }
 
+                if (!Particles.HasEffect(b.Impact))
+                {
+                    continue; // missing, or its kind is turned off
+                }
+
                 ParticleHandle h = Particles.Play(b.Impact, new Vector3(x, y, z + b.ImpactHeight));
 
                 if (b.Area != null)
@@ -359,7 +364,7 @@ namespace ClassicUO.Game
         /// <summary>How much it rains for the rain ambience, 0..1 (0 = none): the server's rain or the options' preview.</summary>
         public float RainAmount()
         {
-            var preview = (WeatherPreview)(ProfileManager.CurrentProfile?.WeatherPreview ?? 0);
+            WeatherPreview preview = ParticleWeather.Choice(ProfileManager.CurrentProfile);
 
             return Audio.RainAmbience.RainAmount(preview, Weather.CurrentWeather, Weather.Count, Particles.WeatherHeavyAt);
         }
@@ -367,14 +372,14 @@ namespace ClassicUO.Game
         /// <summary>How much the rain or snow now falling closes the sky, and which it is: the server's or the options' preview.</summary>
         internal WeatherCover CurrentWeatherCover(out bool snow)
         {
-            var preview = (WeatherPreview)(ProfileManager.CurrentProfile?.WeatherPreview ?? 0);
+            WeatherPreview preview = ParticleWeather.Choice(ProfileManager.CurrentProfile);
 
             return ParticleWeather.Cover(preview, Weather.CurrentWeather, Weather.Count, Particles.WeatherHeavyAt, out snow);
         }
 
         private void UpdateParticleWeather()
         {
-            var preview = (WeatherPreview)(ProfileManager.CurrentProfile?.WeatherPreview ?? 0);
+            WeatherPreview preview = ParticleWeather.Choice(ProfileManager.CurrentProfile);
             string effect = ParticleWeather.Resolve
             (
                 preview,
@@ -727,6 +732,9 @@ namespace ClassicUO.Game
                 }
 
                 _effectManager.Update();
+                Profile profile = ProfileManager.CurrentProfile;
+                Particles.Off = EffectKinds.Off(profile);
+                Particles.GivesLight = profile == null || profile.DynamicLighting;
                 UpdateParticleWeather();
                 UpdateParticleBuffs();
                 UpdateParticleItems();

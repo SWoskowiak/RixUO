@@ -232,9 +232,7 @@ namespace ClassicUO.Game
                 randY *= -1;
             }
 
-            float weatherVolume = (ProfileManager.CurrentProfile?.WeatherVolume ?? 100) / 100f;
-
-            Client.Game.Audio.PlaySoundWithDistance(_world, sound, _world.Player.X + randX, _world.Player.Y + randY, weatherVolume);
+            Client.Game.Audio.PlaySoundWithDistance(_world, sound, _world.Player.X + randX, _world.Player.Y + randY, true);
         }
 
         public void Draw(UltimaBatcher2D batcher, int x, int y, float layerDepth)

@@ -107,6 +107,21 @@ namespace ClassicUO.Utility
             return current;
         }
 
+        /// <summary>
+        ///     The files in <paramref name="directory"/> matching <paramref name="pattern"/>, ignoring case
+        ///     on every system: "*.mp3" also finds "BRITAIN1.MP3" on Linux.
+        /// </summary>
+        public static string[] GetFilesIgnoreCase(string directory, string pattern, bool recursive = false)
+        {
+            return Directory.GetFiles(directory, pattern, new EnumerationOptions
+            {
+                MatchCasing = MatchCasing.CaseInsensitive,
+                RecurseSubdirectories = recursive,
+                AttributesToSkip = 0,
+                IgnoreInaccessible = false
+            });
+        }
+
         public static void EnsureFileExists(string path)
         {
             if (!File.Exists(path))

@@ -1,5 +1,5 @@
 {
-  "description": "Shown on your character while Weaken is up (your strength alone dropped from a spell): rust-orange drips sinking. The darker twin of buff_strength.",
+  "description": "Shown on your character while Weaken is up (your strength alone dropped from a spell): rust-orange drips sinking. The darker twin of spell_buff_strength.",
   "duration": -1,
   "light": {
     "radius": 1.6,

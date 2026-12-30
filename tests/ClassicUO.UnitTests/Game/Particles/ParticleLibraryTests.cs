@@ -46,8 +46,8 @@ namespace ClassicUO.UnitTests.Game.Particles
             lightning.Should().NotBeNull();
             lightning.Graphic.Should().Be(0x4E20);
             lightning.Type.Should().Be(BindingEffectType.Lightning);
-            lightning.Attach.Should().Be("lightning_strike");
-            result.Effects.Should().Contain(e => e.Id == "lightning_strike");
+            lightning.Attach.Should().Be("spell_lightning_strike");
+            result.Effects.Should().Contain(e => e.Id == "spell_lightning_strike");
         }
 
         [Fact]

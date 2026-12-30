@@ -31,7 +31,7 @@ namespace ClassicUO.UnitTests.Game.Particles
             ParticleConfig config = ParticleCompiler.CompileConfig(File.ReadAllText(Path.Combine(dir, "config.json")), errors);
 
             errors.Should().BeEmpty();
-            ids.Should().Contain(new[] { "fireball_trail", "fireball_impact" });
+            ids.Should().Contain(new[] { "spell_fireball_trail", "spell_fireball_impact" });
             config.Enabled.Should().BeTrue();
 
             foreach (BindingDefinition b in bindings)

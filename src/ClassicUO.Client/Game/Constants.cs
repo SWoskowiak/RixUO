@@ -26,6 +26,7 @@ namespace ClassicUO.Game
 
         public const int MIN_TERRAIN_SHADOWS_LEVEL = 5;
         public const int MAX_TERRAIN_SHADOWS_LEVEL = 25;
+        public const int DEFAULT_TERRAIN_SHADOWS_LEVEL = 15;
 
         public const int USED_LAYER_COUNT = 23;
 

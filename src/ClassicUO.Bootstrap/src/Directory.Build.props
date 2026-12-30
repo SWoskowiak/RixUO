@@ -2,8 +2,10 @@
   <PropertyGroup>
     <Company>ClassicUO</Company>
     <Authors>KaRaShO'</Authors>
-    <AssemblyVersion>1.1.0.0</AssemblyVersion>
-    <FileVersion>1.1.0.0</FileVersion>
+    <!-- Filled in by .github/workflows/release.yml. 0.0.0 marks a build that is not a release. -->
+    <RixUOVersion Condition="'$(RixUOVersion)' == ''">0.0.0</RixUOVersion>
+    <AssemblyVersion>$(RixUOVersion).0</AssemblyVersion>
+    <FileVersion>$(RixUOVersion).0</FileVersion>
     <Copyright>ClassicUO</Copyright>
     <PackageProjectUrl>https://www.classicuo.eu/</PackageProjectUrl>
     <Description>An open source implementation of the Ultima Online Classic Client.</Description>

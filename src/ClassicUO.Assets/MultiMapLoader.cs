@@ -35,7 +35,7 @@ namespace ClassicUO.Assets
                 _file = new UOFile(path);
             }
 
-            _facets = Directory.GetFiles(FileManager.BasePath, "*.mul", SearchOption.TopDirectoryOnly)
+            _facets = FileSystemHelper.GetFilesIgnoreCase(FileManager.BasePath, "*.mul")
                 .Select(s => Regex.Match(s, "facet0.*\\.mul", RegexOptions.IgnoreCase))
                 .Where(s => s.Success)
                 .Select(s => Path.Combine(FileManager.BasePath, s.Value))

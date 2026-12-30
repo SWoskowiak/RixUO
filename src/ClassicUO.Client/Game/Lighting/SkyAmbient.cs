@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 using System;
+using ClassicUO.Configuration;
 using ClassicUO.Game.Particles;
 using Microsoft.Xna.Framework;
 
@@ -15,6 +16,16 @@ namespace ClassicUO.Game.Lighting
     {
         /// <summary>How fast clouds gather or clear, in <see cref="WeatherCover"/> steps a second.</summary>
         private const float COVER_SPEED = 0.4f;
+
+        /// <summary>The range of the options' strength of sun and moon.</summary>
+        public const float MIN_STRENGTH = 0.1f, MAX_STRENGTH = 2f;
+
+        /// <summary>At less than this strength lamps are lit by day too: it is as dark as dusk.</summary>
+        public const float LAMPS_BELOW = 0.75f;
+
+        /// <summary>How strong the options make the light of sun and moon: 1 as the hour has it.</summary>
+        public static float Strength(Profile profile) =>
+            profile == null || !profile.DynamicLighting || !float.IsFinite(profile.GlobalIllumination) ? 1f : Math.Clamp(profile.GlobalIllumination, MIN_STRENGTH, MAX_STRENGTH);
 
         /// <summary>Moves <paramref name="cover"/> (0 clear, 1 light, 2 heavy, or between) toward the weather there is now.</summary>
         public static float Ease(float cover, WeatherCover weather, float seconds)
@@ -49,21 +60,29 @@ namespace ClassicUO.Game.Lighting
         /// <summary>
         /// The light everywhere while it is not full day. <paramref name="level"/> is the hour's own (1 full
         /// day), <paramref name="daylight"/> 0 at night to 1 by day. <paramref name="personal"/>, what the
-        /// character sees by (night sight), is no light of the sky: weather takes none of it.
+        /// character sees by (night sight), is no light of the sky: weather takes none of it,
+        /// and neither does <paramref name="strength"/>, the options' for sun and moon.
         /// </summary>
-        public static Vector3 At(WorldLightSettings s, float level, float personal, float daylight, float cover)
+        public static Vector3 At(WorldLightSettings s, float level, float personal, float daylight, float cover, float strength = 1f)
         {
             float night = s.Moonlight ? 1f - Math.Clamp(daylight, 0f, 1f) : 0f;
             Vector3 colour = Vector3.Lerp(Vector3.One, new Vector3(s.MoonRed, s.MoonGreen, s.MoonBlue), night);
-            Vector3 sky = colour * (Math.Max(0f, level) + Math.Max(0f, s.MoonLevel) * night) * (1f - Cut(s, daylight, cover));
+            Vector3 sky = colour * (Math.Max(0f, level) + Math.Max(0f, s.MoonLevel) * night) * (1f - Cut(s, daylight, cover)) * strength;
 
             return Vector3.Max(sky, new Vector3(Math.Max(0f, personal)));
         }
 
         /// <summary>
         /// The light everywhere when the world is drawn fully lit: by day, or by night sight, of which
-        /// weather takes nothing (<paramref name="daylight"/> 0).
+        /// weather takes nothing (<paramref name="daylight"/> 0). A day turned down by
+        /// <paramref name="strength"/> is no darker than what the character sees by, <paramref name="personal"/>.
         /// </summary>
-        public static Vector3 FullDay(WorldLightSettings s, float daylight, float cover) => new Vector3(1f - Cut(s, 1f, cover) * Math.Clamp(daylight, 0f, 1f));
+        public static Vector3 FullDay(WorldLightSettings s, float daylight, float cover, float strength = 1f, float personal = 0f)
+        {
+            daylight = Math.Clamp(daylight, 0f, 1f);
+            float level = 1f - Cut(s, 1f, cover) * daylight;
+
+            return new Vector3(Math.Max(level * MathHelper.Lerp(1f, strength, daylight), Math.Min(level, personal)));
+        }
     }
 }

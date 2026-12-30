@@ -1,52 +1,127 @@
 name: Build-Test
 
+# Tests every push and pull request, and builds the same zips a release has, so that a release
+# holds no surprises. The Release workflow runs this too, with the version it is about to publish.
+
 on:
   push:
-    branches: "*"
+    branches: "**"
     paths-ignore:
-      - '**/build-release.yml'
-      - 'appveyor.yml'
       - '**/README.md'
   pull_request:
-    branches: "*"
+    branches: "**"
     paths-ignore:
-      - '**/build-release.yml'
-      - 'appveyor.yml'
       - '**/README.md'
+  workflow_call:
+    inputs:
+      version:
+        description: Version to build, such as 1.2.3
+        type: string
+        required: true
 
+permissions:
+  contents: read
 
 env:
+  # 0.0.0 marks a build that is not a release
+  VERSION: ${{ inputs.version || '0.0.0' }}
   DOTNET_NOLOGO: false
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
   NUGET_XMLDOC_MODE: skip
 
 jobs:
-  build:
+  test:
     runs-on: ${{ matrix.os }}
+    # a macOS failure is shown, but does not hold back a Windows and Linux release
+    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     strategy:
+      fail-fast: false
       matrix:
-       os: [ macos-15-intel, ubuntu-latest, windows-latest ]
+        os: [ macos-15-intel, ubuntu-latest, windows-latest ]
 
     steps:
-    - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          persist-credentials: false
 
-    - name: Get submodules
-      run: |
-        git config --global url."https://".insteadOf git://
-        git submodule update --init --recursive
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
 
-    - name: Setup dotnet
-      uses: actions/setup-dotnet@v5
-      with:
-        dotnet-version: 10.0.x
-        include-prerelease: false
+      - name: Restore
+        run: dotnet restore
 
-    - name: Restore
-      run: dotnet restore
+      - name: Build
+        run: dotnet build --no-restore
 
-    - name: Build
-      run: dotnet build
+      - name: Test
+        run: dotnet test --no-build
 
-    - name: Test
-      run: dotnet test
+  package:
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.target == 'osx-x64' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: win-x64
+          # the oldest one available: a build does not run on systems with an older glibc than its own
+          - os: ubuntu-22.04
+            target: linux-x64
+          - os: macos-15-intel
+            target: osx-x64
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build Bootstrap app
+        run: dotnet publish src/ClassicUO.Bootstrap/src/ClassicUO.Bootstrap.csproj -c Release -o dist -p:RixUOVersion=$VERSION -p:OutputType=WinExe
+
+      - name: Build ClassicUO
+        run: dotnet publish src/ClassicUO.Client/ClassicUO.Client.csproj -c Release -r ${{ matrix.target }} -o dist -p:RixUOVersion=$VERSION -p:NativeLib=Shared -p:OutputType=Library
+
+      # Starts what was just built, without a window: catches missing libraries and data files.
+      - name: Startup check
+        if: matrix.target != 'osx-x64'
+        working-directory: dist
+        run: |
+          case "$RUNNER_OS" in
+            Windows) client=./ClassicUO.exe ;;
+            *)       client=./ClassicUO ;;
+          esac
+          timeout 60 "$client" -startupcheck 2>&1 | tee ../startupcheck.txt
+          grep -q "RixUO $VERSION: startup check passed" ../startupcheck.txt
+
+      # Zipped here because uploading loose files loses the Linux "executable" mark.
+      - name: Create package
+        working-directory: dist
+        run: |
+          rm -rf ./*.pdb ./*.dbg ./*.debug ./*.dSYM
+          zip="../RixUO-$VERSION-${{ matrix.target }}.zip"
+          case "$RUNNER_OS" in
+            Windows) 7z a -bd "$zip" . ;;
+            *)       zip -qr "$zip" . ;;
+          esac
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RixUO-${{ env.VERSION }}-${{ matrix.target }}
+          path: RixUO-${{ env.VERSION }}-${{ matrix.target }}.zip
+          if-no-files-found: error
+          compression-level: 0

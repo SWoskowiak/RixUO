@@ -1,5 +1,5 @@
 {
-  "description": "Curse and Mass Curse (0x374A with sound 0x1E1 or 0x1FB): red motes and dark wisps rain down the target. The buff_curse aura then stays while Curse is up.",
+  "description": "Curse and Mass Curse (0x374A with sound 0x1E1 or 0x1FB): red motes and dark wisps rain down the target. The spell_buff_curse aura then stays while Curse is up.",
   "duration": 0.6,
   "light": {
     "radius": 2.2,

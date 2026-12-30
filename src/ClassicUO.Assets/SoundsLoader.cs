@@ -219,14 +219,14 @@ namespace ClassicUO.Assets
         {
             _ours.Clear();
 
-            string folder = Path.Combine(FileManager.BasePath, "Sounds");
+            string folder = FileManager.GetUOFilePath("Sounds");
 
             if (!Directory.Exists(folder))
             {
                 return;
             }
 
-            foreach (string path in Directory.EnumerateFiles(folder, "*.wav"))
+            foreach (string path in FileSystemHelper.GetFilesIgnoreCase(folder, "*.wav"))
             {
                 if (int.TryParse(Path.GetFileNameWithoutExtension(path), out int id)
                     && id >= 0 && id < MAX_SOUND_DATA_INDEX_COUNT)
@@ -397,7 +397,7 @@ namespace ClassicUO.Assets
             // are case sensitive.
             Regex  pattern = new Regex($"^{name}.mp3", RegexOptions.IgnoreCase);
             //string[] fileList = Directory.GetFiles(dir, "*.mp3", SearchOption.AllDirectories).Where(path => pattern.IsMatch(Path.GetFileName(path))).ToArray();
-            string[] fileList = Directory.GetFiles(dir, "*.mp3", SearchOption.AllDirectories);
+            string[] fileList = FileSystemHelper.GetFilesIgnoreCase(dir, "*.mp3", recursive: true);
             fileList = Array.FindAll(fileList, path => pattern.IsMatch(Path.GetFileName(path)));
 
             if (fileList != null && fileList.Length != 0)

@@ -1,5 +1,5 @@
 {
-  "description": "Paralyze and the Paralyze Field hit (0x376A with sound 0x204): ice crystals snap into place round the target with a cold flash and falling frost. buff_paralyze then stays while the target is frozen.",
+  "description": "Paralyze and the Paralyze Field hit (0x376A with sound 0x204): ice crystals snap into place round the target with a cold flash and falling frost. spell_buff_paralyze then stays while the target is frozen.",
   "duration": 0.3,
   "light": {
     "radius": 2.6,

@@ -67,10 +67,7 @@ namespace ClassicUO.Configuration
         public bool EnableCombatMusic { get; set; } = true;
         public bool ReproduceSoundsInBackground { get; set; }
 
-        /// <summary>Play the rain ambience (Data/Sounds) while it rains, at the sound volume.</summary>
-        public bool RainAmbience { get; set; } = true;
-
-        /// <summary>Volume of the weather's sounds (rain ambience, thunder, wind), 0..100, on top of the sound volume.</summary>
+        /// <summary>Volume of the weather's sounds (rain, thunder, wind), 0..100, on top of the sound volume.</summary>
         public int WeatherVolume { get; set; } = 100;
 
         // fonts and speech
@@ -178,17 +175,44 @@ namespace ClassicUO.Configuration
         public bool UseColoredLights { get; set; } = true;
         public bool UseDarkNights { get; set; }
 
-        /// <summary>Preview a time of day locally, overriding the server's light level.</summary>
+        /// <summary>0 = RixUO dynamic lighting, 1 = ClassicUO's own; the light options above belong to the latter.</summary>
+        public int LightingSystem { get; set; }
+
+        /// <summary>Strength of sunlight and moonlight with dynamic lighting, 0.1..2.</summary>
+        public float GlobalIllumination { get; set; } = 1f;
+
+        /// <summary>With dynamic lighting, a time of day fixed locally in place of the server's light level.</summary>
         public bool UseTimeOfDay { get; set; }
 
         /// <summary>Hour of the day (0-24) used when <see cref="UseTimeOfDay"/> is on.</summary>
         public float TimeOfDay { get; set; } = 12f;
 
+        /// <summary>0 = RixUO weather, 1 = ClassicUO's lines and flakes (always the server's weather).</summary>
+        public int WeatherSystem { get; set; }
+
         /// <summary>
-        /// Weather shown locally: 0 = the server's, 1 = none, 2/3 = light/heavy rain, 4/5 = light/heavy snow
+        /// What RixUO weather shows: 0 = the server's, 1 = none, 2/3 = light/heavy rain, 4/5 = light/heavy snow
         /// (see ClassicUO.Game.Particles.WeatherPreview).
         /// </summary>
         public int WeatherPreview { get; set; }
+
+        /// <summary>RixUO particle effects at all (weather has its own option), and each kind of them (see EffectKind).</summary>
+        public bool ParticleEffects { get; set; } = true;
+        public bool ParticleStatics { get; set; } = true;
+        public bool ParticleSpells { get; set; } = true;
+        public bool ParticleCombat { get; set; } = true;
+
+        // The options above as they count: each belongs to one of the two lighting systems.
+        [JsonIgnore] public bool DynamicLighting => LightingSystem != 1;
+        [JsonIgnore] public bool AlternativeLightsOn => !DynamicLighting && UseAlternativeLights;
+        [JsonIgnore] public bool CustomLightLevelOn => !DynamicLighting && UseCustomLightLevel;
+        [JsonIgnore] public bool ColoredLightsOn => DynamicLighting || UseColoredLights;
+        [JsonIgnore] public bool DarkNightsOn => !DynamicLighting && UseDarkNights;
+        [JsonIgnore] public bool StaticShadowsOn => ShadowsEnabled && (DynamicLighting || ShadowsStatics);
+        [JsonIgnore] public int TerrainShadowsOn => DynamicLighting ? Constants.DEFAULT_TERRAIN_SHADOWS_LEVEL : TerrainShadowsLevel;
+
+        /// <summary>The hour fixed locally, or null while the server's light level counts.</summary>
+        [JsonIgnore] public float? FixedHour => DynamicLighting && UseTimeOfDay ? TimeOfDay : null;
 
         public int CloseHealthBarType { get; set; } // 0 = none, 1 == not exists, 2 == is dead
         public bool ActivateChatAfterEnter { get; set; }
@@ -256,7 +280,7 @@ namespace ClassicUO.Configuration
 
         public bool ShadowsEnabled { get; set; } = true;
         public bool ShadowsStatics { get; set; } = true;
-        public int TerrainShadowsLevel { get; set; } = 15;
+        public int TerrainShadowsLevel { get; set; } = Constants.DEFAULT_TERRAIN_SHADOWS_LEVEL;
         public int AuraUnderFeetType { get; set; } // 0 = NO, 1 = in warmode, 2 = ctrl+shift, 3 = always
         public bool AuraOnMouse { get; set; } = true;
         public bool AnimatedWaterEffect { get; set; } = false;

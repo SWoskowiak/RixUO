@@ -92,14 +92,25 @@ namespace ClassicUO.Game.Scenes
         public bool DisconnectionRequested { get; set; }
         public bool UseLights =>
             _world.Light.HasTimeOfDayOverride
-                ? _world.Light.TimeOfDayLevel > 0
+                ? _world.Light.TimeOfDayLevel > 0 || IsDimDay
                 : ProfileManager.CurrentProfile != null
-                && ProfileManager.CurrentProfile.UseCustomLightLevel
+                && ProfileManager.CurrentProfile.CustomLightLevelOn
                     ? _world.Light.Personal < _world.Light.Overall
-                    : _world.Light.RealPersonal < _world.Light.RealOverall;
+                    : _world.Light.RealPersonal < _world.Light.RealOverall || IsDimDay;
         public bool UseAltLights =>
             ProfileManager.CurrentProfile != null
-            && ProfileManager.CurrentProfile.UseAlternativeLights;
+            && ProfileManager.CurrentProfile.AlternativeLightsOn;
+
+        /// <summary>Whether RixUO's lighting draws the world, rather than ClassicUO's own (Video options).</summary>
+        private static bool DynamicLighting => ProfileManager.CurrentProfile == null || ProfileManager.CurrentProfile.DynamicLighting;
+
+        /// <summary>How strong the options make the light of sun and moon.</summary>
+        private static float SkyStrength => SkyAmbient.Strength(ProfileManager.CurrentProfile);
+
+        /// <summary>A full day turned down so far in the options that lamps are lit, as at dusk.</summary>
+        private bool IsDimDay =>
+            SkyStrength < SkyAmbient.LAMPS_BELOW && _world.Player != null && !IsUnderground
+            && (_world.Light.HasTimeOfDayOverride ? _world.Light.TimeOfDayLevel : _world.Light.RealOverall) == 0;
 
         public void DoubleClickDelayed(uint serial)
         {
@@ -528,6 +539,12 @@ namespace ClassicUO.Game.Scenes
                 }
             }
 
+            // ClassicUO draws no light with something over it.
+            if (ceiling != int.MaxValue && !DynamicLighting)
+            {
+                return;
+            }
+
             // The light is worked out even when it is not drawn: hidden lights still light windows.
             {
                 ref LightData light = ref _lights[_lightCount];
@@ -601,7 +618,7 @@ namespace ClassicUO.Game.Scenes
                 light.Color = 0;
                 light.IsHue = false;
 
-                if (ProfileManager.CurrentProfile.UseColoredLights)
+                if (ProfileManager.CurrentProfile.ColoredLightsOn)
                 {
                     if (light.ID > 200)
                     {
@@ -1124,7 +1141,7 @@ namespace ClassicUO.Game.Scenes
             batcher.SetSampler(SamplerState.PointClamp);
 
             batcher.Begin(null, matrix);
-            batcher.SetBrightlight(ProfileManager.CurrentProfile.TerrainShadowsLevel * 0.1f);
+            batcher.SetBrightlight(ProfileManager.CurrentProfile.TerrainShadowsOn * 0.1f);
             batcher.SetRelief(_writeWorldInfo ? _relief : 0f);
             batcher.SetCutZ(_maxZ >= 127 ? float.MaxValue : _maxZ);
 

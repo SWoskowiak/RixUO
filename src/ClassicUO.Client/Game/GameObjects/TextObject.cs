@@ -50,6 +50,16 @@ namespace ClassicUO.Game.GameObjects
         public MessageType Type;
         public int X, Y, OffsetY;
 
+        /// <summary>
+        /// A name that was already up, from a click or from its owner coming into view, when the nameplate saying
+        /// the same was opened. It's neither drawn nor given room until the nameplate is gone.
+        /// </summary>
+        public bool IsBehindNameplate =>
+            Type == MessageType.Label
+            && RenderedText != null
+            && Owner is Entity { ObjectHandlesStatus: ObjectHandlesStatus.DISPLAYING } entity
+            && entity.IsOnNameplate(RenderedText.Text);
+
 
         public static TextObject Create(World world)
         {

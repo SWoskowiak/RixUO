@@ -45,6 +45,16 @@ namespace ClassicUO.Game.GameObjects
         public string NameplateText;
         public int NameplateHeight;
 
+        /// <summary>
+        /// Whether a click's name would only repeat the one floating overhead.
+        /// </summary>
+        public bool IsOnNameplate(string text)
+        {
+            return NameplateText != null
+                && text != null
+                && text.AsSpan().Trim().Equals(NameplateText.AsSpan().Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
         public uint Serial;
         public HitsRequestStatus HitsRequest;
 

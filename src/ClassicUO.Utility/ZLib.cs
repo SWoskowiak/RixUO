@@ -136,67 +136,39 @@ namespace ClassicUO.Utility
             }
         }
 
+        /// <summary>
+        /// .NET's own zlib, which needs nothing installed: many distributions only ship libz.so.1,
+        /// and a DllImport of "libz" does not find that.
+        /// </summary>
         private sealed class CompressorUnix64 : ICompressor
         {
-            public string Version => SafeNativeMethods.zlibVersion();
+            public string Version => ".NET";
 
             public ZLibError Compress(byte[] dest, ref int destLength, byte[] source, int sourceLength)
             {
-                long destLengthLong = destLength;
-                ZLibError z = SafeNativeMethods.compress(dest, ref destLengthLong, source, sourceLength);
-                destLength = (int) destLengthLong;
+                ZLibManaged.Compress(dest, ref destLength, source);
 
-                return z;
+                return ZLibError.Ok;
             }
 
             public ZLibError Compress(byte[] dest, ref int destLength, byte[] source, int sourceLength, ZLibQuality quality)
             {
-                long destLengthLong = destLength;
-
-                ZLibError z = SafeNativeMethods.compress2
-                (
-                    dest,
-                    ref destLengthLong,
-                    source,
-                    sourceLength,
-                    quality
-                );
-
-                destLength = (int) destLengthLong;
-
-                return z;
+                return Compress(dest, ref destLength, source, sourceLength);
             }
 
             public ZLibError Decompress(byte[] dest, ref int destLength, byte[] source, int sourceLength)
             {
-                long destLengthLong = destLength;
-                ZLibError z = SafeNativeMethods.uncompress(dest, ref destLengthLong, source, sourceLength);
-                destLength = (int) destLengthLong;
-
-                return z;
+                return ZLibDotNet.Decompress(source.AsSpan(0, sourceLength), dest.AsSpan(0, destLength), out destLength);
             }
 
-            public ZLibError Decompress(IntPtr dest, ref int destLength, IntPtr source, int sourceLength)
+            public unsafe ZLibError Decompress(IntPtr dest, ref int destLength, IntPtr source, int sourceLength)
             {
-                return SafeNativeMethods.uncompress(dest, ref destLength, source, sourceLength);
-            }
-
-            private class SafeNativeMethods
-            {
-                [DllImport("libz")]
-                public static extern string zlibVersion();
-
-                [DllImport("libz")]
-                public static extern ZLibError compress(byte[] dest, ref long destLength, byte[] source, long sourceLength);
-
-                [DllImport("libz")]
-                public static extern ZLibError compress2(byte[] dest, ref long destLength, byte[] source, long sourceLength, ZLibQuality quality);
-
-                [DllImport("libz")]
-                public static extern ZLibError uncompress(byte[] dest, ref long destLen, byte[] source, long sourceLen);
-
-                [DllImport("libz")]
-                public static extern ZLibError uncompress(IntPtr dest, ref int destLen, IntPtr source, int sourceLen);
+                return ZLibDotNet.Decompress
+                (
+                    new ReadOnlySpan<byte>((void*) source, sourceLength),
+                    new Span<byte>((void*) dest, destLength),
+                    out destLength
+                );
             }
         }
 

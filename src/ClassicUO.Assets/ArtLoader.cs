@@ -79,10 +79,10 @@ namespace ClassicUO.Assets
             // Two folders and not one, keyed by the numbers a shard author actually types - the
             // item id a `new Item(0x2818)` uses, and the land tile id. The archive's own indexing
             // puts statics 0x4000 along from land in a single run, and nobody thinks in those.
-            Gather(Path.Combine(FileManager.BasePath, "Art", "Statics"),
+            Gather(FileManager.GetUOFilePath("Art/Statics"),
                    _ourStatics, MAX_STATIC_DATA_INDEX_COUNT - MAX_LAND_DATA_INDEX_COUNT);
 
-            Gather(Path.Combine(FileManager.BasePath, "Art", "Land"),
+            Gather(FileManager.GetUOFilePath("Art/Land"),
                    _ourLand, MAX_LAND_DATA_INDEX_COUNT);
 
             if (_ourStatics.Count > 0 || _ourLand.Count > 0)
@@ -98,7 +98,7 @@ namespace ClassicUO.Assets
                 return;
             }
 
-            foreach (string path in Directory.EnumerateFiles(folder, "*.art"))
+            foreach (string path in FileSystemHelper.GetFilesIgnoreCase(folder, "*.art"))
             {
                 if (int.TryParse(Path.GetFileNameWithoutExtension(path), out int id)
                     && id >= 0 && id < limit)

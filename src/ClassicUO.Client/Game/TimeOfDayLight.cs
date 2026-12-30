@@ -74,7 +74,7 @@ namespace ClassicUO.Game
                 return;
             }
 
-            world.Light.TimeOfDayLevel = profile != null && profile.UseTimeOfDay ? LevelAt(profile.TimeOfDay) : -1;
+            world.Light.TimeOfDayLevel = profile?.FixedHour is float hour ? LevelAt(hour) : -1;
         }
 
         private static float Wrap(float hours)

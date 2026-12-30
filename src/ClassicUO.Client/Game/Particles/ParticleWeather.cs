@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 using System;
+using ClassicUO.Configuration;
 using Microsoft.Xna.Framework;
 
 namespace ClassicUO.Game.Particles
@@ -14,7 +15,10 @@ namespace ClassicUO.Game.Particles
         RainLight,
         RainHeavy,
         SnowLight,
-        SnowHeavy
+        SnowHeavy,
+
+        /// <summary>The server's, with ClassicUO's lines and flakes (WeatherSystem, not a choice of the preview's own).</summary>
+        Classic
     }
 
     /// <summary>How much the weather closes the sky.</summary>
@@ -50,6 +54,17 @@ namespace ClassicUO.Game.Particles
             _particles = particles;
         }
 
+        /// <summary>What the profile's weather options ask for.</summary>
+        public static WeatherPreview Choice(Profile profile)
+        {
+            if (profile == null)
+            {
+                return WeatherPreview.Server;
+            }
+
+            return profile.WeatherSystem == 1 ? WeatherPreview.Classic : (WeatherPreview)Math.Clamp(profile.WeatherPreview, 0, (int)WeatherPreview.SnowHeavy);
+        }
+
         /// <summary>Effect played by the particle editor's ▶ Play; overrides everything until cleared.</summary>
         public string EditorEffect { get; set; }
 
@@ -77,6 +92,11 @@ namespace ClassicUO.Game.Particles
                 {
                     case WeatherPreview.None:
                         hideLegacy = true;
+
+                        return null;
+
+                    case WeatherPreview.Classic:
+                        hideLegacy = false;
 
                         return null;
 
@@ -131,8 +151,8 @@ namespace ClassicUO.Game.Particles
         }
 
         /// <summary>
-        /// How heavy the weather to be seen is, whether particles or the legacy lines and flakes show it:
-        /// the editor's or the options' preview, or the server's. <paramref name="snow"/>: it is snow, not rain.
+        /// How heavy the weather to be seen is: the editor's or the options' preview, or the server's, even
+        /// where legacy lines and flakes stand in for missing effects. ClassicUO's own weather has none. <paramref name="snow"/>: it is snow, not rain.
         /// </summary>
         public WeatherCover Cover(WeatherPreview preview, WeatherType? serverWeather, byte serverCount, int heavyAt, out bool snow)
         {

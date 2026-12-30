@@ -44,7 +44,7 @@ function waitForAck(seq: number): Promise<{ ok: boolean; message: string } | nul
 }
 
 export interface RunOptions {
-  /** Chat command to copy when the game is not connected, e.g. "-particle fireball_impact". */
+  /** Chat command to copy when the game is not connected, e.g. "-particle spell_fireball_impact". */
   fallback?: string;
   /** Report only problems (for automatic replays). */
   quiet?: boolean;

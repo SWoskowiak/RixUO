@@ -455,7 +455,7 @@ namespace ClassicUO.Game.GameObjects
                 {
                     if (last.RenderedText != null && !last.RenderedText.IsDestroyed)
                     {
-                        if (offY == 0 && last.Time < Time.Ticks)
+                        if (offY == 0 && last.Time < Time.Ticks || last.IsBehindNameplate)
                         {
                             continue;
                         }

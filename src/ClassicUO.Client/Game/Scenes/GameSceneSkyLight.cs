@@ -68,11 +68,14 @@ namespace ClassicUO.Game.Scenes
             _volume = null;
         }
 
+        /// <summary>Whether buildings and trees cast shadows from the sun and moon: the Shadows option, and shape-lighting.json.</summary>
+        private static bool SkyCastsShadows(WorldLightSettings s) => s.SunShadows && (ProfileManager.CurrentProfile?.ShadowsEnabled ?? true);
+
         /// <summary>Decides what of the world lighting is drawn this frame; <paramref name="allowed"/> is false for the dead's grey world.</summary>
         private void PrepareWorldLight(RenderTargets renderTargets, bool allowed)
         {
             WorldLightSettings s = ShapeLighting.Instance.Settings.World;
-            bool on = allowed && s.Enabled && !UseAltLights && _worldLight != null && _worldLight.IsAvailable
+            bool on = allowed && DynamicLighting && s.Enabled && _worldLight != null && _worldLight.IsAvailable
                 && renderTargets.WorldInfoRenderTarget != null && renderTargets.WorldNormalRenderTarget != null;
 
             _shapeLights = on && s.Shading;
@@ -98,7 +101,7 @@ namespace ClassicUO.Game.Scenes
         {
             WorldLightSettings s = ShapeLighting.Instance.Settings.World;
 
-            if (!_drawSky || !s.SunShadows || IsUnderground)
+            if (!_drawSky || !SkyCastsShadows(s) || IsUnderground)
             {
                 batcher.SetSunShade(null, default, Vector2.Zero, 0f);
 
@@ -128,11 +131,11 @@ namespace ClassicUO.Game.Scenes
 
             // Halfway through dusk the sun has gone and the moon is not yet out: neither casts.
             bool moon = daylight < 0.5f;
-            float share = !s.SunShadows || underground ? 0f
+            float share = !SkyCastsShadows(s) || underground ? 0f
                 : moon ? s.MoonShare * (1f - daylight * 2f)
                 : s.SunShare * (daylight * 2f - 1f);
             share *= 1f - SkyAmbient.ShadowCut(s, _weatherCover);
-            Vector3 toward = SunShadows.Toward(profile.UseTimeOfDay ? profile.TimeOfDay : null, moon);
+            Vector3 toward = SunShadows.Toward(profile.FixedHour, moon);
 
             var light = new SkyLight
             {

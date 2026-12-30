@@ -521,8 +521,8 @@ namespace ClassicUO.UnitTests.Game.Particles
             List<BindingDefinition> all = result.Bindings;
 
             all.Single(b => b.Name == "cure").HideSprite.Should().BeTrue("Cure replaces the game's sprite");
-            BindingMatcher.AnyHidesSprite(all, 0, 0x373A, BindingEffectType.Fixed).Should().BeTrue("0x373A may still turn out to be Cure");
-            BindingMatcher.AnyHidesSprite(all, 0, 0x376A, BindingEffectType.Fixed).Should().BeFalse("no 0x376A spell hides its sprite");
+            BindingMatcher.AnyHidesSprite(all, 0, 0x373A, BindingEffectType.Fixed, _ => true).Should().BeTrue("0x373A may still turn out to be Cure");
+            BindingMatcher.AnyHidesSprite(all, 0, 0x376A, BindingEffectType.Fixed, _ => true).Should().BeFalse("no 0x376A spell hides its sprite");
             BindingMatcher.Find(all, 0, 0x373A, BindingEffectType.Fixed, id => id == 0x1EA).HideSprite.Should().BeFalse("Bless shares the graphic and keeps its sprite");
         }
 

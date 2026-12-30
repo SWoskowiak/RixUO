@@ -29,10 +29,10 @@ namespace ClassicUO.Game.Particles
             return Find(bindings, particle, graphic, type, b => b.Sound < 0);
         }
 
-        /// <summary>True if some binding this effect could match hides the original sprite.</summary>
-        public static bool AnyHidesSprite(IReadOnlyList<BindingDefinition> bindings, int particle, ushort graphic, BindingEffectType type)
+        /// <summary>True if some binding this effect could match, of those that are <paramref name="on"/>, hides the original sprite.</summary>
+        public static bool AnyHidesSprite(IReadOnlyList<BindingDefinition> bindings, int particle, ushort graphic, BindingEffectType type, Func<BindingDefinition, bool> on)
         {
-            return Find(bindings, particle, graphic, type, b => b.HideSprite) != null;
+            return Find(bindings, particle, graphic, type, b => b.HideSprite && on(b)) != null;
         }
 
         /// <summary>True if some binding for this effect needs a sound, so the choice may wait for one.</summary>

@@ -5,8 +5,8 @@
       "particle": 9502,
       "graphic": "0x36D4",
       "type": "moving",
-      "attach": "fireball_trail",
-      "impact": "fireball_impact",
+      "attach": "spell_fireball_trail",
+      "impact": "spell_fireball_impact",
       "height": 8,
       "impactHeight": 6
     },
@@ -15,8 +15,8 @@
       "graphic": "0x36D4",
       "type": "moving",
       "sound": "0x160",
-      "attach": "fireball_trail",
-      "impact": "meteor_impact",
+      "attach": "spell_fireball_trail",
+      "impact": "spell_meteor_impact",
       "height": 8,
       "impactHeight": 4
     },
@@ -24,8 +24,8 @@
       "name": "magic arrow",
       "graphic": "0x36E4",
       "type": "moving",
-      "attach": "magic_arrow_trail",
-      "impact": "magic_arrow_impact",
+      "attach": "spell_magic_arrow_trail",
+      "impact": "spell_magic_arrow_impact",
       "height": 8,
       "impactHeight": 6
     },
@@ -33,8 +33,8 @@
       "name": "energy bolt",
       "graphic": "0x379F",
       "type": "moving",
-      "attach": "energy_bolt_trail",
-      "impact": "energy_bolt_impact",
+      "attach": "spell_energy_bolt_trail",
+      "impact": "spell_energy_bolt_impact",
       "height": 8,
       "impactHeight": 6
     },
@@ -56,7 +56,7 @@
       "name": "lightning",
       "graphic": "0x4E20",
       "type": "lightning",
-      "attach": "lightning_strike"
+      "attach": "spell_lightning_strike"
     },
     { "name": "explosion", "graphic": "0x36BD", "type": "fixed", "attach": "spell_explosion" },
     {
@@ -333,7 +333,7 @@
         "0x398C",
         "0x3996"
       ],
-      "attach": "field_fire"
+      "attach": "spell_fire_field"
     },
     {
       "name": "poison field",
@@ -341,7 +341,7 @@
         "0x3915",
         "0x3922"
       ],
-      "attach": "field_poison"
+      "attach": "spell_poison_field"
     },
     {
       "name": "paralyze field",
@@ -349,7 +349,7 @@
         "0x3967",
         "0x3979"
       ],
-      "attach": "field_paralyze"
+      "attach": "spell_paralyze_field"
     },
     {
       "name": "energy field",
@@ -357,7 +357,7 @@
         "0x3946",
         "0x3956"
       ],
-      "attach": "field_energy"
+      "attach": "spell_energy_field"
     },
     {
       "name": "earthquake",
@@ -374,16 +374,16 @@
       "impact": "spell_earthquake_rumble",
       "impactHeight": 0
     },
-    { "name": "bless aura", "buff": "Bless", "attach": "buff_bless" },
-    { "name": "curse aura", "buff": "Curse", "attach": "buff_curse" },
-    { "name": "strength aura", "buff": "Strength", "attach": "buff_strength" },
-    { "name": "agility aura", "buff": "Agility", "attach": "buff_agility" },
-    { "name": "cunning aura", "buff": "Cunning", "attach": "buff_cunning" },
-    { "name": "weaken aura", "buff": "Weaken", "attach": "buff_weaken" },
-    { "name": "clumsy aura", "buff": "Clumsy", "attach": "buff_clumsy" },
-    { "name": "feeblemind aura", "buff": "FeebleMind", "attach": "buff_feeblemind" },
-    { "name": "poison aura", "buff": "Poison", "attach": "buff_poison" },
-    { "name": "paralyze aura", "buff": "Paralyze", "attach": "buff_paralyze" },
+    { "name": "bless aura", "buff": "Bless", "attach": "spell_buff_bless" },
+    { "name": "curse aura", "buff": "Curse", "attach": "spell_buff_curse" },
+    { "name": "strength aura", "buff": "Strength", "attach": "spell_buff_strength" },
+    { "name": "agility aura", "buff": "Agility", "attach": "spell_buff_agility" },
+    { "name": "cunning aura", "buff": "Cunning", "attach": "spell_buff_cunning" },
+    { "name": "weaken aura", "buff": "Weaken", "attach": "spell_buff_weaken" },
+    { "name": "clumsy aura", "buff": "Clumsy", "attach": "spell_buff_clumsy" },
+    { "name": "feeblemind aura", "buff": "FeebleMind", "attach": "spell_buff_feeblemind" },
+    { "name": "poison aura", "buff": "Poison", "attach": "spell_buff_poison" },
+    { "name": "paralyze aura", "buff": "Paralyze", "attach": "spell_buff_paralyze" },
     {
       "name": "small forge",
       "items": [

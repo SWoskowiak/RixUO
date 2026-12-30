@@ -275,6 +275,20 @@ namespace ClassicUO.Game.Particles
 
         private bool Enabled => _library.Config.Enabled;
 
+        /// <summary>
+        /// Kinds of effects turned off in the options. Nothing in the game starts one, so what they stand
+        /// in for (a spell's sprite, a torch's light) shows as without particles; the particle editor still can.
+        /// </summary>
+        public EffectKind Off { get; set; }
+
+        /// <summary>False with ClassicUO lighting: effects give no light, and things keep the client's own.</summary>
+        public bool GivesLight { get; set; } = true;
+
+        private bool IsOn(string effectId) => Off == EffectKind.None || (EffectKinds.Of(effectId) & Off) == 0;
+
+        /// <summary>Whether the binding's effect is one the options leave on.</summary>
+        private bool IsOn(BindingDefinition binding) => IsOn(binding.Attach ?? binding.Impact);
+
         // --------------------------------------------------------------------------------
         // Effect API
         // --------------------------------------------------------------------------------
@@ -363,7 +377,7 @@ namespace ClassicUO.Game.Particles
 
         private bool DrawsLight(EffectDefinition def)
         {
-            return Enabled && def?.Light != null && (_hiddenLights.Count == 0 || !_hiddenLights.Contains(def.Id));
+            return Enabled && GivesLight && def?.Light != null && IsOn(def.Id) && (_hiddenLights.Count == 0 || !_hiddenLights.Contains(def.Id));
         }
 
         public void SetIntensity(in ParticleHandle handle, float intensity)
@@ -444,10 +458,10 @@ namespace ClassicUO.Game.Particles
 
         private static float ObjectTop(ParticleEffectInstance fx) => fx.CoverZ < float.MaxValue ? fx.CoverZ : fx.Position.Z + OBJECT_REACH;
 
-        /// <summary>True if particles are on and an effect with this id is loaded.</summary>
+        /// <summary>True if particles of its kind are on and an effect with this id is loaded.</summary>
         public bool HasEffect(string effectId)
         {
-            return Enabled && !string.IsNullOrEmpty(effectId) && _library.GetEffect(effectId) != null;
+            return Enabled && !string.IsNullOrEmpty(effectId) && IsOn(effectId) && _library.GetEffect(effectId) != null;
         }
 
         /// <summary>Server rain/snow density at which weather switches to the heavy effect.</summary>
@@ -456,16 +470,18 @@ namespace ClassicUO.Game.Particles
         /// <param name="heard">Whether a sound played at the effect, for bindings that need one; null if unknown.</param>
         public BindingDefinition FindBinding(int particle, ushort graphic, BindingEffectType type, Func<int, bool> heard = null)
         {
-            return Enabled ? BindingMatcher.Find(_library.Bindings, particle, graphic, type, heard) : null;
+            BindingDefinition found = Enabled ? BindingMatcher.Find(_library.Bindings, particle, graphic, type, heard) : null;
+
+            return found != null && IsOn(found) ? found : null;
         }
 
-        /// <summary>True if a binding for this effect needs a sound, so its choice may wait for one.</summary>
         /// <summary>True if a binding this effect could still match hides its sprite (while it waits for a sound).</summary>
         public bool MayHideSprite(int particle, ushort graphic, BindingEffectType type)
         {
-            return Enabled && BindingMatcher.AnyHidesSprite(_library.Bindings, particle, graphic, type);
+            return Enabled && BindingMatcher.AnyHidesSprite(_library.Bindings, particle, graphic, type, IsOn);
         }
 
+        /// <summary>True if a binding for this effect needs a sound, so its choice may wait for one.</summary>
         public bool WaitsForSound(int particle, ushort graphic, BindingEffectType type)
         {
             return Enabled && BindingMatcher.HasSoundBinding(_library.Bindings, particle, graphic, type);
@@ -1250,7 +1266,7 @@ namespace ClassicUO.Game.Particles
             ParticleConfig config = _library.Config;
             _lightPointCount = 0;
 
-            if (!config.Enabled || multiplier <= 0f)
+            if (!config.Enabled || !GivesLight || multiplier <= 0f)
             {
                 return ReadOnlySpan<ParticleInstance>.Empty;
             }

@@ -107,13 +107,15 @@ namespace ClassicUO.Game.Managers
                 sound.X = -1;
                 sound.Y = -1;
                 sound.CalculateByDistance = false;
+                sound.IsWeather = false;
+                sound.Falloff = 0f;
 
                 _currentSounds.AddLast(sound);
             }
         }
 
-        /// <param name="scale">Multiplies the volume, e.g. the weather volume for thunder and wind.</param>
-        public void PlaySoundWithDistance(World world, int index, int x, int y, float scale = 1f)
+        /// <param name="isWeather">The weather's own thunder or wind, which the weather volume is for.</param>
+        public void PlaySoundWithDistance(World world, int index, int x, int y, bool isWeather = false)
         {
             if (!_canReproduceAudio || !world.InGame)
             {
@@ -125,14 +127,9 @@ namespace ClassicUO.Game.Managers
             int distance = Math.Max(distX, distY);
 
             Profile currentProfile = ProfileManager.CurrentProfile;
-            float volume = currentProfile.SoundVolume / SOUND_DELTA * Math.Clamp(scale, 0f, 1f);
-            float distanceFactor = 0.0f;
-
-            if (distance >= 1)
-            {
-                float volumeByDist = volume / (world.ClientViewRange + 1);
-                distanceFactor = volumeByDist * distance;
-            }
+            float volume = SoundVolume(currentProfile, isWeather);
+            float falloff = Math.Min(1f, distance / (world.ClientViewRange + 1f));
+            float distanceFactor = volume * falloff;
 
             if (distance > world.ClientViewRange)
             {
@@ -144,7 +141,7 @@ namespace ClassicUO.Game.Managers
                 return;
             }
 
-            if (currentProfile == null || !currentProfile.EnableSound || !Client.Game.IsActive && !currentProfile.ReproduceSoundsInBackground)
+            if (currentProfile == null || !Client.Game.IsActive && !currentProfile.ReproduceSoundsInBackground)
             {
                 volume = 0;
             }
@@ -156,6 +153,8 @@ namespace ClassicUO.Game.Managers
                 sound.X = x;
                 sound.Y = y;
                 sound.CalculateByDistance = true;
+                sound.IsWeather = isWeather;
+                sound.Falloff = falloff;
 
                 _currentSounds.AddLast(sound);
             }
@@ -264,19 +263,47 @@ namespace ClassicUO.Game.Managers
                 return;
             }
 
-            Profile currentProfile = ProfileManager.CurrentProfile;
-
-            float volume = currentProfile == null || !currentProfile.EnableSound ? 0 : currentProfile.SoundVolume / SOUND_DELTA;
-
-            if (volume < -1 || volume > 1f)
-            {
-                return;
-            }
-
             for (LinkedListNode<UOSound> soundNode = _currentSounds.First; soundNode != null; soundNode = soundNode.Next)
             {
-                soundNode.Value.Volume = volume;
+                UpdateVolume(soundNode.Value, ProfileManager.CurrentProfile);
             }
+        }
+
+        /// <summary>
+        /// Sets a sound that is playing to the profile's volume, as far off as it was when it began.
+        /// </summary>
+        internal static void UpdateVolume(UOSound sound, Profile profile)
+        {
+            float volume = SoundVolume(profile, sound.IsWeather);
+
+            sound.VolumeFactor = volume * sound.Falloff;
+            sound.Volume = volume;
+        }
+
+        /// <summary>
+        /// How loud the profile has a sound right beside the player, 0 while sounds are off.
+        /// </summary>
+        internal static float SoundVolume(Profile profile, bool isWeather)
+        {
+            if (profile == null || !profile.EnableSound)
+            {
+                return 0f;
+            }
+
+            return profile.SoundVolume / SOUND_DELTA * (isWeather ? WeatherShare(profile) : 1f);
+        }
+
+        /// <summary>
+        /// How loud the profile has the rain, 0 while sounds are off.
+        /// </summary>
+        internal static float RainVolume(Profile profile)
+        {
+            return profile == null || !profile.EnableSound ? 0f : profile.SoundVolume / 100f * WeatherShare(profile);
+        }
+
+        private static float WeatherShare(Profile profile)
+        {
+            return Math.Clamp(profile.WeatherVolume / 100f, 0f, 1f);
         }
 
         public void StopMusic()
@@ -299,7 +326,7 @@ namespace ClassicUO.Game.Managers
 
         /// <summary>
         /// Plays the rain ambience for <paramref name="rainAmount"/> (0 = none, see RainAmbience.RainAmount),
-        /// muffled while <paramref name="indoors"/>. Follows the sound volume, mute and the profile's toggle.
+        /// muffled while <paramref name="indoors"/>. Follows the sound volume, the weather volume and mute.
         /// </summary>
         public void UpdateRain(float rainAmount, bool indoors, float dt)
         {
@@ -308,8 +335,7 @@ namespace ClassicUO.Game.Managers
                 return;
             }
 
-            Profile profile = ProfileManager.CurrentProfile;
-            float volume = profile == null || !profile.EnableSound || !profile.RainAmbience ? 0f : profile.SoundVolume / 100f * (profile.WeatherVolume / 100f);
+            float volume = RainVolume(ProfileManager.CurrentProfile);
 
             if (_rain == null)
             {

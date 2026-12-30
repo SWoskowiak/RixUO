@@ -36,12 +36,16 @@ namespace ClassicUO.Game.UI.Gumps
         private const ushort HOVER_HUE = 0x0035;
         private const int NAME_MAX_WIDTH = 200;
 
-        // The dagger and the scissors are ten to fifteen pixels across, too little to aim at, so they are drawn at
-        // twice that.
+        // The trade window's checkbox, a blue diamond in a gold frame, and the brighter one it turns into.
+        private const ushort BUTTON = 0x0867;
+        private const ushort BUTTON_HOVER = 0x0868;
+        private const int BUTTON_SCALE = 2;
+
+        // The knife and the scissors are ten to fifteen pixels across, too little to make out on the diamond, so
+        // they are drawn at twice that.
         private const ushort WOOL = 0x0DF8;
-        private const ushort DAGGER = 0x0F52;
+        private const ushort SKINNING_KNIFE = 0x0EC4;
         private const ushort SCISSORS = 0x0F9F;
-        private const int BUTTON_MARGIN = 3;
         private const ushort OUT_OF_REACH_HUE = 0x03B2;
         private const float OUT_OF_REACH_ALPHA = 0.65f;
 
@@ -55,7 +59,8 @@ namespace ClassicUO.Game.UI.Gumps
         // Where the button is within the gump, empty while there is none.
         private Rectangle _button;
         private ushort _buttonArt;
-        private int _buttonScale;
+        private int _buttonArtScale;
+        private string _buttonText;
         private bool _buttonPressed;
 
         public NameOverheadGump(World world, uint serial) : base(world, serial, 0)
@@ -107,20 +112,20 @@ namespace ClassicUO.Game.UI.Gumps
                 Height += bar.UV.Height;
             }
 
-            (_buttonArt, _buttonScale) = NameplateTools.For(entity) switch
+            (_buttonArt, _buttonArtScale, _buttonText) = NameplateTools.For(entity) switch
             {
-                NameplateTool.Shear => (WOOL, 1),
-                NameplateTool.Skin => (DAGGER, 2),
-                NameplateTool.CutHides => (SCISSORS, 2),
-                _ => ((ushort)0, 0)
+                NameplateTool.Shear => (WOOL, 1, "Shear the wool"),
+                NameplateTool.Skin => (SKINNING_KNIFE, 2, "Skin the corpse"),
+                NameplateTool.CutHides => (SCISSORS, 2, "Cut the hides into leather"),
+                _ => ((ushort)0, 0, null)
             };
             _button = Rectangle.Empty;
 
             if (_buttonArt != 0)
             {
-                Rectangle art = Client.Game.UO.Arts.GetRealArtBounds(_buttonArt);
-                int width = art.Width * _buttonScale + BUTTON_MARGIN * 2;
-                int height = art.Height * _buttonScale + BUTTON_MARGIN * 2;
+                ref readonly var back = ref Client.Game.UO.Gumps.GetGump(BUTTON);
+                int width = back.UV.Width * BUTTON_SCALE;
+                int height = back.UV.Height * BUTTON_SCALE;
 
                 Width = Math.Max(Width, width);
                 _button = new Rectangle((Width - width) >> 1, Height, width, height);
@@ -218,6 +223,7 @@ namespace ClassicUO.Game.UI.Gumps
             if (entity != null)
             {
                 entity.ObjectHandlesStatus = ObjectHandlesStatus.CLOSED;
+                entity.UpdateTextCoordsV();
             }
 
             base.CloseWithRightClick();
@@ -699,6 +705,9 @@ namespace ClassicUO.Game.UI.Gumps
             int textX = x + ((Width - text.Width) >> 1);
             bool overButton = MouseIsOver && _button.Contains(Mouse.Position.X - x, Mouse.Position.Y - y);
             ushort hover = MouseIsOver && !overButton ? HOVER_HUE : (ushort)0;
+            bool inReach = !_button.IsEmpty && NameplateTools.InReach(entity);
+
+            SetHoverText(entity, overButton, inReach);
 
             renderLists.AddGumpNoAtlas(
                 batcher => text.Draw(batcher, textX, y, layerDepth + CHILD_LAYER_INCREMENT, 1f, hover)
@@ -712,38 +721,66 @@ namespace ClassicUO.Game.UI.Gumps
 
             if (!_button.IsEmpty)
             {
-                AddButton(renderLists, NameplateTools.InReach(entity), overButton, layerDepth + CHILD_LAYER_INCREMENT);
+                AddButton(renderLists, inReach, overButton, layerDepth + CHILD_LAYER_INCREMENT);
             }
 
             return true;
         }
 
+        /// <summary>
+        /// Says what the button does while the mouse is on it, and what the thing itself is anywhere else.
+        /// </summary>
+        private void SetHoverText(Entity entity, bool overButton, bool inReach)
+        {
+            if (!overButton)
+            {
+                if (Tooltip is string)
+                {
+                    SetTooltip(entity);
+                }
+
+                return;
+            }
+
+            string text = inReach ? _buttonText : _buttonText + " (too far away)";
+
+            if (Tooltip as string != text)
+            {
+                SetTooltip(text);
+            }
+        }
+
         private void AddButton(RenderLists renderLists, bool inReach, bool hovered, float layerDepth)
         {
+            ref readonly var back = ref Client.Game.UO.Gumps.GetGump(hovered && inReach ? BUTTON_HOVER : BUTTON);
             ref readonly var art = ref Client.Game.UO.Arts.GetArt(_buttonArt);
 
-            if (art.Texture == null)
+            if (back.Texture == null || art.Texture == null)
             {
                 return;
             }
 
-            Texture2D texture = art.Texture;
+            Texture2D backTexture = back.Texture, texture = art.Texture;
+            Rectangle backUV = back.UV;
+            Rectangle backPlace = new Rectangle(X + _button.X, Y + _button.Y, _button.Width, _button.Height);
             Rectangle bounds = Client.Game.UO.Arts.GetRealArtBounds(_buttonArt);
             Rectangle uv = new Rectangle(art.UV.X + bounds.X, art.UV.Y + bounds.Y, bounds.Width, bounds.Height);
+            int width = bounds.Width * _buttonArtScale, height = bounds.Height * _buttonArtScale;
             Rectangle place = new Rectangle(
-                X + _button.X + BUTTON_MARGIN,
-                Y + _button.Y + BUTTON_MARGIN,
-                bounds.Width * _buttonScale,
-                bounds.Height * _buttonScale
+                backPlace.X + ((backPlace.Width - width) >> 1),
+                backPlace.Y + ((backPlace.Height - height) >> 1),
+                width,
+                height
             );
-            Vector3 hueVector = !inReach
-                ? ShaderHueTranslator.GetHueVector(OUT_OF_REACH_HUE, false, OUT_OF_REACH_ALPHA)
-                : ShaderHueTranslator.GetHueVector(hovered ? HOVER_HUE : 0);
+            ushort hue = inReach ? (ushort)0 : OUT_OF_REACH_HUE;
+            Vector3 backHue = ShaderHueTranslator.GetHueVector(hue, false, inReach ? 1f : OUT_OF_REACH_ALPHA);
+            Vector3 artHue = ShaderHueTranslator.GetHueVector(hue);
 
             renderLists.AddGumpWithAtlas(
                 batcher =>
                 {
-                    batcher.Draw(texture, place, uv, hueVector, layerDepth);
+                    batcher.Draw(backTexture, backPlace, backUV, backHue, layerDepth);
+                    batcher.Draw(texture, place, uv, artHue, layerDepth + CHILD_LAYER_INCREMENT);
 
                     return true;
                 }

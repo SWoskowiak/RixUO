@@ -14,8 +14,8 @@ Individuals/hobbyists: support continued maintenance and development via PayPal:
 <img src="https://img.shields.io/discord/458277173208547350.svg?logo=discord"
 alt="chat on Discord"></a>
 
-[![GitHub Actions Status](https://github.com/ClassicUO/ClassicUO/workflows/Build-Test/badge.svg)](https://github.com/ClassicUO/ClassicUO/actions)
-[![GitHub Actions Status](https://github.com/ClassicUO/ClassicUO/workflows/Deploy/badge.svg)](https://github.com/ClassicUO/ClassicUO/actions)
+[![Build-Test](https://github.com/SWoskowiak/RixUO/actions/workflows/build-test.yml/badge.svg)](https://github.com/SWoskowiak/RixUO/actions/workflows/build-test.yml)
+[![Release](https://github.com/SWoskowiak/RixUO/actions/workflows/release.yml/badge.svg)](https://github.com/SWoskowiak/RixUO/releases/latest)
 
 # Introduction
 ClassicUO is an open source implementation of the Ultima Online Classic Client. This client is intended to emulate all standard client versions and is primarily tested against Ultima Online free shards.
@@ -31,7 +31,35 @@ ClassicUO is natively cross platform and supports:
 * Linux   [OpenGL, Vulkan]
 * macOS   [Metal, OpenGL, MoltenVK]
 
-# Download & Play!
+# RixUO
+RixUO is a fork of ClassicUO. Its Windows, Linux and macOS builds are on the [release page](https://github.com/SWoskowiak/RixUO/releases/latest).
+Extract them into a folder of their own: the ClassicUO launcher installs and updates the original client, not this one.
+
+The login screen says when there is a newer build. To turn that off, set `"check_for_updates": false` in `settings.json`.
+
+The builds are not code-signed, so Windows may show a warning the first time.
+
+## Linux
+1. Extract `RixUO-<version>-linux-x64.zip`.
+2. Have the game files somewhere, for example where Wine installed them. **There is no need to rename anything**: RixUO finds the files whatever mix of upper and lower case they are in. Files that were already renamed for another client work too.
+3. Start it once with your own values. They are saved in `settings.json` when you close the client, and after that `./ClassicUO` is enough:
+   ```
+   ./ClassicUO -uopath "$HOME/.wine/drive_c/Program Files/Ultima Online 2D" -ip your.shard.address -port 2593
+   ```
+   If it says that the client version is invalid, add it, for example `-clientversion 5.0.6.5`.
+
+**Razor (optional):** install your distribution's `mono-complete` package (`mono` and `libgdiplus` on Arch), extract Razor into `Data/Plugins`, and list it in `settings.json` with its path from there:
+```
+"plugins": ["Razor-x86-1.9.77.0/Razor.exe"]
+```
+
+**If it does not start:** run `./ClassicUO -startupcheck`, which names the library or file that is missing. To try the other graphics driver, add `-force_driver 1` (OpenGL) or `-force_driver 2` (Vulkan).
+
+## Making a release
+On GitHub, open **Actions > Release > Run workflow** and choose which part of the version to raise: `patch` for fixes (1.2.3 to 1.2.4), `minor` for new features (1.3.0), `major` for big changes (2.0.0).
+It tests and builds `main`, and only if that worked, tags it (`v1.2.4`) and publishes the downloads (`RixUO-1.2.4-win-x64.zip` and so on) with the commits since the last release as notes. There is no version number to edit in the source; builds made any other way are 0.0.0.
+
+# Download & Play the original ClassicUO!
 | Platform | Link |
 | --- | --- |
 | Browser | [Play!](https://play.classicuo.org) |
@@ -69,11 +97,3 @@ This work is released under the BSD 4 license. This project does not distribute 
 Using a custom client to connect to official UO servers is strictly forbidden. We do not assume any responsibility of the usage of this client.
 
 Ultima Online(R) © 2024 Electronic Arts Inc. All Rights Reserved.
-
-# Code Signing Policy
-Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
-
-People with direct push access:
-* [andreakarasho](https://github.com/andreakarasho)

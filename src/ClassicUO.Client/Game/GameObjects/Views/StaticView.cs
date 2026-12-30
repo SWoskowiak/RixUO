@@ -67,7 +67,9 @@ namespace ClassicUO.Game.GameObjects
             bool cot = !isTree && !ItemData.IsFoliage && TransparentTest(World.Player.Z + 5);
             Vector3 hueVec = ShaderHueTranslator.GetHueVector(hue, partial, AlphaHue / 255f, circletrans: cot);
 
-            if (isTree && ProfileManager.CurrentProfile.TreeToStumps)
+            bool isStump = isTree && ProfileManager.CurrentProfile.TreeToStumps;
+
+            if (isStump)
             {
                 graphic = Constants.TREE_REPLACE_GRAPHIC;
             }
@@ -78,8 +80,8 @@ namespace ClassicUO.Game.GameObjects
                 posX,
                 posY,
                 hueVec,
-                ProfileManager.CurrentProfile.ShadowsEnabled
-                    && ProfileManager.CurrentProfile.ShadowsStatics
+                ProfileManager.CurrentProfile.StaticShadowsOn
+                    && !isStump
                     && (isTree || ItemData.IsFoliage || StaticFilters.IsRock(graphic)),
                 depth,
                 ProfileManager.CurrentProfile.AnimatedWaterEffect && ItemData.IsWet,

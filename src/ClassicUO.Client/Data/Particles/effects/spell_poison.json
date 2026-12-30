@@ -1,5 +1,5 @@
 {
-  "description": "Poison (0x374A with sound 0x205): green drops appear on a ring round the target and stream straight into it, like poison being injected, then glow and pulse as it takes hold. buff_poison then stays while the target is poisoned.",
+  "description": "Poison (0x374A with sound 0x205): green drops appear on a ring round the target and stream straight into it, like poison being injected, then glow and pulse as it takes hold. spell_buff_poison then stays while the target is poisoned.",
   "duration": 1,
   "light": {
     "radius": 2.2,
