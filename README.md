@@ -39,6 +39,8 @@ The login screen says when there is a newer build. To turn that off, set `"check
 
 The builds are not code-signed, so Windows may show a warning the first time.
 
+If you wish to support this project in anyway please send it to the classicUO team as this is entirely based off their efforts. 
+
 ## Linux
 1. Extract `RixUO-<version>-linux-x64.zip`.
 2. Have the game files somewhere, for example where Wine installed them. **There is no need to rename anything**: RixUO finds the files whatever mix of upper and lower case they are in. Files that were already renamed for another client work too.
@@ -54,10 +56,6 @@ The builds are not code-signed, so Windows may show a warning the first time.
 ```
 
 **If it does not start:** run `./ClassicUO -startupcheck`, which names the library or file that is missing. To try the other graphics driver, add `-force_driver 1` (OpenGL) or `-force_driver 2` (Vulkan).
-
-## Making a release
-On GitHub, open **Actions > Release > Run workflow** and choose which part of the version to raise: `patch` for fixes (1.2.3 to 1.2.4), `minor` for new features (1.3.0), `major` for big changes (2.0.0).
-It tests and builds `main`, and only if that worked, tags it (`v1.2.4`) and publishes the downloads (`RixUO-1.2.4-win-x64.zip` and so on) with the commits since the last release as notes. There is no version number to edit in the source; builds made any other way are 0.0.0.
 
 # Download & Play the original ClassicUO!
 | Platform | Link |
