@@ -98,8 +98,8 @@ namespace ClassicUO.UnitTests.Game.Particles
             double buildMs = build.Elapsed.TotalMilliseconds / frames;
             _output.WriteLine($"50k particles: simulate {simMs:F2} ms, build instances+lights {buildMs:F2} ms per frame");
 
-            // Loose bound so slow CI machines pass; it exists to catch order-of-magnitude regressions.
-            (simMs + buildMs).Should().BeLessThan(25);
+            // About 7 ms on a desktop and over 30 on a busy GitHub machine. This only catches order-of-magnitude regressions.
+            (simMs + buildMs).Should().BeLessThan(100);
         }
     }
 }
