@@ -2,6 +2,8 @@
 [![Release](https://github.com/SWoskowiak/RixUO/actions/workflows/release.yml/badge.svg)](https://github.com/SWoskowiak/RixUO/releases/latest)
 
 # RixUO
+![Brit bank in RixUO with snow on the ground](docs/images/snowy.png)
+
 RixUO is a fork of ClassicUO. Its Windows, Linux and macOS builds are on the [release page](https://github.com/SWoskowiak/RixUO/releases/latest).
 Extract them into a folder of their own: the ClassicUO launcher installs and updates the original client, not this one.
 
