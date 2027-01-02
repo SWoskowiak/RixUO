@@ -628,6 +628,12 @@ namespace ClassicUO
                 return true;
             }
 
+            // While the game files are loading there is nothing yet that could take a key or a click.
+            if (Scene == null && (SDL_EventType)sdlEvent->type is >= SDL_EventType.SDL_EVENT_KEY_DOWN and <= SDL_EventType.SDL_EVENT_MOUSE_WHEEL)
+            {
+                return true;
+            }
+
             switch ((SDL_EventType)sdlEvent->type)
             {
                 case SDL_EventType.SDL_EVENT_AUDIO_DEVICE_ADDED:

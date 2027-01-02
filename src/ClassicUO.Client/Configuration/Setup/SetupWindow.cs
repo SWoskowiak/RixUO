@@ -27,6 +27,9 @@ namespace ClassicUO.Configuration.Setup
         private static readonly Color Back = new Color(30, 31, 36), Field = new Color(18, 19, 22), Line = new Color(74, 77, 88), Lit = new Color(214, 168, 88),
             Plain = new Color(228, 228, 232), Dim = new Color(150, 152, 162), Good = new Color(126, 200, 120), Bad = new Color(236, 118, 104), Key = new Color(52, 54, 63);
 
+        // The one of the world map that reads best: the strokes of Fonts.Regular are too thin and its letters unevenly spaced.
+        private static SpriteFont Body => Fonts.Map5;
+
         private readonly GraphicsDeviceManager _graphics;
         private readonly SetupForm _form;
         private readonly TextField _folder = new TextField(260), _address = new TextField(200), _port = new TextField(5), _version = new TextField(20);
@@ -44,8 +47,8 @@ namespace ClassicUO.Configuration.Setup
         private float _scale;
         private TextField _typing;
         private KeyboardState _keys;
-        private bool _wasDown, _clicked;
-        private Vector2 _mouse;
+        private bool _wasDown, _clicked, _released;
+        private Vector2 _mouse, _pressedAt;
         private double _blink;
         private Settings _chosen;
 
@@ -132,7 +135,13 @@ namespace ClassicUO.Configuration.Setup
 
             _mouse = new Vector2(mouse.X, mouse.Y) / _scale;
             _clicked = down && !_wasDown && IsActive;
+            _released = !down && _wasDown;
             _wasDown = down;
+
+            if (down && (_clicked || !IsActive))
+            {
+                _pressedAt = _clicked ? _mouse : new Vector2(-1);
+            }
 
             KeyboardState keys = Keyboard.GetState();
 
@@ -150,14 +159,14 @@ namespace ClassicUO.Configuration.Setup
         protected override void Draw(GameTime time)
         {
             GraphicsDevice.Clear(Back);
-            _batch.Begin(SpriteSortMode.Deferred, BlendState.NonPremultiplied, SamplerState.LinearClamp, DepthStencilState.None, RasterizerState.CullNone, null, Matrix.CreateScale(_scale));
+            _batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, RasterizerState.CullNone, null, Matrix.CreateScale(_scale));
 
             int y = 20;
 
             Text(Fonts.Bold, "Welcome to RixUO", LEFT, y, Plain);
             y += 34;
 
-            Text(Fonts.Regular, "Ultima Online folder", LEFT, y, Dim);
+            Text(Body, "Ultima Online folder", LEFT, y - 2, Dim);
             y += 20;
             TextBox(_folder, LEFT, y, RIGHT - LEFT - SIDE - GAP, "the folder the game is installed in");
 
@@ -168,11 +177,11 @@ namespace ClassicUO.Configuration.Setup
 
             y += BOX + 6;
             (string text, Color color) = FolderState();
-            Text(Fonts.Regular, text, LEFT, y, color);
+            Text(Body, text, LEFT, y, color);
             y += 32;
 
-            Text(Fonts.Regular, "Server address", LEFT, y, Dim);
-            Text(Fonts.Regular, "Port", RIGHT - SIDE, y, Dim);
+            Text(Body, "Server address", LEFT, y - 2, Dim);
+            Text(Body, "Port", RIGHT - SIDE, y - 2, Dim);
             y += 20;
             TextBox(_address, LEFT, y, RIGHT - LEFT - SIDE - GAP, "for example play.yourshard.com");
             TextBox(_port, RIGHT - SIDE, y, SIDE, "2593");
@@ -180,9 +189,9 @@ namespace ClassicUO.Configuration.Setup
 
             if (_form.NeedsVersion)
             {
-                Text(Fonts.Regular, "Client version", LEFT, y + 6, Dim);
+                Text(Body, "Client version", LEFT, y + 5, Dim);
                 TextBox(_version, LEFT + 110, y, 110, "5.0.8.3");
-                Text(Fonts.Regular, "not in the game files, ask your shard", LEFT + 232, y + 6, _form.VersionWillDo ? Dim : Bad);
+                Text(Body, "not in the game files, ask your shard", LEFT + 232, y + 5, _form.VersionWillDo ? Dim : Bad);
                 y += BOX + 12;
             }
 
@@ -193,7 +202,7 @@ namespace ClassicUO.Configuration.Setup
 
             if (_form.Problem != null)
             {
-                Text(Fonts.Regular, _form.Problem, LEFT, HEIGHT - 72, Bad);
+                Text(Body, _form.Problem, LEFT, HEIGHT - 72, Bad);
             }
 
             if (Button("Quit", RIGHT - 2 * SIDE - GAP, HEIGHT - 48, SIDE, true))
@@ -207,7 +216,7 @@ namespace ClassicUO.Configuration.Setup
             }
 
             _batch.End();
-            _clicked = false;
+            _clicked = _released = false;
 
             base.Draw(time);
             GraphicsCards.Drawn();
@@ -394,9 +403,11 @@ namespace ClassicUO.Configuration.Setup
             _typing.Marked = _typing.Text.Length > 0;
         }
 
+        protected virtual float DisplayScale => SDL.SDL_GetWindowDisplayScale(Window.Handle);
+
         private void Resize()
         {
-            float scale = Math.Max(1f, SDL.SDL_GetWindowDisplayScale(Window.Handle));
+            float scale = Math.Max(1f, DisplayScale);
 
             if (scale == _scale)
             {
@@ -413,7 +424,9 @@ namespace ClassicUO.Configuration.Setup
             }
         }
 
-        private bool Over(int x, int y, int width, int height) => _mouse.X >= x && _mouse.X < x + width && _mouse.Y >= y && _mouse.Y < y + height;
+        private bool Over(int x, int y, int width, int height) => Inside(_mouse, x, y, width, height);
+
+        private static bool Inside(Vector2 at, int x, int y, int width, int height) => at.X >= x && at.X < x + width && at.Y >= y && at.Y < y + height;
 
         private void Fill(float x, float y, float width, float height, Color color)
         {
@@ -438,40 +451,40 @@ namespace ClassicUO.Configuration.Setup
                 _typing.Marked = false;
                 _typing = field;
                 _blink = 0;
-                field.Click(Fonts.Regular, _mouse.X - x - INSET);
+                field.Click(Body, _mouse.X - x - INSET);
             }
 
             Frame(x, y, width, BOX, typing ? Lit : Line, Field);
 
-            float middle = y + (BOX - Fonts.Regular.MeasureString("X").Y) / 2;
-            ReadOnlySpan<char> shown = field.Shown(Fonts.Regular, width - 2 * INSET);
+            float middle = y + (BOX - Body.MeasureString("X").Y) / 2;
+            ReadOnlySpan<char> shown = field.Shown(Body, width - 2 * INSET);
 
             if (shown.IsEmpty)
             {
-                Text(Fonts.Regular, hint, x + INSET, middle, Line);
+                Text(Body, hint, x + INSET, middle, Line);
             }
             else if (field.Marked && typing)
             {
-                Fill(x + INSET - 2, y + 5, Fonts.Regular.MeasureString(shown).X + 4, BOX - 10, new Color(84, 70, 44));
+                Fill(x + INSET - 2, y + 5, Body.MeasureString(shown).X + 4, BOX - 10, new Color(84, 70, 44));
             }
 
-            Text(Fonts.Regular, shown, x + INSET, middle, Plain);
+            Text(Body, shown, x + INSET, middle, Plain);
 
             if (typing && !field.Marked && _blink % 1 < 0.5)
             {
-                Fill(x + INSET + field.CaretAt(Fonts.Regular), y + 6, 1, BOX - 12, Plain);
+                Fill(x + INSET + field.CaretAt(Body), y + 6, 1, BOX - 12, Plain);
             }
         }
 
         private bool Button(string text, int x, int y, int width, bool enabled, bool main = false)
         {
             bool over = enabled && Over(x, y, width, BOX);
-            Vector2 size = Fonts.Regular.MeasureString(text);
+            Vector2 size = Body.MeasureString(text);
 
             Frame(x, y, width, BOX, over || main && enabled ? Lit : Line, over ? Line : enabled ? Key : Back);
-            Text(Fonts.Regular, text, x + (int)((width - size.X) / 2), y + (BOX - size.Y) / 2, enabled ? Plain : Line);
+            Text(Body, text, x + (int)((width - size.X) / 2), y + (BOX - size.Y) / 2, enabled ? Plain : Line);
 
-            return over && _clicked;
+            return over && _released && Inside(_pressedAt, x, y, width, BOX);
         }
 
         private bool CheckBox(string text, string below, int x, int y, bool on)
@@ -486,8 +499,8 @@ namespace ClassicUO.Configuration.Setup
                 Fill(x + 4, y + 5, SIZE - 8, SIZE - 8, Lit);
             }
 
-            Text(Fonts.Regular, text, x + SIZE + 8, y, Plain);
-            Text(Fonts.Regular, below, x + SIZE + 8, y + 19, Dim);
+            Text(Body, text, x + SIZE + 8, y - 1, Plain);
+            Text(Body, below, x + SIZE + 8, y + 19, Dim);
 
             return over && _clicked ? !on : on;
         }

@@ -147,7 +147,7 @@ namespace ClassicUO.Renderer
         }
 
 
-        /// <summary>One line of text, drawn without the client's own batcher: that needs the game files.</summary>
+        /// <summary>One line of text, drawn without the client's own batcher: that needs the game files. For BlendState.AlphaBlend.</summary>
         public void Draw(SpriteBatch batch, ReadOnlySpan<char> text, Vector2 position, Color color)
         {
             bool first = true;
@@ -167,7 +167,8 @@ namespace ClassicUO.Renderer
                 position.X += first ? Math.Abs(kerning.X) : Spacing + kerning.X;
                 first = false;
 
-                batch.Draw(Texture, new Vector2(position.X + cropping.X, position.Y + cropping.Y), GlyphData[index], color);
+                // On whole pixels: in between, the thin lines of the letters fade away.
+                batch.Draw(Texture, new Vector2(MathF.Round(position.X + cropping.X), MathF.Round(position.Y + cropping.Y)), GlyphData[index], color);
 
                 position.X += kerning.Y + kerning.Z;
             }

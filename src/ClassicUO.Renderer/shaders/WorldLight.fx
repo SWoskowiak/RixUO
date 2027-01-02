@@ -1833,13 +1833,13 @@ float2 Ripple;       // how far the ripples have moved on
 
 // How far around it the water runs what it mirrors together (pixels of the art): more up and down. That rounds its edges; of its
 // colours the places halfway out and all the way out count only so much, or nothing could be made out in it.
-#define RUNS float2(3.6, 4.5)
-#define RUNS_HALFWAY 0.25
+#define RUNS float2(3.1, 3.7)
+#define RUNS_HALFWAY 0.14
 #define RUNS_OUT 0.0
 
 // How far it is drawn out up and down, and for each pixel it is higher; and the same sideways.
-#define SMEAR float2(1.5, 0.05)
-#define SMEAR_ASIDE float2(0.2, 0.005)
+#define SMEAR float2(1.1, 0.033)
+#define SMEAR_ASIDE float2(0.15, 0.004)
 
 // The ripples draw it aside, more the further it is from its foot: by so much for each pixel, and at most. All of it sways a little
 // besides (pixels of the art), and is so much brighter and darker as they catch the light.

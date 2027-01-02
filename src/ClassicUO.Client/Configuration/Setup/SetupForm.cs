@@ -162,7 +162,7 @@ namespace ClassicUO.Configuration.Setup
                 {
                     Log.Warn($"cannot bring over '{Old.Folder}': {e.Message}");
                     BringOver = false;
-                    Problem = "Not all options and macros could be copied. Press Start again to go on without the rest.";
+                    Problem = "Not all options and macros could be copied. Start again to go on without.";
 
                     return null;
                 }
@@ -189,7 +189,7 @@ namespace ClassicUO.Configuration.Setup
 
             if (!settings.Save())
             {
-                Problem = "RixUO cannot write to its own folder. Move it somewhere else, such as C:\\Games.";
+                Problem = "RixUO cannot write to its own folder. Please move it, for example to C:\\Games.";
 
                 return null;
             }
