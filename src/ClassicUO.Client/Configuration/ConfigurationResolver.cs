@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: BSD-2-Clause
 
+using System;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -35,7 +36,8 @@ namespace ClassicUO.Configuration
             return JsonSerializer.Deserialize(text, ctx);
         }
 
-        public static void Save<T>(T obj, string file, JsonTypeInfo<T> ctx) where T : class
+        /// <returns>Whether it could be written</returns>
+        public static bool Save<T>(T obj, string file, JsonTypeInfo<T> ctx) where T : class
         {
             // this try catch is necessary when multiples cuo instances points to this file.
             try
@@ -49,10 +51,14 @@ namespace ClassicUO.Configuration
 
                 var json = JsonSerializer.Serialize(obj, ctx);
                 File.WriteAllText(file, json);
+
+                return true;
             }
-            catch (IOException e)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 Log.Error(e.ToString());
+
+                return false;
             }
         }
     }

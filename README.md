@@ -63,10 +63,18 @@ ClassicUO team paypal
 
 
 
+## First start
+Extract the zip into a folder of its own and start `ClassicUO.exe` (`./ClassicUO` on Linux). A setup window opens:
+1. **Ultima Online folder:** it looks for the game by itself. If it does not find it, choose the folder with *Browse*.
+2. **Server address and port:** your shard's website has them. An address such as `play.yourshard.com:2593` can be pasted in one piece.
+3. **Options and macros:** if there is a ClassicUO or an older RixUO on the computer, it offers to copy them. Your account name and password are not copied, and the old client stays as it is.
+
+To change any of it later, press *Setup* on the login screen, or start RixUO with `-setup`.
+
 ## Linux
 1. Extract `RixUO-<version>-linux-x64.zip`.
 2. Have the game files somewhere, for example where Wine installed them. **There is no need to rename anything**: RixUO finds the files whatever mix of upper and lower case they are in. Files that were already renamed for another client work too.
-3. Start it once with your own values. They are saved in `settings.json` when you close the client, and after that `./ClassicUO` is enough:
+3. Start `./ClassicUO` and fill in the setup window. Or give it your values once, they are saved in `settings.json` when you close the client:
    ```
    ./ClassicUO -uopath "$HOME/.wine/drive_c/Program Files/Ultima Online 2D" -ip your.shard.address -port 2593
    ```

@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: BSD-2-Clause
 
 using ClassicUO.Configuration;
+using ClassicUO.Configuration.Setup;
 using ClassicUO.Game;
 using ClassicUO.Game.Managers;
 using ClassicUO.IO;
@@ -11,6 +12,7 @@ using ClassicUO.Utility.Logging;
 using ClassicUO.Utility.Platforms;
 using SDL3;
 using System;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -21,6 +23,12 @@ namespace ClassicUO
 {
     internal static class Bootstrap
     {
+        // Shows the setup window even if there is nothing wrong.
+        private const string SETUP_ARGUMENT = "-setup";
+
+        /// <summary>Asked for on the login screen: once the client has closed, it starts again with the setup window.</summary>
+        public static bool SetupWanted { get; set; }
+
         [UnmanagedCallersOnly(EntryPoint = "Initialize", CallConvs = new Type[] { typeof(CallConvCdecl) })]
         static unsafe void Initialize(IntPtr* argv, int argc, HostBindings* hostSetup)
         {
@@ -158,7 +166,11 @@ namespace ClassicUO
                 }
             }
 
-            if (string.IsNullOrWhiteSpace(Settings.GlobalSettings.UltimaOnlineDirectory))
+            // RixUO may have been extracted into the folder of the game: nothing is wrong then, but there is no server yet.
+            bool first = string.IsNullOrWhiteSpace(Settings.GlobalSettings.UltimaOnlineDirectory);
+            bool setup = Array.IndexOf(args, SETUP_ARGUMENT) >= 0 || first && Settings.GlobalSettings.IP == new Settings().IP;
+
+            if (first)
             {
                 Settings.GlobalSettings.UltimaOnlineDirectory = CUOEnviroment.ExecutablePath;
             }
@@ -195,45 +207,97 @@ namespace ClassicUO
                 }
             }
 
-            if (flags != 0)
+            switch (Settings.GlobalSettings.ForceDriver)
             {
-                if ((flags & INVALID_UO_DIRECTORY) != 0)
-                {
-                    Client.ShowErrorMessage(ResGeneral.YourUODirectoryIsInvalid);
-                }
-                else if ((flags & INVALID_UO_VERSION) != 0)
-                {
-                    Client.ShowErrorMessage(ResGeneral.YourUOClientVersionIsInvalid);
-                }
+                case 1: // OpenGL
+                    Environment.SetEnvironmentVariable("FNA3D_FORCE_DRIVER", "OpenGL");
 
-                PlatformHelper.LaunchBrowser(ResGeneral.ClassicUOLink);
+                    break;
+
+                case 2: // Vulkan
+                    Environment.SetEnvironmentVariable("FNA3D_FORCE_DRIVER", "Vulkan");
+
+                    break;
             }
-            else
+
+            GraphicsCards.Prepare(Settings.GlobalSettings);
+
+            if ((flags != 0 || setup) && !SetUp(first, flags != 0))
             {
-                switch (Settings.GlobalSettings.ForceDriver)
-                {
-                    case 1: // OpenGL
-                        Environment.SetEnvironmentVariable("FNA3D_FORCE_DRIVER", "OpenGL");
+                Log.Trace("Closing without a setup...");
 
-                        break;
-
-                    case 2: // Vulkan
-                        Environment.SetEnvironmentVariable("FNA3D_FORCE_DRIVER", "Vulkan");
-
-                        break;
-                }
-
-                GraphicsCards.Prepare(Settings.GlobalSettings);
-
-                if (Settings.GlobalSettings.CheckForUpdates)
-                {
-                    UpdateCheck.Start(CUOEnviroment.Version);
-                }
-
-                Client.Run(pluginHost);
+                return;
             }
+
+            if (Settings.GlobalSettings.CheckForUpdates)
+            {
+                UpdateCheck.Start(CUOEnviroment.Version);
+            }
+
+            Client.Run(pluginHost);
 
             Log.Trace("Closing...");
+
+            if (SetupWanted)
+            {
+                StartAgainWithSetup(args);
+            }
+        }
+
+        /// <returns>Whether the client can start</returns>
+        private static bool SetUp(bool first, bool needed)
+        {
+            try
+            {
+                Settings chosen = SetupWindow.Show(new SetupForm(Settings.GlobalSettings, first, CUOEnviroment.ExecutablePath));
+
+                if (chosen == null)
+                {
+                    return false;
+                }
+
+                Settings.GlobalSettings = chosen;
+
+                return true;
+            }
+            catch (Exception e)
+            {
+                Log.Error($"the setup window failed: {e}");
+
+                if (needed)
+                {
+                    Client.ShowErrorMessage
+                    (
+                        "RixUO cannot find Ultima Online, and its setup window did not open.\n\n"
+                        + $"Write the folder of the game into \"ultimaonlinedirectory\" in this file:\n{Settings.GetSettingsFilepath()}"
+                    );
+                }
+
+                return !needed;
+            }
+        }
+
+        private static void StartAgainWithSetup(string[] args)
+        {
+            try
+            {
+                ProcessStartInfo start = new ProcessStartInfo(Environment.ProcessPath) { UseShellExecute = false, WorkingDirectory = CUOEnviroment.ExecutablePath };
+
+                foreach (string argument in args)
+                {
+                    if (argument != SETUP_ARGUMENT)
+                    {
+                        start.ArgumentList.Add(argument);
+                    }
+                }
+
+                start.ArgumentList.Add(SETUP_ARGUMENT);
+                Process.Start(start)?.Dispose();
+            }
+            catch (Exception e)
+            {
+                Log.Error($"cannot start again: {e}");
+            }
         }
 
         // InvariantGlobalization is enabled, so CultureInfo reports the invariant culture ("IVL") everywhere.

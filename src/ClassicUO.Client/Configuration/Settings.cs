@@ -117,7 +117,8 @@ namespace ClassicUO.Configuration
         }
 
 
-        public void Save()
+        /// <returns>Whether it could be written</returns>
+        public bool Save()
         {
             // Make a copy of the settings object that we will use in the saving process
             var json = JsonSerializer.Serialize(this, SettingsJsonContext.RealDefault.Settings);
@@ -135,7 +136,7 @@ namespace ClassicUO.Configuration
 
             // NOTE: We can do any other settings clean-ups here before we save them
 
-            ConfigurationResolver.Save(settingsToSave, GetSettingsFilepath(), SettingsJsonContext.RealDefault.Settings);
+            return ConfigurationResolver.Save(settingsToSave, GetSettingsFilepath(), SettingsJsonContext.RealDefault.Settings);
         }
     }
 }

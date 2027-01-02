@@ -789,9 +789,10 @@ namespace ClassicUO.Renderer.Lighting
             Bind(8, wet);
             Bind(9, info);
             Bind(10, mirrored);
+            BindNoise();
             bool drawn = DrawQuad(_mirrored);
             _device.Textures[0] = null;
-            Unbind(8, SHARES);
+            Unbind(NOISE, SHARES);
 
             return drawn;
         }

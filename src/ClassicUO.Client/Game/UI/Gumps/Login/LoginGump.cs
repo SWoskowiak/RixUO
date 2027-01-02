@@ -427,6 +427,25 @@ namespace ClassicUO.Game.UI.Gumps.Login
             );
 
 
+            Add
+            (
+                new NiceButton
+                (
+                    562,
+                    htmlY,
+                    45,
+                    18,
+                    ButtonAction.Activate,
+                    "Setup",
+                    align: TEXT_ALIGN_TYPE.TS_LEFT
+                )
+                {
+                    ButtonParameter = (int) Buttons.Setup,
+                    IsSelectable = false
+                }
+            );
+
+
             Checkbox loginmusic_checkbox = new Checkbox
             (
                 0x00D2,
@@ -590,6 +609,13 @@ namespace ClassicUO.Game.UI.Gumps.Login
 
                 case Buttons.Credits:
                     UIManager.Add(new CreditsGump(World));
+
+                    break;
+
+                case Buttons.Setup:
+                    SaveCheckboxStatus();
+                    Bootstrap.SetupWanted = true;
+                    Client.Game.Exit();
 
                     break;
             }
@@ -760,7 +786,8 @@ namespace ClassicUO.Game.UI.Gumps.Login
         {
             NextArrow,
             Quit,
-            Credits
+            Credits,
+            Setup
         }
     }
 }

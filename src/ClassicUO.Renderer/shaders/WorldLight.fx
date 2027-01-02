@@ -1841,6 +1841,13 @@ float2 Ripple;       // how far the ripples have moved on
 #define SMEAR float2(1.5, 0.05)
 #define SMEAR_ASIDE float2(0.2, 0.005)
 
+// The ripples draw it aside, more the further it is from its foot: by so much for each pixel, and at most. All of it sways a little
+// besides (pixels of the art), and is so much brighter and darker as they catch the light.
+#define WAVERS 0.028
+#define WAVERS_MOST 2.0
+#define SWAYS float2(1.8, 1.0)
+#define GLIMMERS 0.36
+
 // Where what is at uv is in the world, as PlaceSampler: nowhere past the top of the picture.
 float4 PlaceAt(float2 uv)
 {
@@ -1964,7 +1971,7 @@ float4 MirrorPixelShader(QUAD IN) : COLOR0
 			{
 				// In longer steps further up, where things are larger than what it may miss by.
 				float look = i + 0.3 + jitter * 0.7, up = floor(look * LOOK_STEP + max(look - 36.0, 0.0) * 5.0);
-				float2 uv = IN.Uv + float2(floor(0.5 + waver * min(up * 0.016, 1.1)), -up) * WetTexel;
+				float2 uv = IN.Uv + float2(floor(0.5 + waver * min(up * WAVERS, WAVERS_MOST)), -up) * WetTexel;
 				float high = StandsOver(uv, place.z), off = high - up * 0.5;
 
 				[branch]
@@ -2008,7 +2015,7 @@ float4 MirrorPixelShader(QUAD IN) : COLOR0
 					float t = (j + jitter) / SMEARS * 2.0 - 1.0, weight = 1.0 - t * t * 0.75;
 					float side = frac(j * 0.618 + jitter * 0.37) * 2.0 - 1.0;
 					float up = floor(found + t * (SMEAR.x + min(found, 200.0) * SMEAR.y));
-					float2 uv = IN.Uv + float2(floor(0.5 + waver * min(up * 0.016, 1.1) + side * (SMEAR_ASIDE.x + found * SMEAR_ASIDE.y)), -up) * WetTexel;
+					float2 uv = IN.Uv + float2(floor(0.5 + waver * min(up * WAVERS, WAVERS_MOST) + side * (SMEAR_ASIDE.x + found * SMEAR_ASIDE.y)), -up) * WetTexel;
 					float high = StandsOver(uv, place.z);
 					bool same = pieced ? IsFurniture(uv, place.z) : high > 1.5 && high > up * 0.5 - 14.0;
 					float on = up > 0.5 && same ? weight : 0.0;
@@ -2041,6 +2048,14 @@ static const float2 RunsFar[AROUND_FAR] = {
 	float2(-0.966, -0.259), float2(-0.707, -0.707), float2(-0.259, -0.966), float2(0.259, -0.966), float2(0.707, -0.707), float2(0.966, -0.259)
 };
 
+// How the water moves at a place, each -1..1 but seldom near that: two sets of ripples that run through each other, so it shimmers and drifts nowhere.
+float2 Shimmer(float2 p)
+{
+	float one = Noise(p / float2(13.0, 4.0) + Ripple), other = Noise(p / float2(17.0, 5.0) - Ripple + 71.0);
+
+	return float2(one + other - 1.0, one - other);
+}
+
 // Adds what is mirrored at uv. sum: its colour times how much of it, and that; ground: how much of what is around could mirror.
 void Runs(float2 uv, float weight, float near, inout float4 sum, inout float shown, inout float ground)
 {
@@ -2063,22 +2078,23 @@ float4 MirroredPixelShader(QUAD IN) : COLOR0
 	{
 		float4 sum = 0.0;
 		float shown = 0.0, ground = 0.0;
+		float2 moves = Shimmer(floor(IN.Uv / WetTexel + PixelOrigin)), at = IN.Uv + moves * SWAYS * WetTexel;
 
 		[unroll]
 		for (int f = 0; f < AROUND_FAR; f++)
 		{
-			Runs(IN.Uv + RunsFar[f] * RUNS * WetTexel, 1.0, RUNS_OUT, sum, shown, ground);
+			Runs(at + RunsFar[f] * RUNS * WetTexel, 1.0, RUNS_OUT, sum, shown, ground);
 		}
 
 		[branch]
 		if (shown > 0.0 || own > 1.5 / 255.0)
 		{
-			Runs(IN.Uv, 1.5, 1.0, sum, shown, ground);
+			Runs(at, 1.5, 1.0, sum, shown, ground);
 
 			[unroll]
 			for (int r = 0; r < AROUND_NEAR; r++)
 			{
-				Runs(IN.Uv + RunsNear[r] * RUNS * WetTexel, 1.3, RUNS_HALFWAY, sum, shown, ground);
+				Runs(at + RunsNear[r] * RUNS * WetTexel, 1.3, RUNS_HALFWAY, sum, shown, ground);
 			}
 
 			float4 place = tex2Dlod(PlaceSampler, float4(IN.Uv, 0.0, 0.0));
@@ -2100,7 +2116,7 @@ float4 MirroredPixelShader(QUAD IN) : COLOR0
 				float amount = MIRRORS * Standing(place, gloss) * smoothstep(0.08, 0.85, shown / ground)
 					* lerp(0.35, 1.0, smoothstep(-0.45, 0.05, (self - near) / (near + 0.06)))
 					* lerp(0.55, 1.0, saturate((gloss - 0.21) / 0.64));
-				lit.rgb = lit.rgb * (1.0 - amount * 0.88) + sum.rgb / max(sum.a, 0.001) * 2.0 * amount;
+				lit.rgb = lit.rgb * (1.0 - amount * 0.88) + sum.rgb / max(sum.a, 0.001) * 2.0 * amount * (1.0 + moves.x * GLIMMERS);
 			}
 		}
 	}

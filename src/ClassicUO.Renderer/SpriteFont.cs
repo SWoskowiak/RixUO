@@ -147,6 +147,33 @@ namespace ClassicUO.Renderer
         }
 
 
+        /// <summary>One line of text, drawn without the client's own batcher: that needs the game files.</summary>
+        public void Draw(SpriteBatch batch, ReadOnlySpan<char> text, Vector2 position, Color color)
+        {
+            bool first = true;
+
+            foreach (char c in text)
+            {
+                int index = CharacterMap.IndexOf(c);
+
+                if (index == -1)
+                {
+                    index = CharacterMap.IndexOf(DefaultCharacter ?? '?');
+                }
+
+                Vector3 kerning = Kerning[index];
+                Rectangle cropping = CroppingData[index];
+
+                position.X += first ? Math.Abs(kerning.X) : Spacing + kerning.X;
+                first = false;
+
+                batch.Draw(Texture, new Vector2(position.X + cropping.X, position.Y + cropping.Y), GlyphData[index], color);
+
+                position.X += kerning.Y + kerning.Z;
+            }
+        }
+
+
         internal static SpriteFont Create(GraphicsDevice device, ReadOnlySpan<byte> resource)
         {
             using (var ms = new MemoryStream(resource.ToArray()))
