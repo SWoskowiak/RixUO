@@ -1,0 +1,34 @@
+{
+  "description": "A foot on soft ground that is rained on, such as grass or earth: a few low drops, and no ring, as no water stands there. The game plays it where a foot comes down in the art (Game/Particles/Footsteps.cs); which ground is soft is in Data/Materials/materials.json.",
+  "duration": 0.1,
+  "emitters": [
+    {
+      "name": "drops",
+      "texture": "px1",
+      "blend": "alpha",
+      "burst": [6, 9],
+      "life": [0.22, 0.34],
+      "spawn": { "radius": [0, 0.12] },
+      "velocity": { "speed": [0.6, 1.5], "up": [12, 22], "radial": true },
+      "gravity": 150,
+      "color": [
+        { "t": 0, "c": "#ccd8e4f0" },
+        { "t": 1, "c": "#ccd8e480" }
+      ]
+    },
+    {
+      "name": "large drops",
+      "texture": "px2",
+      "blend": "alpha",
+      "burst": [1, 2],
+      "life": [0.2, 0.3],
+      "spawn": { "radius": [0, 0.08] },
+      "velocity": { "speed": [0.5, 1.1], "up": [10, 18], "radial": true },
+      "gravity": 150,
+      "color": [
+        { "t": 0, "c": "#c4d2e0d0" },
+        { "t": 1, "c": "#c4d2e060" }
+      ]
+    }
+  ]
+}

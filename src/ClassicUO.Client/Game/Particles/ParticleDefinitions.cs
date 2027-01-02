@@ -344,6 +344,9 @@ namespace ClassicUO.Game.Particles
         /// <summary>What the effect it belongs to is for.</summary>
         public EffectKind Kind;
 
+        /// <summary>Where it lies, people stand over it: leaves, and what blows knock off.</summary>
+        public bool Underfoot => Stirs > 0f || Kind == EffectKind.Combat;
+
         /// <summary>Global slot this emitter occupies; assigned by the library.</summary>
         public int Slot;
     }

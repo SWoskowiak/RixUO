@@ -460,7 +460,7 @@
     <value>Shadows</value>
   </data>
   <data name="AuraUnderFeet" xml:space="preserve">
-    <value>Aura under feet</value>
+    <value>Combat outline</value>
   </data>
   <data name="AuraType_None" xml:space="preserve">
     <value>None</value>
@@ -475,7 +475,7 @@
     <value>Always</value>
   </data>
   <data name="CustomColorAuraForPartyMembers" xml:space="preserve">
-    <value>Custom color aura for party members</value>
+    <value>Custom color outline for party members</value>
   </data>
   <data name="RunMouseInASeparateThread" xml:space="preserve">
     <value>Run mouse in a separate thread</value>
@@ -733,7 +733,7 @@ when amount is or exceeds</value>
     <value>{power} [{spell}]</value>
   </data>
   <data name="PartyAuraColor" xml:space="preserve">
-    <value>Party Aura Color</value>
+    <value>Party Outline Color</value>
   </data>
   <data name="Counter_Rows" xml:space="preserve">
     <value>Rows:</value>

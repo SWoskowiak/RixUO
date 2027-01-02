@@ -32,6 +32,9 @@ namespace ClassicUO.Game.Materials
         // Roofs this far (z) over someone's feet are over their head.
         private const int HEAD = 8;
 
+        // How much slower all of this goes for a corpse.
+        private const float CORPSE = 0.5f;
+
         private static World _world;
         private static SettledWeather _settled;
         private static float _lightSnow, _heavySnow;
@@ -65,8 +68,8 @@ namespace ClassicUO.Game.Materials
         /// <param name="Pours">Whether that is heavy rain.</param>
         internal readonly record struct Around(float Snow, float Rain, bool Pours, bool Inside, bool Warm);
 
-        /// <summary>Lets the time pass since they were last drawn.</summary>
-        public void Update(Mobile who)
+        /// <summary>Lets the time pass since they were last drawn. <paramref name="died"/>: it is a corpse, which starts with none of its own.</summary>
+        public void Update(GameObject who, uint serial, bool died = false)
         {
             if (_world == null)
             {
@@ -74,26 +77,26 @@ namespace ClassicUO.Game.Materials
             }
 
             uint now = Time.Ticks;
-            bool first = _at == 0 || now - _at > AWAY;
+            bool first = _at == 0 || now - _at > AWAY && !died;
 
             if (first || now >= _lookAt || who.X != _x || who.Y != _y || who.Z != _z)
             {
                 // Not everyone in the same frame.
-                _lookAt = now + LOOK_EVERY + who.Serial % 128;
+                _lookAt = now + LOOK_EVERY + serial % 128;
                 (_x, _y, _z) = (who.X, who.Y, who.Z);
                 _around = Look(who.X, who.Y, who.Z);
             }
 
-            if (first)
+            if (first && !died)
             {
                 // Out for as long as the snow has lain.
                 float lies = _settled?.SnowHere(_world.WeatherBlend, _lightSnow, _heavySnow) ?? 0f;
                 (Snow, Wet) = (Math.Min(_around.Snow, lies), _around.Rain);
                 _flecks = Snow;
             }
-            else
+            else if (!first)
             {
-                Pass((now - _at) / 1000f, _around);
+                Pass((now - _at) / 1000f * (died ? CORPSE : 1f), _around);
             }
 
             _at = Math.Max(now, 1u);

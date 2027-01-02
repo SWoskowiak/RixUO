@@ -19,6 +19,8 @@ namespace ClassicUO.UnitTests.Game.Plants
             TreeSway.Lean(JUNGLE).Should().BeGreaterThan(TreeSway.Lean(OAK));
             TreeSway.Lean(OAK).Should().BeGreaterThan(2f * TreeSway.Lean(THICK_OAK));
             TreeSway.Lean(YEW).Should().BeLessThan(0.7f);
+            TreeSway.Lean(0x0CE0).Should().BeGreaterThan(TreeSway.Lean(OAK), "walnuts are to be seen moving").And.Be(TreeSway.Lean(0x0CE1));
+            TreeSway.Lean(0x0CE6).Should().BeGreaterThan(TreeSway.Lean(0x0C9E)).And.BeGreaterThan(TreeSway.Lean(JUNGLE), "willows sway the most");
             TreeSway.Sways(STUMP).Should().BeFalse();
             TreeSway.Lean(0x0D45).Should().Be(TreeSway.Lean(JUNGLE), "leaves go with their trunk");
 
@@ -50,7 +52,7 @@ namespace ClassicUO.UnitTests.Game.Plants
         [Fact]
         public void WhatTheShaderTakesApartIsWhatWasPutIn()
         {
-            var sway = new Sway(5.5f, 426, 1f, 104, 124, -144, 63, -70000);
+            var sway = new Sway(5.5f, 426, 1f, 104, 124, -144, 63, -70000, limber: true);
             var normals = new Vector3[4];
             sway.Pack(44, 426, normals, out float z);
 
@@ -62,7 +64,7 @@ namespace ClassicUO.UnitTests.Game.Plants
             (height, x - 64f, up - 16f).Should().Be((426f, 44f + sway.Aside, -2f));
             (place - x).Should().Be(-70000 & 16383);
             Apart(a, 256f).Should().Be((13f, 44f));
-            Apart(b, 64f).Should().Be((88f, 53f));
+            Apart(b, 64f).Should().Be((88f + 128f, 53f), "limber trees have 128 more");
 
             (float gap, float rest) = Apart(z, 32768f);
             (float spacing, float last) = Apart(rest, 1024f);

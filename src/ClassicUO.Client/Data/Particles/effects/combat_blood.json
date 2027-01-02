@@ -1,5 +1,5 @@
 {
-  "description": "Blood from a blow that hits: drops that fly on with it and lie for a moment, and a short mist. Creatures whose blood has another colour get it from hits.json.",
+  "description": "Blood from a blow that hits: drops that fly on with it and stay on the ground for a while, and a short mist. The game makes one drop for every 2 damage, and of the rest in proportion to the burst of the drops. Creatures whose blood has another colour get it from hits.json.",
   "duration": 0.3,
   "emitters": [
     {
@@ -8,14 +8,14 @@
       "blend": "alpha",
       "fade": "dither",
       "burst": [14, 20],
-      "life": [1.2, 2.4],
+      "life": [14, 24],
       "spawn": { "radius": [0, 0.12], "z": [-2, 2] },
       "velocity": { "speed": [0.1, 1.6], "up": [-2, 26], "inherit": 0.9 },
       "gravity": 110,
       "size": [0.6, 1.5],
       "tint": "#b01212",
-      "color": [{ "t": 0, "c": "#ffffff" }, { "t": 0.5, "c": "#a8a8a8" }, { "t": 1, "c": "#707070" }],
-      "alphaOverLife": [[0, 1], [0.75, 1], [1, 0]],
+      "color": [{ "t": 0, "c": "#ffffff" }, { "t": 0.03, "c": "#ffffff" }, { "t": 0.12, "c": "#a8a8a8" }, { "t": 1, "c": "#707070" }],
+      "alphaOverLife": [[0, 1], [0.7, 1], [1, 0]],
       "collision": { "onGround": "stick" },
       "depthBias": 0.6
     },

@@ -9,21 +9,23 @@
   //   wetDarken: how much darker it gets, 0..1; wetShine: how much it gleams in the light of lamps,
   //   sun and sky, 0..1; wetSharp: 0 for a wide soft sheen, 1 for a small bright spot;
   //   drySeconds: how long it takes from soaked to dry once the rain is over
+  // And "ground": how it is underfoot, "hard" or "soft". In the rain feet splash on hard ground (and in water), and only throw
+  // up a few low drops on soft; and soft ground mirrors what stands behind it only half as much.
   "materials": {
-    "stone":   { "light": 0,    "wetDarken": 0.2,  "wetShine": 0.85, "wetSharp": 0.6, "drySeconds": 18 },
-    "wood":    { "light": 0,    "wetDarken": 0.22, "wetShine": 0.95, "wetSharp": 0.5, "drySeconds": 30 },
-    "dirt":    { "light": 0,    "wetDarken": 0.26, "wetShine": 0.4,  "wetSharp": 0.35, "drySeconds": 42 },
-    "mud":     { "light": 0,    "wetDarken": 0.22, "wetShine": 0.9,  "wetSharp": 0.5, "drySeconds": 60 },
-    "grass":   { "light": 1,    "wetDarken": 0.12, "wetShine": 0.55, "wetSharp": 0.5, "drySeconds": 30 },
-    "sand":    { "light": 0,    "wetDarken": 0.24, "wetShine": 0.2,  "wetSharp": 0.2, "drySeconds": 24 },
-    "snow":    { "light": 0,    "wetDarken": 0,    "wetShine": 0,    "wetSharp": 0,   "drySeconds": 12 },
-    "water":   { "light": 1,    "wetDarken": 0,    "wetShine": 0,    "wetSharp": 0,   "drySeconds": 12 },
-    "cloth":   { "light": 0.15, "wetDarken": 0.2,  "wetShine": 0.1,  "wetSharp": 0,   "drySeconds": 48 },
-    "metal":   { "light": 0,    "wetDarken": 0.05, "wetShine": 1,    "wetSharp": 0.9, "drySeconds": 12 },
-    "foliage": { "light": 0.5,  "wetDarken": 0.06, "wetShine": 0.4,  "wetSharp": 0.6, "drySeconds": 20 },
-    "thatch":  { "light": 0,    "wetDarken": 0.18, "wetShine": 0.25, "wetSharp": 0.2, "drySeconds": 48 },
-    "glass":   { "light": 0.85, "wetDarken": 0.03, "wetShine": 1,    "wetSharp": 0.9, "drySeconds": 12 },
-    "lava":    { "light": 1,    "wetDarken": 0,    "wetShine": 0,    "wetSharp": 0,   "drySeconds": 12 }
+    "stone":   { "light": 0,    "wetDarken": 0.2,  "wetShine": 0.85, "wetSharp": 0.6, "drySeconds": 18, "ground": "hard" },
+    "wood":    { "light": 0,    "wetDarken": 0.22, "wetShine": 0.95, "wetSharp": 0.5, "drySeconds": 30, "ground": "hard" },
+    "dirt":    { "light": 0,    "wetDarken": 0.26, "wetShine": 0.4,  "wetSharp": 0.35, "drySeconds": 42, "ground": "soft" },
+    "mud":     { "light": 0,    "wetDarken": 0.22, "wetShine": 0.9,  "wetSharp": 0.5, "drySeconds": 60, "ground": "soft" },
+    "grass":   { "light": 1,    "wetDarken": 0.12, "wetShine": 0.55, "wetSharp": 0.5, "drySeconds": 30, "ground": "soft" },
+    "sand":    { "light": 0,    "wetDarken": 0.24, "wetShine": 0.2,  "wetSharp": 0.2, "drySeconds": 24, "ground": "soft" },
+    "snow":    { "light": 0,    "wetDarken": 0,    "wetShine": 0,    "wetSharp": 0,   "drySeconds": 12, "ground": "soft" },
+    "water":   { "light": 1,    "wetDarken": 0,    "wetShine": 0,    "wetSharp": 0,   "drySeconds": 12, "ground": "hard" },
+    "cloth":   { "light": 0.15, "wetDarken": 0.2,  "wetShine": 0.1,  "wetSharp": 0,   "drySeconds": 48, "ground": "soft" },
+    "metal":   { "light": 0,    "wetDarken": 0.05, "wetShine": 1,    "wetSharp": 0.9, "drySeconds": 12, "ground": "hard" },
+    "foliage": { "light": 0.5,  "wetDarken": 0.06, "wetShine": 0.4,  "wetSharp": 0.6, "drySeconds": 20, "ground": "soft" },
+    "thatch":  { "light": 0,    "wetDarken": 0.18, "wetShine": 0.25, "wetSharp": 0.2, "drySeconds": 48, "ground": "soft" },
+    "glass":   { "light": 0.85, "wetDarken": 0.03, "wetShine": 1,    "wetSharp": 0.9, "drySeconds": 12, "ground": "hard" },
+    "lava":    { "light": 1,    "wetDarken": 0,    "wetShine": 0,    "wetSharp": 0,   "drySeconds": 12, "ground": "hard" }
   },
 
   // A graphic's material comes from the words of its tiledata name. Words saying what a thing
@@ -91,7 +93,8 @@
   "pavingWords": [ "tile", "tiles", "floortile", "marble", "flagstone*", "paver*", "slate", "sandstone", "sand stone", "brick*" ],
 
   // Trees, by their names: snow lies on their leaves, not on their trunks and branches.
-  "treeWords": [ "tree", "trees", "palm", "yucca", "sapling*", "trunk*", "stump*", "branch*" ],
+  // Evergreens (cedars, cypresses, yews, pines) are thickly covered; on others about a quarter less lies.
+  "treeWords": [ "tree", "trees", "pine", "palm", "yucca", "sapling*", "trunk*", "stump*", "branch*" ],
 
   // Wooden things with only a little snow on them however much falls, by their names: logs to sit on.
   "littleSnowWords": [ "fallen log", "sunken log" ],
@@ -224,7 +227,10 @@
 
     // Reeds, stumps and sunken logs in swamps have the water around them in their art: like it, rain doesn't wet them.
     "0x0D05": { "material": "water" },
-    "0x324C-0x3251": { "material": "water" }
+    "0x324C-0x3251": { "material": "water" },
+
+    // The trunks of yews: rain and snow leave them as they are, and they stop light as other trees do.
+    "0x12B5-0x12BD": { "material": "none", "light": 0.5, "block": "centre" }
   },
   "land": {
     // The water of swamps. It has no name, and would pass for grass by its colour.

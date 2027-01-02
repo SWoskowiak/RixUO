@@ -20,6 +20,7 @@ namespace ClassicUO.Game.Scenes
 
         // How far off the middle of its tile (x or y) a statue is put, by which way it looks: right or left on screen. For WorldLight.fx
         // to tell, which has more snow lie on its back.
+        // A tree drawn in one piece with its trunk is put there, too: snow lies on its leaves only.
         private const float LOOKS = 0.125f;
 
         // When a fountain was last drawn. Its water moves, so its pieces are drawn anew each frame.
@@ -71,6 +72,10 @@ namespace ClassicUO.Game.Scenes
 
                 case Multi m:
                     return ForStatic(m, m.Graphic, ref m.ItemData, centreX, centreY);
+
+                // As the one who died. Snow gathers on it little by little (BodyWeather), not as on things that have lain there.
+                case Item { IsCorpse: true, OnGround: true } corpse:
+                    return new WorldAnchor(WorldAnchorMode.Upright, corpse.X, corpse.Y, corpse.Z, centreX, centreY) { Snow = SnowHold.None };
 
                 case Item item when item.OnGround:
                     return ForStatic(item, item.Graphic, ref item.ItemData, centreX, centreY);
@@ -252,7 +257,7 @@ namespace ClassicUO.Game.Scenes
                 };
             }
 
-            return new WorldAnchor(mode, obj.X, obj.Y, obj.Z, centreX, centreY)
+            return new WorldAnchor(mode, obj.X + (m.Trunk && !none && mode == WorldAnchorMode.Upright ? LOOKS : 0f), obj.Y, obj.Z, centreX, centreY)
             {
                 Slope = stairs?.Slope ?? Microsoft.Xna.Framework.Vector2.Zero,
                 Rise = stairs?.Middle ?? 0f,

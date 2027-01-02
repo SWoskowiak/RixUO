@@ -630,6 +630,7 @@ namespace ClassicUO.Game.Scenes
                 }
 
                 mesh.Statics.SetVisible(obj.MeshSpriteIndex, obj.AlphaHue, cot);
+                AddSnowCap(obj);
                 ApplyMeshHue(obj, mesh.Statics);
 
                 if (itemData.IsLight)
@@ -783,6 +784,7 @@ namespace ClassicUO.Game.Scenes
             }
 
             _renderLists.Add(obj, isTransparent || obj.AlphaHue != byte.MaxValue);
+            AddSnowCap(obj);
         }
 
         private unsafe bool AddTileToRenderList(
@@ -871,14 +873,6 @@ namespace ClassicUO.Game.Scenes
 
                     if (!IsArtSeen(obj, obj.Graphic, ref meshItemData))
                     {
-                        // Over the top of the view it is mirrored on wet stone, see DrawOverTop.
-                        if (_mirrored && screenY < _minPixel.Y && screenY > _minPixel.Y - OVER_TOP - 44 && obj.AlphaHue == byte.MaxValue
-                            && obj.Z < _maxZ && !(_noDrawRoofs && meshItemData.IsRoof) && maxObjectZ <= maxZ)
-                        {
-                            mesh.Statics.SetVisible(obj.MeshSpriteIndex, obj.AlphaHue, false);
-                            ApplyMeshHue(obj, mesh.Statics);
-                        }
-
                         continue;
                     }
 
@@ -952,6 +946,7 @@ namespace ClassicUO.Game.Scenes
                     }
 
                     mesh.Statics.SetVisible(obj.MeshSpriteIndex, obj.AlphaHue, meshCot);
+                    AddSnowCap(obj);
                     ApplyMeshHue(obj, mesh.Statics);
 
                     if (meshItemData.IsLight)
@@ -1326,16 +1321,18 @@ namespace ClassicUO.Game.Scenes
             }
             ;
 
-            int realMinRangeX = Math.Max(0, tileOffX - size);
+            // Straight up the screen is as far along x as along y.
+            int over = (int)MathF.Ceiling(Camera.Headroom * zoom / 44f);
+            int realMinRangeX = Math.Max(0, tileOffX - size - over);
             int realMaxRangeX = tileOffX + size;
-            int realMinRangeY = Math.Max(0, tileOffY - size);
+            int realMinRangeY = Math.Max(0, tileOffY - size - over);
             int realMaxRangeY = tileOffY + size;
 
             int drawOffset = (int)(44 / zoom);
 
             Point p = Point.Zero;
             p.X -= drawOffset;
-            p.Y -= drawOffset;
+            p.Y -= drawOffset + Camera.Headroom;
             p = Camera.ScreenToWorld(p);
             int minPixelsX = p.X;
             int minPixelsY = p.Y;

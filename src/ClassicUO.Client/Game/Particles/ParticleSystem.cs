@@ -71,6 +71,12 @@ namespace ClassicUO.Game.Particles
 
         /// <summary>Colours for the emitters with a "tint" to take one of for each particle, in place of it; null for none.</summary>
         internal Color[] Tints;
+
+        /// <summary>So many particles the first emitter bursts into, and the others in proportion; 0 for as many as they have of themselves.</summary>
+        internal int Count;
+
+        /// <summary>The depth all of it is drawn at; not a number for most, whose particles go by their places.</summary>
+        internal float Depth = float.NaN;
         internal bool Attached, Stopped;
         internal float Time, StopTime;
         internal float LightIntensity;
@@ -120,6 +126,8 @@ namespace ClassicUO.Game.Particles
             LightIntensity = 0f;
             Velocity = Push = Vector3.Zero;
             Tints = null;
+            Count = 0;
+            Depth = float.NaN;
             Intensity = 1f;
             Where = null;
             Area = 0f;
@@ -340,8 +348,22 @@ namespace ClassicUO.Game.Particles
             return Start(effectId, position, attached: false);
         }
 
-        /// <summary>Plays an effect once, driven along by a blow, and in these colours if there are any.</summary>
-        public void Strike(string effectId, Vector3 position, Vector3 push, Color[] tints)
+        /// <summary>Plays an effect at a fixed position, all of it drawn at one <paramref name="depth"/> (as <see cref="Depth"/>).</summary>
+        public void PlayAt(string effectId, Vector3 position, float depth)
+        {
+            ParticleHandle h = Start(effectId, position, attached: false);
+
+            if (h.Instance != null)
+            {
+                h.Instance.Depth = depth;
+            }
+        }
+
+        /// <summary>
+        /// Plays an effect once, driven along by a blow, and in these colours if there are any. <paramref name="count"/>: so many
+        /// particles of its first emitter, and of the others in proportion; 0 for as many as it has of itself.
+        /// </summary>
+        public void Strike(string effectId, Vector3 position, Vector3 push, Color[] tints, int count = 0)
         {
             ParticleHandle h = Start(effectId, position, attached: false);
 
@@ -349,11 +371,15 @@ namespace ClassicUO.Game.Particles
             {
                 h.Instance.Push = push;
                 h.Instance.Tints = tints;
+                h.Instance.Count = count;
             }
         }
 
         /// <summary>What each body gives off when it is struck.</summary>
         public HitTable Hits => _library.Hits;
+
+        /// <summary>The colour of an effect's first emitter.</summary>
+        public Color TintOf(string effectId) => (_library.GetEffect(effectId)?.Emitters is { Length: > 0 } emitters ? emitters[0].Tint : null) ?? Color.White;
 
         /// <summary>Starts an effect that follows <see cref="Move"/> until <see cref="Stop"/> is called.</summary>
         public ParticleHandle Attach(string effectId, Vector3 position)
@@ -855,7 +881,9 @@ namespace ClassicUO.Game.Particles
                 {
                     if (fx.Time >= start)
                     {
-                        int count = (int)MathF.Round(def.Burst.Lerp(NextFloat()) * scale);
+                        float usual = (emitters[0].Burst.Min + emitters[0].Burst.Max) * 0.5f;
+                        float share = fx.Count == 0 || usual <= 0f ? 1f : fx.Count / usual;
+                        int count = e == 0 && share != 1f ? fx.Count : (int)MathF.Round(def.Burst.Lerp(NextFloat()) * scale * share);
                         SpawnBatch(fx, def, count, dt, 1f, fx.Position);
                         fx.BurstDone[e] = true;
                     }
@@ -983,6 +1011,7 @@ namespace ClassicUO.Game.Particles
                 }
 
                 pool.Orbit[i] *= side;
+                pool.Depth[i] = fx.Depth;
                 pool.Cover[i] = fx.CoverZ;
                 pool.ObjectZ[i] = fx.ObjectZ;
                 pool.ObjectTop[i] = ObjectTop(fx);
@@ -1360,7 +1389,16 @@ namespace ClassicUO.Game.Particles
                 float ny = oy + vy * dt;
                 float nz = oz + vz * dt;
 
-                if (def.Flutter > 0f && p.CY[i] != STIRRED)
+                if (def.Flutter > 0f && p.CY[i] == STIRRED)
+                {
+                    // Up by the air, then down slowly, to and fro over where it lay.
+                    vz = Math.Max(vz, -SETTLES);
+                    nz = oz + vz * dt;
+                    float aside = STIRRED_ASIDE * STIRRED_SWINGS * MathF.Cos((a - p.CX[i]) * STIRRED_SWINGS) * (p.Random[i] < 0.5f ? -1f : 1f) * dt;
+                    nx += aside;
+                    ny -= aside;
+                }
+                else if (def.Flutter > 0f)
                 {
                     // To and fro across the screen, and slower down at the ends of its swing.
                     float swing = MathF.Cos(Swing(i));
@@ -1495,6 +1533,12 @@ namespace ClassicUO.Game.Particles
 
             if (def.Stirs > 0f)
             {
+                if (_pool.CY[i] == STIRRED)
+                {
+                    // It stays turned as it came down.
+                    _pool.Random[i] = StirredTurn(i);
+                }
+
                 int x = Tile(_pool.X[i]), y = Tile(_pool.Y[i]);
                 _pool.X[i] = Math.Min(_pool.X[i], x + ON_TILE);
                 _pool.Y[i] = Math.Min(_pool.Y[i], y + ON_TILE);
@@ -1505,7 +1549,19 @@ namespace ClassicUO.Game.Particles
         // is left alone after (seconds), for it not to be driven along before them.
         private const float STIRS_AT = 0.3f, STIRS_MORE = 0.4f, STIRS_HIGH = 6f, STIRRED_FOR = 2.5f;
 
-        /// <summary>A little air off someone who walks by: it slides a few pixels aside and after them, hardly off the ground.</summary>
+        // How what was stirred comes down: no faster than this (z a second), so far to either side (tiles), and how fast it swings and
+        // turns (radians a second).
+        private const float SETTLES = 4.5f, STIRRED_ASIDE = 0.1f, STIRRED_SWINGS = 6f;
+
+        // Which way it is turned in the air, 0..1: from how it lay.
+        private float StirredTurn(int i)
+        {
+            float turn = _pool.Random[i] + (_pool.Age[i] - _pool.CX[i]) * (STIRRED_SWINGS / (MathF.PI * 2f));
+
+            return turn - MathF.Floor(turn);
+        }
+
+        /// <summary>A little air off someone who walks by: it pops up a few pixels, higher if they run, and flutters down about where it lay.</summary>
         private void Stir(int i, float stirs)
         {
             ParticlePool p = _pool;
@@ -1532,10 +1588,10 @@ namespace ClassicUO.Game.Particles
                 float much = stirs * (1f - 0.4f * far / reach) * (0.6f + 0.8f * NextFloat());
                 // Walking is 2.5 tiles a second, running 5, and riding twice that.
                 float runs = Math.Clamp((speed - 3f) / 1.5f, 0f, 1f);
-                float push = (0.5f + 0.05f * Math.Min(speed, 8f)) * (1f + 0.5f * runs) * much;
+                float push = (0.2f + 0.02f * Math.Min(speed, 8f)) * (1f + 0.4f * runs) * much;
                 p.VX[i] = way.X * push;
                 p.VY[i] = way.Y * push;
-                p.VZ[i] = (2f + 0.6f * runs) * much;
+                p.VZ[i] = (6f + 3f * runs) * much;
                 p.Flags[i] = (byte)(p.Flags[i] & ~ParticlePool.FLAG_RESTING);
                 (p.CX[i], p.CY[i]) = (p.Age[i], STIRRED);
 
@@ -1588,7 +1644,7 @@ namespace ClassicUO.Game.Particles
 
         // From the depth of what is in the air over a tile to over its ground (drawn at half a tile less), under who stands there. Well
         // over it: with this range the depth buffer only tells steps of 0.004 apart, and paving is a little higher than bare land.
-        private const float UNDERFOOT = -0.4f;
+        internal const float UNDERFOOT = -0.4f;
 
         /// <summary>Builds GPU instances for every visible particle, split by blend mode.</summary>
         public void BuildInstances(out ReadOnlySpan<ParticleInstance> additive, out ReadOnlySpan<ParticleInstance> alpha)
@@ -1646,7 +1702,7 @@ namespace ClassicUO.Game.Particles
 
                 int frame = def.Frames <= 1
                     ? 0
-                    : def.Flutter > 0f ? (int)((lies || p.CY[i] == STIRRED ? p.Random[i] : Swing(i) / (MathF.PI * 2f)) * def.Frames)
+                    : def.Flutter > 0f ? (int)((lies ? p.Random[i] : p.CY[i] == STIRRED ? StirredTurn(i) : Swing(i) / (MathF.PI * 2f)) * def.Frames)
                     : def.FrameMode switch
                     {
                         FrameMode.Fps => (int)(p.Age[i] * def.Fps),
@@ -1684,7 +1740,7 @@ namespace ClassicUO.Game.Particles
 
                 ref ParticleInstance inst = ref standing ? ref _standing[standingCount++] : ref def.Blend == ParticleBlend.Alpha ? ref _alpha[alphaCount++] : ref _additive[addCount++];
 
-                inst.PosRot = new Vector4((x - y) * 22f, (x + y) * 22f - z * 4f + (r.Height - rows) * 0.5f * scale, Depth(x, y, z) + def.DepthBias + (lies && def.Stirs > 0f ? UNDERFOOT : 0f), p.Rotation[i]);
+                inst.PosRot = new Vector4((x - y) * 22f, (x + y) * 22f - z * 4f + (r.Height - rows) * 0.5f * scale, (float.IsNaN(p.Depth[i]) ? Depth(x, y, z) : p.Depth[i]) + def.DepthBias + (lies && def.Underfoot ? UNDERFOOT : 0f), p.Rotation[i]);
                 inst.UV = new Short4(r.X, r.Y, r.Width, rows);
                 float flags = (def.Dither ? ParticleInstance.FLAG_DITHER : ParticleInstance.FLAG_NONE) + (def.Shape == SpawnShape.View ? ParticleInstance.FLAG_WEATHER : ParticleInstance.FLAG_NONE);
                 inst.SizeFlags = new HalfVector4(scale, scale, flags, def.Brightness);

@@ -11,6 +11,7 @@ namespace ClassicUO.Renderer.Effects
             Viewport = Parameters["Viewport"];
             Brighlight = Parameters["Brightlight"];
             CircleOfTransparencyRadius = Parameters["CircleOfTransparencyRadius"];
+            CircleOfTransparencyUnder = Parameters["CircleOfTransparencyUnder"];
             GridCentre = Parameters["GridCentre"];
             GridSize = Parameters["GridSize"];
             ShadowFill = Parameters["ShadowFill"];
@@ -59,6 +60,7 @@ namespace ClassicUO.Renderer.Effects
         public EffectParameter Viewport { get; }
         public EffectParameter Brighlight { get; }
         public EffectParameter CircleOfTransparencyRadius { get; }
+        public EffectParameter CircleOfTransparencyUnder { get; }
         public EffectParameter GridCentre { get; }
         public EffectParameter GridSize { get; }
         public EffectParameter ShadowFill { get; }

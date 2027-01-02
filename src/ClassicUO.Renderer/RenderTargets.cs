@@ -20,11 +20,8 @@ namespace ClassicUO.Renderer
         private bool _litUsed;
 
         // The same with what wet stone mirrors: made when first needed, then takes turns with it.
-        private RenderTarget2D _mirrorRenderTarget;
+        private RenderTarget2D _mirrorRenderTarget, _mirroredRenderTarget;
 
-        // What stands over the top of the picture, for that to mirror: colours, positions and normals as the world's.
-        private RenderTarget2D _overRenderTarget, _overInfoRenderTarget, _overNormalRenderTarget;
-        private bool _overUsed;
         private bool _emissiveUsed;
         private bool _airUsed;
 
@@ -36,6 +33,9 @@ namespace ClassicUO.Renderer
         private Rectangle _gameWindowAfterDPI;
         private Rectangle _gameWorldSceneOnScreen;
         private Rectangle _gameWorldSceneAfterDPI;
+
+        // So many rows at the top of the world's targets are not shown (Camera.Headroom).
+        private int _headroom;
 
         private Func<Vector3> _lightsHue;
         private Func<BlendState> _lightsBlendState;
@@ -125,9 +125,71 @@ namespace ClassicUO.Renderer
             return true;
         }
 
+        private RenderTarget2D _outlineRenderTarget;
+        private bool _outlinesUsed;
+        private SpriteBatch _outlineLight;
+
+        // dst * light * lit + dst * (1 - lit); the light comes times lit already.
+        private BlendState _outlineLit;
+
+        /// <summary>
+        /// Clears and binds a picture for the outlines of people, made when first needed. <see cref="Draw"/> lays it over the finished
+        /// world, so nothing in that hides them.
+        /// </summary>
+        public bool BeginOutlines(GraphicsDevice device)
+        {
+            if (_worldRenderTarget == null)
+            {
+                return false;
+            }
+
+            EnsureSize(device, ref _outlineRenderTarget, _worldRenderTarget.Width, _worldRenderTarget.Height, RenderTargetUsage.PreserveContents, DepthFormat.None, SurfaceFormat.Color);
+            device.SetRenderTarget(_outlineRenderTarget);
+            device.Clear(ClearOptions.Target, Color.Transparent, 0f, 0);
+            _outlinesUsed = true;
+
+            return true;
+        }
+
+        /// <summary>
+        /// Lights the outlines by the light map, where that is what the world is multiplied by: <paramref name="lit"/> of their
+        /// brightness goes by the light (0..1), the rest stays in the dark.
+        /// </summary>
+        public void LightOutlines(GraphicsDevice device, float lit)
+        {
+            if (!_outlinesUsed || _lightRenderTarget == null)
+            {
+                return;
+            }
+
+            byte share = (byte)(Math.Clamp(lit, 0f, 1f) * 255f);
+            byte rest = (byte)(255 - share);
+
+            if (_outlineLit == null || _outlineLit.BlendFactor.R != rest)
+            {
+                _outlineLit?.Dispose();
+                _outlineLit = new BlendState
+                {
+                    ColorSourceBlend = Blend.DestinationColor,
+                    ColorDestinationBlend = Blend.BlendFactor,
+                    AlphaSourceBlend = Blend.Zero,
+                    AlphaDestinationBlend = Blend.One,
+                    BlendFactor = new Color(rest, rest, rest, rest),
+                    Name = "RenderTargets.OutlineLit"
+                };
+            }
+
+            // Not with the world's own shader, which leaves out pixels without alpha: in the light map that tells of something else.
+            _outlineLight ??= new SpriteBatch(device);
+            device.SetRenderTarget(_outlineRenderTarget);
+            _outlineLight.Begin(SpriteSortMode.Immediate, _outlineLit, SamplerState.PointClamp, DepthStencilState.None, RasterizerState.CullNone);
+            _outlineLight.Draw(_lightRenderTarget, Vector2.Zero, new Color(share, share, share, share));
+            _outlineLight.End();
+        }
+
         private readonly RenderTargetBinding[] _airBindings = new RenderTargetBinding[2];
         private readonly RenderTargetBinding[] _worldBindings = new RenderTargetBinding[2];
-        private readonly RenderTargetBinding[] _worldInfoBindings = new RenderTargetBinding[3], _overBindings = new RenderTargetBinding[3];
+        private readonly RenderTargetBinding[] _worldInfoBindings = new RenderTargetBinding[3];
         private bool _worldInfoBound;
 
         /// <summary>
@@ -196,7 +258,7 @@ namespace ClassicUO.Renderer
         /// has left it (<see cref="WetRenderTarget"/>), with the <paramref name="gleam"/> in the light map's alpha;
         /// <paramref name="snow"/>: under the snow last drawn (<see cref="BeginSnow"/>); <paramref name="water"/>: with its water moving.
         /// Over all of it goes what is in the air (<see cref="BeginAir"/>), and by <paramref name="fade"/> what is left of the picture
-        /// <see cref="KeepShown"/> kept. <paramref name="mirror"/>: wet stone mirrors what stands behind it.
+        /// <see cref="KeepShown"/> kept. <paramref name="mirror"/>: wet ground mirrors what stands behind it.
         /// </summary>
         public void ComposeLit(GraphicsDevice device, Lighting.WorldLightRenderer renderer, bool addWorld, bool wet = false, bool gleam = false, bool snow = false, in Lighting.WaterLight? water = null, Lighting.CutFadeRenderer fadeBy = null, in Lighting.CutFadeView? fade = null, in Lighting.MirrorLight? mirror = null)
         {
@@ -214,10 +276,12 @@ namespace ClassicUO.Renderer
             {
                 using PassTimes.Scope mirroring = PassTimes.Measure(FramePass.Mirror);
                 EnsureSize(device, ref _mirrorRenderTarget, _litRenderTarget.Width, _litRenderTarget.Height, null, DepthFormat.None);
+                EnsureSize(device, ref _mirroredRenderTarget, _litRenderTarget.Width, _litRenderTarget.Height, null, DepthFormat.None, SurfaceFormat.Color);
+                device.SetRenderTarget(_mirroredRenderTarget);
+                bool drawn = renderer.DrawMirror(_litRenderTarget, _wetRenderTarget, _worldInfoRenderTarget, _worldNormalRenderTarget, mirror.Value);
                 device.SetRenderTarget(_mirrorRenderTarget);
 
-                if (renderer.DrawMirror(_litRenderTarget, _wetRenderTarget, _worldInfoRenderTarget, _worldNormalRenderTarget, mirror.Value,
-                    _overUsed ? new Lighting.OverTop(_overRenderTarget, _overInfoRenderTarget, _overNormalRenderTarget, _lightRenderTarget) : null))
+                if (drawn && renderer.DrawMirrored(_litRenderTarget, _mirroredRenderTarget, _wetRenderTarget, _worldInfoRenderTarget, mirror.Value))
                 {
                     (_litRenderTarget, _mirrorRenderTarget) = (_mirrorRenderTarget, _litRenderTarget);
                 }
@@ -307,38 +371,6 @@ namespace ClassicUO.Renderer
             }
         }
 
-        /// <summary>
-        /// Binds targets for what stands right over the top of the world's picture, at least <paramref name="height"/> pixels of it, to be
-        /// mirrored by <see cref="ComposeLit"/>. Gives the height they have, 0 when there are none.
-        /// </summary>
-        public int BeginOverTop(GraphicsDevice device, int height)
-        {
-            if (_worldRenderTarget == null || _worldInfoRenderTarget == null || _worldNormalRenderTarget == null)
-            {
-                return 0;
-            }
-
-            // Zooming in and out makes them only ever larger.
-            int width = _worldRenderTarget.Width;
-            height = Math.Max((height + 63) / 64 * 64, _overRenderTarget is { IsDisposed: false } o ? o.Height : 0);
-            EnsureSize(device, ref _overRenderTarget, width, height, RenderTargetUsage.PreserveContents);
-            EnsureSize(device, ref _overInfoRenderTarget, width, height, RenderTargetUsage.PreserveContents, DepthFormat.None, SurfaceFormat.HalfVector4);
-            EnsureSize(device, ref _overNormalRenderTarget, width, height, RenderTargetUsage.PreserveContents, DepthFormat.None, SurfaceFormat.Color);
-            device.SetRenderTarget(_overInfoRenderTarget);
-            device.Clear(ClearOptions.Target, Vector4.Zero, 0f, 0);
-            device.SetRenderTarget(_overNormalRenderTarget);
-            device.Clear(ClearOptions.Target, Vector4.Zero, 0f, 0);
-            device.SetRenderTarget(_overRenderTarget);
-            device.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Black, 1f, 0);
-            _overBindings[0] = new RenderTargetBinding(_overRenderTarget);
-            _overBindings[1] = new RenderTargetBinding(_overInfoRenderTarget);
-            _overBindings[2] = new RenderTargetBinding(_overNormalRenderTarget);
-            device.SetRenderTargets(_overBindings);
-            _overUsed = true;
-
-            return height;
-        }
-
         /// <summary>Ends the world pass: nothing is bound.</summary>
         public void EndWorld(GraphicsDevice device)
         {
@@ -352,8 +384,9 @@ namespace ClassicUO.Renderer
             _lightsHue = lightsHue;
         }
 
-        public void EnsureSizes(GraphicsDevice graphicsDevice, Rectangle gameWindowOnScreen, Rectangle gameWorldSceneAfterDPI, float dpiScale)
+        public void EnsureSizes(GraphicsDevice graphicsDevice, Rectangle gameWindowOnScreen, Rectangle gameWorldSceneAfterDPI, float dpiScale, int headroom = 0)
         {
+            _headroom = headroom;
             _gameWindowOnScreen = gameWindowOnScreen;
             _gameWindowAfterDPI = ScaleRectangle(gameWindowOnScreen, dpiScale);
             _gameWorldSceneOnScreen = ScaleRectangle(gameWorldSceneAfterDPI, 1/dpiScale);
@@ -361,11 +394,11 @@ namespace ClassicUO.Renderer
 
             EnsureSize(graphicsDevice, ref _uiRenderTarget, _gameWindowAfterDPI.Width, _gameWindowAfterDPI.Height);
             EnsureLightTarget(graphicsDevice);
-            EnsureSize(graphicsDevice, ref _litRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height, null, DepthFormat.None);
+            EnsureSize(graphicsDevice, ref _litRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height + _headroom, null, DepthFormat.None);
             // The world target keeps its contents when re-bound (see BeginEmissive), so GameScene
             // clears it explicitly at the start of each frame.
-            EnsureSize(graphicsDevice, ref _worldRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height, RenderTargetUsage.PreserveContents);
-            EnsureSize(graphicsDevice, ref _emissiveRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height, RenderTargetUsage.PreserveContents, DepthFormat.None);
+            EnsureSize(graphicsDevice, ref _worldRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height + _headroom, RenderTargetUsage.PreserveContents);
+            EnsureSize(graphicsDevice, ref _emissiveRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height + _headroom, RenderTargetUsage.PreserveContents, DepthFormat.None);
 
             if (_worldRenderTarget != null && _emissiveRenderTarget != null)
             {
@@ -373,7 +406,7 @@ namespace ClassicUO.Renderer
                 _worldBindings[1] = new RenderTargetBinding(_emissiveRenderTarget);
             }
 
-            EnsureSize(graphicsDevice, ref _airRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height, RenderTargetUsage.PreserveContents, DepthFormat.None, SurfaceFormat.Color);
+            EnsureSize(graphicsDevice, ref _airRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height + _headroom, RenderTargetUsage.PreserveContents, DepthFormat.None, SurfaceFormat.Color);
 
             if (_worldRenderTarget != null && _airRenderTarget != null)
             {
@@ -385,8 +418,8 @@ namespace ClassicUO.Renderer
             {
                 try
                 {
-                    EnsureSize(graphicsDevice, ref _worldInfoRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height, RenderTargetUsage.PreserveContents, DepthFormat.None, SurfaceFormat.HalfVector4);
-                    EnsureSize(graphicsDevice, ref _worldNormalRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height, RenderTargetUsage.PreserveContents, DepthFormat.None, SurfaceFormat.Color);
+                    EnsureSize(graphicsDevice, ref _worldInfoRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height + _headroom, RenderTargetUsage.PreserveContents, DepthFormat.None, SurfaceFormat.HalfVector4);
+                    EnsureSize(graphicsDevice, ref _worldNormalRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height + _headroom, RenderTargetUsage.PreserveContents, DepthFormat.None, SurfaceFormat.Color);
                 }
                 catch (Exception)
                 {
@@ -422,7 +455,7 @@ namespace ClassicUO.Renderer
             {
                 try
                 {
-                    EnsureSize(device, ref _lightRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height, RenderTargetUsage.PreserveContents, null, SurfaceFormat.HalfVector4);
+                    EnsureSize(device, ref _lightRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height + _headroom, RenderTargetUsage.PreserveContents, null, SurfaceFormat.HalfVector4);
 
                     return;
                 }
@@ -433,7 +466,7 @@ namespace ClassicUO.Renderer
                 }
             }
 
-            EnsureSize(device, ref _lightRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height, RenderTargetUsage.PreserveContents);
+            EnsureSize(device, ref _lightRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height + _headroom, RenderTargetUsage.PreserveContents);
         }
 
         private static Rectangle ScaleRectangle(Rectangle gameWindowOnScreen, float dpiScale) => new(
@@ -483,15 +516,27 @@ namespace ClassicUO.Renderer
         /// <summary>Lets go of the targets; the background is not theirs.</summary>
         public void Dispose()
         {
-            foreach (RenderTarget2D target in new[] { _uiRenderTarget, _lightRenderTarget, _worldRenderTarget, _emissiveRenderTarget, _worldInfoRenderTarget, _worldNormalRenderTarget, _litRenderTarget, _mirrorRenderTarget, _overRenderTarget, _overInfoRenderTarget, _overNormalRenderTarget, _airRenderTarget, _wetRenderTarget, _snowRenderTarget, _keptRenderTarget, _nextKeptRenderTarget })
+            foreach (RenderTarget2D target in new[] { _uiRenderTarget, _lightRenderTarget, _worldRenderTarget, _emissiveRenderTarget, _worldInfoRenderTarget, _worldNormalRenderTarget, _litRenderTarget, _mirrorRenderTarget, _mirroredRenderTarget, _airRenderTarget, _wetRenderTarget, _snowRenderTarget, _keptRenderTarget, _nextKeptRenderTarget, _outlineRenderTarget })
             {
                 target?.Dispose();
             }
+
+            _outlineLight?.Dispose();
+            _outlineLit?.Dispose();
         }
 
         public void InitializeBackground(Texture2D background)
         {
             _background = background ?? throw new ArgumentNullException(nameof(background));
+        }
+
+        // What of one of the world's targets is shown: not its headroom. There are none of them before the first world, at the login screen.
+        private void DrawShown(UltimaBatcher2D batcher, Texture2D target, Vector3 hue)
+        {
+            if (target != null)
+            {
+                batcher.Draw(target, _gameWorldSceneOnScreen, new Rectangle(0, _headroom, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height), hue, 0f);
+            }
         }
 
         public void Draw(UltimaBatcher2D batcher)
@@ -518,51 +563,42 @@ namespace ClassicUO.Renderer
 
             batcher.SetSampler(_defaultSamplerState);
 
-            batcher.Draw(
-                _litUsed ? _litRenderTarget : WorldRenderTarget,
-                _gameWorldSceneOnScreen,
-                fullAlphaNoColor,
-                0f
-            );
+            DrawShown(batcher, _litUsed ? _litRenderTarget : WorldRenderTarget, fullAlphaNoColor);
 
             if (!_litUsed)
             {
                 if (_airUsed)
                 {
-                    batcher.Draw(_airRenderTarget, _gameWorldSceneOnScreen, fullAlphaNoColor, 0f);
+                    DrawShown(batcher, _airRenderTarget, fullAlphaNoColor);
                 }
 
                 // draw lights
                 batcher.SetBlendState(_lightsBlendState?.Invoke());
 
-                batcher.Draw(
-                    LightRenderTarget,
-                    _gameWorldSceneOnScreen,
-                    _lightsHue?.Invoke() ?? Vector3.Up,
-                    0f
-                );
+                DrawShown(batcher, LightRenderTarget, _lightsHue?.Invoke() ?? Vector3.Up);
             }
 
             _shownRenderTarget = _litUsed ? _litRenderTarget : null;
             _glowShown = _emissiveUsed;
-            _litUsed = _airUsed = _overUsed = false;
+            _litUsed = _airUsed = false;
 
             // Light-emitting particles go on top of the lit world, so night does not dim them.
             if (_emissiveUsed && _emissiveRenderTarget != null)
             {
                 batcher.SetBlendState(_emissiveBlend);
 
-                batcher.Draw(
-                    EmissiveRenderTarget,
-                    _gameWorldSceneOnScreen,
-                    fullAlphaNoColor,
-                    0f
-                );
+                DrawShown(batcher, EmissiveRenderTarget, fullAlphaNoColor);
 
                 _emissiveUsed = false;
             }
 
             batcher.SetBlendState(null);
+
+            if (_outlinesUsed)
+            {
+                DrawShown(batcher, _outlineRenderTarget, fullAlphaNoColor);
+                _outlinesUsed = false;
+            }
 
             // Draw UI at original window size (render target is DPI-scaled but destination is not)
             batcher.Draw(

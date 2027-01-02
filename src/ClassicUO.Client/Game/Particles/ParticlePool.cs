@@ -33,6 +33,9 @@ namespace ClassicUO.Game.Particles
         /// </summary>
         public readonly float[] Cover;
 
+        /// <summary>The depth it is drawn at; not a number for most, which go by their place.</summary>
+        public readonly float[] Depth;
+
         /// <summary>Multiplies its colour: white for most.</summary>
         public readonly Color[] Tint;
 
@@ -64,6 +67,7 @@ namespace ClassicUO.Game.Particles
             Flags = new byte[Capacity];
             Cover = new float[Capacity];
             Tint = new Color[Capacity];
+            Depth = new float[Capacity];
             ObjectZ = new float[Capacity];
             ObjectTop = new float[Capacity];
         }
@@ -85,6 +89,7 @@ namespace ClassicUO.Game.Particles
             Cover[i] = float.MaxValue;
             ObjectZ[i] = float.MaxValue;
             Tint[i] = Color.White;
+            Depth[i] = float.NaN;
 
             return i;
         }
@@ -119,6 +124,7 @@ namespace ClassicUO.Game.Particles
             Flags[i] = Flags[last];
             Cover[i] = Cover[last];
             Tint[i] = Tint[last];
+            Depth[i] = Depth[last];
             ObjectZ[i] = ObjectZ[last];
             ObjectTop[i] = ObjectTop[last];
         }

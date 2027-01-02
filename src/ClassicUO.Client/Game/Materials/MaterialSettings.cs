@@ -32,7 +32,7 @@ namespace ClassicUO.Game.Materials
         /// <summary>Trees, by words of their names: snow lies on their leaves, not on their trunks and branches.</summary>
         public List<string> TreeWords { get; set; } = new List<string>
         {
-            "tree", "trees", "palm", "yucca", "sapling*", "trunk*", "stump*", "branch*"
+            "tree", "trees", "pine", "palm", "yucca", "sapling*", "trunk*", "stump*", "branch*"
         };
 
         /// <summary>Things with only a little snow on them however much falls, by words of their names.</summary>
@@ -116,6 +116,9 @@ namespace ClassicUO.Game.Materials
         public float? WetShine { get; set; }
         public float? WetSharp { get; set; }
         public float? DrySeconds { get; set; }
+
+        /// <summary>"hard" or "soft" underfoot; null for what the client has.</summary>
+        public string Ground { get; set; }
     }
 
     internal sealed class WordRule

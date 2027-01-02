@@ -15,7 +15,7 @@ namespace ClassicUO.Game.Plants
 {
     /// <summary>
     /// Trees whose art is one picture, cut into their trunks and the leaves of each by the maps in Data/Trees (see the README there),
-    /// for each to sway by itself. Everything else about them, as the mouse on them, goes by their one picture.
+    /// for each to sway a little differently. Everything else about them, as the mouse on them, goes by their one picture.
     /// </summary>
     internal static class TreeParts
     {
@@ -24,9 +24,6 @@ namespace ClassicUO.Game.Plants
 
         // Parts go on this far under those drawn over them, in pixels, for no hole to open as they move apart.
         private const int UNDER = 3;
-
-        // So much later each trunk sways than the one before it, in the 64ths of Sway.Phase.
-        private const int LATER = 19;
 
         private static readonly uint[] _colors = { 0x2828C8, 0xDC5028, 0x1EBEE6, 0x78E678, 0x287814, 0xE6F08C }; // as in art: blue, green, red
 
@@ -218,8 +215,8 @@ namespace ClassicUO.Game.Plants
             return _parts[graphic] = parts;
         }
 
-        /// <summary>Draws a tree in its parts, each swaying by itself. False if it has none, and is to be drawn whole.</summary>
-        public static bool Draw(UltimaBatcher2D batcher, ushort graphic, Rectangle whole, Vector2 at, Vector3 hue, float depth, in Sway sway)
+        /// <summary>Draws a tree in its parts, each swaying a little differently. False if it has none, and is to be drawn whole.</summary>
+        public static bool Draw(UltimaBatcher2D batcher, ushort graphic, Rectangle whole, Vector2 at, Vector3 hue, float depth, in Sway sway, float tilt = 0f)
         {
             Part[] parts = Of(graphic);
 
@@ -241,8 +238,8 @@ namespace ClassicUO.Game.Plants
                 }
 
                 batcher.SetWorldAnchor(in here);
-                Sway own = sway.OfPart(leaves, whole.Height, (part.Kind - 1) % TRUNKS * LATER);
-                batcher.DrawSwaying(part.Texture, at, part.UV, hue, depth, in own);
+                Sway own = sway.OfPart(leaves, whole.Height, (part.Kind - 1) % TRUNKS);
+                batcher.DrawSwaying(part.Texture, at, part.UV, hue, depth, in own, tilt);
             }
 
             batcher.SetWorldAnchor(in anchor);

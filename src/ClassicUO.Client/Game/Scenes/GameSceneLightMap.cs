@@ -219,6 +219,7 @@ namespace ClassicUO.Game.Scenes
         private void DrawLightMap(UltimaBatcher2D batcher, ref Matrix matrix, RenderTargets renderTargets)
         {
             GraphicsDevice device = batcher.GraphicsDevice;
+            DrawStains(renderTargets);
             device.SetRenderTarget(renderTargets.LightRenderTarget);
 
             switch (_lightPass)

@@ -207,10 +207,10 @@ namespace ClassicUO.Renderer.Lighting
 
         /// <summary>In seconds.</summary>
         public float Time;
-    }
 
-    /// <summary>What stands over the top of the picture, for <see cref="WorldLightRenderer.DrawMirror"/>: as the world's own targets, and the light map.</summary>
-    public readonly record struct OverTop(Texture2D World, Texture2D Info, Texture2D Normals, Texture2D Light);
+        /// <summary>A bit for each material that is soft ground, and mirrors less (WorldAnchor's numbers for them).</summary>
+        public uint Soft;
+    }
 
     public sealed class WorldLightRenderer : IDisposable
     {
@@ -218,18 +218,20 @@ namespace ClassicUO.Renderer.Lighting
 
         private readonly GraphicsDevice _device;
         private readonly Effect _effect;
-        private readonly EffectTechnique _sky, _caster, _wet, _snow, _snowRocks, _mirror;
+        private readonly EffectTechnique _sky, _caster, _wet, _snow, _snowRocks, _prints, _caps, _stains, _stainsInSnow, _mirror, _mirrored;
 
         // By whether anything is wet (1) and there is water (2).
         private readonly EffectTechnique[] _composites;
         private Texture2D _wetTable, _swampTable, _noise;
         private readonly Vector4[] _swampLists = new Vector4[LIST * 3];
+        private readonly Vector4[] _softGround = new Vector4[MATERIALS / 4];
         private readonly QuadVertex[] _quad =
         {
             new QuadVertex(-1f, 1f, 0f, 0f), new QuadVertex(1f, 1f, 1f, 0f), new QuadVertex(-1f, -1f, 0f, 1f), new QuadVertex(1f, -1f, 1f, 1f)
         };
         private RenderTarget2D _sunMap;
         private DynamicVertexBuffer _casters;
+        private DynamicVertexBuffer _printCorners, _capCorners, _stainCorners;
         private IndexBuffer _casterIndices;
         private int _casterQuads;
         private bool _failed, _sunFailed;
@@ -246,8 +248,13 @@ namespace ClassicUO.Renderer.Lighting
             _caster = _effect.Techniques["CasterTechnique"];
             _wet = _effect.Techniques["WetTechnique"];
             _mirror = _effect.Techniques["MirrorTechnique"];
+            _mirrored = _effect.Techniques["MirroredTechnique"];
             _snow = _effect.Techniques["SnowTechnique"];
             _snowRocks = _effect.Techniques["SnowRocksTechnique"];
+            _prints = _effect.Techniques["PrintTechnique"];
+            _caps = _effect.Techniques["CapTechnique"];
+            _stains = _effect.Techniques["StainTechnique"];
+            _stainsInSnow = _effect.Techniques["StainInSnowTechnique"];
         }
 
         public bool IsAvailable => !_failed;
@@ -445,9 +452,10 @@ namespace ClassicUO.Renderer.Lighting
         /// of the weather, 0..1.
         /// <paramref name="warm"/>: where it melts, as many as <see cref="WARM_PLACES"/>: x and y from
         /// <see cref="SkyLight.GridCentre"/>, z, and how many tiles around. Under a roof there is none, which the
-        /// spread light of <paramref name="s"/> tells. False when it can't be told or drawn.
+        /// spread light of <paramref name="s"/> tells. <paramref name="prints"/>: of feet in it.
+        /// <paramref name="caps"/>: the street lamps it lies on. <paramref name="stains"/>: blood that has soaked through it. False when it can't be told or drawn.
         /// </summary>
-        public bool DrawSnow(in SkyLight s, Texture2D world, Vector4 depth, Vector4[] warm)
+        public bool DrawSnow(in SkyLight s, Texture2D world, Vector4 depth, Vector4[] warm, SnowPrints prints = null, SnowCaps caps = null, BloodStains stains = null)
         {
             if (_failed || s.Volume == null || s.Links == null)
             {
@@ -491,6 +499,22 @@ namespace ClassicUO.Renderer.Lighting
             Bind(0, world);
             BindNoise();
             bool drawn = DrawQuad(s.Rocks != null ? _snowRocks : _snow);
+
+            if (drawn && prints is { IsEmpty: false })
+            {
+                DrawPrints(prints);
+            }
+
+            if (drawn && stains is { IsEmpty: false })
+            {
+                DrawStains(stains, _stainsInSnow, Least);
+            }
+
+            if (drawn && caps is { Count: > 0 })
+            {
+                DrawCaps(caps);
+            }
+
             _device.Textures[0] = null;
             Unbind(3, 7);
             _device.Textures[JOINTS] = null;
@@ -498,6 +522,88 @@ namespace ClassicUO.Renderer.Lighting
 
             return drawn;
         }
+
+        // With all set as for the snow.
+        private void DrawPrints(SnowPrints prints)
+        {
+            Set("Filled", prints.Filled);
+            DrawRing(prints, ref _printCorners, _prints, Least);
+        }
+
+        private void DrawStains(BloodStains stains, EffectTechnique technique, BlendState blend)
+        {
+            Set("StainNow", stains.Now);
+            Set("StainLasts", new Vector2(BloodStains.POOL_LASTS, BloodStains.PRINT_LASTS));
+            DrawRing(stains, ref _stainCorners, technique, blend);
+        }
+
+        private void DrawRing<T>(QuadRing<T> ring, ref DynamicVertexBuffer corners, EffectTechnique technique, BlendState blend) where T : unmanaged, IVertexType
+        {
+            _device.BlendState = blend;
+            _device.DepthStencilState = DepthStencilState.None;
+            _device.RasterizerState = RasterizerState.CullNone;
+            _device.SetVertexBuffer(ring.Send(_device, ref corners));
+            _device.Indices = QuadIndices();
+            _effect.CurrentTechnique = technique;
+            technique.Passes[0].Apply();
+            _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, ring.Count * 4, 0, ring.Count * 2);
+            _device.BlendState = BlendState.Opaque;
+        }
+
+        /// <summary>
+        /// Draws blood over the ground in the bound target, which holds the colours of the world, before any light falls on it. Of
+        /// <paramref name="s"/> it takes where the view is, and what is where in it.
+        /// </summary>
+        public void DrawStains(in SkyLight s, BloodStains stains)
+        {
+            if (_failed)
+            {
+                return;
+            }
+
+            Set("GridCentre", s.GridCentre);
+            Set("ArtOrigin", s.PixelOrigin);
+            Set("WetTexel", new Vector2(s.Scale / s.WorldInfo.Width, s.Scale / s.WorldInfo.Height));
+            Bind(3, s.WorldInfo);
+            Bind(7, s.WorldNormals);
+            BindNoise();
+            DrawStains(stains, _stains, OverColours);
+            Unbind(3, 7);
+        }
+
+        // Over the colours of the world, and not its alpha.
+        private static readonly BlendState OverColours = new BlendState
+        {
+            ColorSourceBlend = Blend.SourceAlpha,
+            ColorDestinationBlend = Blend.InverseSourceAlpha,
+            AlphaSourceBlend = Blend.Zero,
+            AlphaDestinationBlend = Blend.One
+        };
+
+        private void DrawCaps(SnowCaps caps)
+        {
+            _capCorners ??= new DynamicVertexBuffer(_device, typeof(PrintVertex), SnowCaps.MOST * 4, BufferUsage.WriteOnly);
+            _capCorners.SetData(caps.Corners, 0, caps.Count * 4, SetDataOptions.Discard);
+            _device.BlendState = BlendState.Opaque;
+            _device.DepthStencilState = DepthStencilState.None;
+            _device.RasterizerState = RasterizerState.CullNone;
+            _device.SetVertexBuffer(_capCorners);
+            _device.Indices = QuadIndices();
+            _effect.CurrentTechnique = _caps;
+            _caps.Passes[0].Apply();
+            _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, caps.Count * 4, 0, caps.Count * 2);
+        }
+
+        // Each channel the least of what is there and what is drawn.
+        private static readonly BlendState Least = new BlendState
+        {
+            ColorBlendFunction = BlendFunction.Min,
+            AlphaBlendFunction = BlendFunction.Min,
+            ColorSourceBlend = Blend.One,
+            ColorDestinationBlend = Blend.One,
+            AlphaSourceBlend = Blend.One,
+            AlphaDestinationBlend = Blend.One
+        };
 
         /// <summary>Fills the bound light map with the light of the sky, the sun and rooms.</summary>
         public bool DrawSky(in SkyLight s)
@@ -631,10 +737,10 @@ namespace ClassicUO.Renderer.Lighting
         }
 
         /// <summary>
-        /// Draws the finished picture <paramref name="lit"/> into the bound target, with what stands on stone ground mirrored in the water
-        /// heavy rain leaves on that. <paramref name="wet"/>: as <see cref="DrawWet"/> made it.
+        /// Draws into the bound target what of the finished picture <paramref name="lit"/> the water mirrors that rain leaves on the ground,
+        /// for <see cref="DrawMirrored"/>. <paramref name="wet"/>: as <see cref="DrawWet"/> made it.
         /// </summary>
-        internal bool DrawMirror(Texture2D lit, Texture2D wet, Texture2D info, Texture2D normals, in MirrorLight m, in OverTop? over = null)
+        internal bool DrawMirror(Texture2D lit, Texture2D wet, Texture2D info, Texture2D normals, in MirrorLight m)
         {
             if (_failed)
             {
@@ -651,15 +757,41 @@ namespace ClassicUO.Renderer.Lighting
             Bind(8, wet);
             Bind(9, info);
             BindNoise();
-            Set("OverScale", over is { } o ? lit.Height / (float)o.World.Height : 1e6f);
-            Bind(12, over?.World);
-            Bind(13, over?.Info);
-            Bind(14, over?.Normals);
-            Bind(15, over?.Light);
+
+            for (int i = 0; i < _softGround.Length; i++)
+            {
+                uint four = m.Soft >> i * 4;
+                _softGround[i] = new Vector4(four & 1, four >> 1 & 1, four >> 2 & 1, four >> 3 & 1);
+            }
+
+            _effect.Parameters["SoftGround"]?.SetValue(_softGround);
             bool drawn = DrawQuad(_mirror);
             _device.Textures[0] = null;
             Unbind(NOISE, 9);
-            Unbind(SHARES, 15);
+            Unbind(SHARES, SHARES);
+
+            return drawn;
+        }
+
+        /// <summary>
+        /// Right after <see cref="DrawMirror"/>, with the same pictures: draws the finished one into the bound target, with what that made
+        /// (<paramref name="mirrored"/>) on its ground.
+        /// </summary>
+        internal bool DrawMirrored(Texture2D lit, Texture2D mirrored, Texture2D wet, Texture2D info, in MirrorLight m)
+        {
+            if (_failed)
+            {
+                return false;
+            }
+
+            SetShares(m.Sky);
+            Bind(0, lit);
+            Bind(8, wet);
+            Bind(9, info);
+            Bind(10, mirrored);
+            bool drawn = DrawQuad(_mirrored);
+            _device.Textures[0] = null;
+            Unbind(8, SHARES);
 
             return drawn;
         }
@@ -680,6 +812,16 @@ namespace ClassicUO.Renderer.Lighting
                 _casters = new DynamicVertexBuffer(_device, typeof(CasterVertex), Math.Max(corners.Length * 3 / 2, 4096), BufferUsage.WriteOnly);
             }
 
+            QuadIndices();
+
+            fixed (CasterVertex* p = corners)
+            {
+                _casters.SetDataPointerEXT(0, (IntPtr)p, corners.Length * sizeof(CasterVertex), SetDataOptions.Discard);
+            }
+        }
+
+        private IndexBuffer QuadIndices()
+        {
             if (_casterIndices == null)
             {
                 var indices = new ushort[MAX_QUADS * 6];
@@ -696,10 +838,7 @@ namespace ClassicUO.Renderer.Lighting
                 _casterIndices.SetData(indices);
             }
 
-            fixed (CasterVertex* p = corners)
-            {
-                _casters.SetDataPointerEXT(0, (IntPtr)p, corners.Length * sizeof(CasterVertex), SetDataOptions.Discard);
-            }
+            return _casterIndices;
         }
 
         /// <summary>
@@ -769,6 +908,9 @@ namespace ClassicUO.Renderer.Lighting
             _swampTable?.Dispose();
             _noise?.Dispose();
             _casters?.Dispose();
+            _printCorners?.Dispose();
+            _capCorners?.Dispose();
+            _stainCorners?.Dispose();
             _casterIndices?.Dispose();
         }
 

@@ -1,13 +1,13 @@
 {
-  "description": "Smoke out of the top of a chimney (fireplaces, hearths and ovens), in the style of your small forge's smoke lines. Item bindings marked \"chimney\" put it on the chimney's opening, and only while the chimney top shows: not when a floor above cuts the chimney off.",
+  "description": "Smoke out of the top of a chimney (fireplaces, hearths and ovens), in the style of your small forge's smoke lines, but in round puffs. Item bindings marked \"chimney\" put it on the chimney's opening, and only while the chimney top shows: not when a floor above cuts the chimney off.",
   "duration": -1,
   "emitters": [
     {
       "name": "smoke",
-      "texture": "px1",
+      "texture": "puff24",
       "blend": "alpha",
       "fade": "smooth",
-      "rate": 30,
+      "rate": 36,
       "life": [1.4, 5],
       "spawn": { "radius": [0, 0.5], "z": [0, 0.5] },
       "velocity": { "speed": [0.5, 0.6], "angle": [300, 320], "up": [1, 3] },
@@ -17,7 +17,7 @@
         { "t": 1, "c": "#9a948c00" }
       ],
       "alphaOverLife": [[0, 0], [0.15, 1], [0.6, 0.7], [1, 0]],
-      "size": [5, 10],
+      "size": [0.27, 0.54],
       "sizeOverLife": [[0, 0.008], [1, 1.395]]
     },
     {

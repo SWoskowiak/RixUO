@@ -108,6 +108,7 @@ namespace ClassicUO.Game.GameObjects
         private bool _isAnimationForwardDirection;
         private byte _animationGroup = 0xFF;
         private byte _animationInterval;
+        private int _animationPace = ActionPace.AS_SENT;
         private bool _animationRepeat;
         private ushort _animationRepeateMode = 1;
         private ushort _animationRepeatModeCount = 1;
@@ -202,6 +203,8 @@ namespace ClassicUO.Game.GameObjects
         public bool IsFemale;
         public bool IsRenamable;
         public bool IsRunning;
+        internal Particles.Stance Stance;
+        internal Particles.BloodyFeet BloodyFeet;
         public long LastStepSoundTime;
         public NotorietyFlag NotorietyFlag;
         public RaceType Race;
@@ -349,6 +352,7 @@ namespace ClassicUO.Game.GameObjects
             }
         }
 
+        /// <param name="pace">How long its frames stay, in percent, and <paramref name="wait"/>: so long in its first frame before (<see cref="ActionPace"/>).</param>
         public void SetAnimation(
             byte id,
             byte interval = 0,
@@ -356,9 +360,12 @@ namespace ClassicUO.Game.GameObjects
             ushort repeatCount = 0,
             bool repeat = false,
             bool forward = false,
-            bool fromServer = false
+            bool fromServer = false,
+            int pace = ActionPace.AS_SENT,
+            uint wait = 0
         )
         {
+            _animationPace = pace;
             _animationGroup = id;
             AnimIndex = (byte)(forward ? 0 : frameCount);
             _animationInterval = interval;
@@ -368,7 +375,7 @@ namespace ClassicUO.Game.GameObjects
             _animationRepeat = repeat;
             _isAnimationForwardDirection = forward;
             AnimationFromServer = fromServer;
-            LastAnimationChangeTime = Time.Ticks;
+            LastAnimationChangeTime = Time.Ticks + wait;
 
             CalculateRandomIdleTime();
         }
@@ -382,6 +389,7 @@ namespace ClassicUO.Game.GameObjects
                 AnimIndex = 0;
                 AnimationFrameCount = 0;
                 _animationInterval = 1;
+                _animationPace = ActionPace.AS_SENT;
                 _animationRepeateMode = 1;
                 _animationRepeatModeCount = 1;
                 _isAnimationForwardDirection = true;
@@ -526,19 +534,41 @@ namespace ClassicUO.Game.GameObjects
                 || (LastStepTime > Time.Ticks - Constants.WALKING_DELAY && Steps.Count == 0);
         }
 
-        /// <summary>
-        /// Milliseconds from one footstep sound to the next. Running on foot gets a quicker run cadence
-        /// than walking (tuned by ear: 320 gives 416 ms, against 520 ms walking).
-        /// </summary>
-        internal static int FootstepDelay(bool mounted, bool run)
-        {
-            int delay = mounted ? (run ? 150 : 350) : (run ? 320 : 400);
+        // On foot, whether they are on their way, and have been heard to step since they set out.
+        private bool _walks, _heard;
 
-            return delay * 13 / 10;
-        }
-
+        // On foot a step is heard when a foot lands (ProcessAnimation); mounted, every so often.
         private void ProcessFootstepsSound()
         {
+            if (IsMounted)
+            {
+                _walks = false;
+
+                if (Steps.Count != 0 && LastStepSoundTime < Time.Ticks)
+                {
+                    PlayFootstep();
+                }
+            }
+            else if (Steps.Count != 0)
+            {
+                _walks = true;
+            }
+            else if (_walks && LastStepTime <= Time.Ticks - Constants.WALKING_DELAY)
+            {
+                // They have stopped, and not only between two tiles. A single tile at a run is over before a foot lands: it does now.
+                if (!_heard)
+                {
+                    PlayFootstep();
+                }
+
+                _walks = _heard = false;
+            }
+        }
+
+        private void PlayFootstep()
+        {
+            _heard = true;
+
             if (
                 ProfileManager.CurrentProfile.EnableFootstepsSound
                 && IsHuman
@@ -547,33 +577,34 @@ namespace ClassicUO.Game.GameObjects
                 && !IsFlying
             )
             {
-                if (Steps.Count != 0 && LastStepSoundTime < Time.Ticks)
+                int x = X, y = Y, incID = StepSoundOffset;
+                int soundID = 0x012B;
+                bool run = false;
+
+                if (Steps.Count != 0)
                 {
                     ref Step step = ref Steps.Back();
-
-                    int incID = StepSoundOffset;
-                    int soundID = 0x012B;
-                    int delaySound = FootstepDelay(IsMounted, step.Run);
-
-                    if (IsMounted)
-                    {
-                        if (step.Run)
-                        {
-                            soundID = 0x0129;
-                        }
-                        else
-                        {
-                            incID = 0;
-                        }
-                    }
-
-                    soundID += incID;
-
-                    StepSoundOffset = (incID + 1) % 2;
-
-                    Client.Game.Audio.PlaySoundWithDistance(World, soundID, step.X, step.Y);
-                    LastStepSoundTime = Time.Ticks + delaySound;
+                    (x, y, run) = (step.X, step.Y, step.Run);
                 }
+
+                if (IsMounted)
+                {
+                    if (run)
+                    {
+                        soundID = 0x0129;
+                    }
+                    else
+                    {
+                        incID = 0;
+                    }
+                }
+
+                soundID += incID;
+
+                StepSoundOffset = (incID + 1) % 2;
+
+                Client.Game.Audio.PlaySoundWithDistance(World, soundID, x, y);
+                LastStepSoundTime = Time.Ticks + (run ? 150 : 350) * 13 / 10;
             }
         }
 
@@ -593,6 +624,7 @@ namespace ClassicUO.Game.GameObjects
             byte action = GetGroupForAnimation(this, id, true);
 
             bool mirror = false;
+            byte way = dir;
             animations.GetAnimDirection(ref dir, ref mirror);
             int currentDelay = Constants.CHARACTER_ANIMATION_DELAY;
 
@@ -617,6 +649,7 @@ namespace ClassicUO.Game.GameObjects
                     if (AnimationFromServer)
                     {
                         currentDelay += currentDelay * (_animationInterval + 1);
+                        currentDelay = currentDelay * ActionPace.For(_animationPace, fc) / 100;
 
                         if (AnimationFrameCount == 0)
                         {
@@ -686,6 +719,26 @@ namespace ClassicUO.Game.GameObjects
                     }
 
                     AnimIndex = (byte)(frameIndex % frames.Length);
+
+                    if (AnimationFromServer)
+                    {
+                        World.Chops.Frame(this, _animationGroup, AnimIndex, frames.Length);
+                    }
+
+                    if (!AnimationFromServer && Steps.Count != 0)
+                    {
+                        if (IsHuman && Steps.Front().Run && !IsMounted && !IsFlying)
+                        {
+                            currentDelay = Constants.RUN_ANIMATION_DELAY;
+                        }
+
+                        if (!IsMounted && Particles.Footsteps.Lands(AnimIndex, frames.Length, out _))
+                        {
+                            PlayFootstep();
+                        }
+
+                        World.Footsteps.Frame(this, AnimIndex, frames.Length, way);
+                    }
                 }
                 else if ((Serial & 0x80000000) != 0)
                 {

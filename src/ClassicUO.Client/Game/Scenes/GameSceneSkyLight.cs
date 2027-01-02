@@ -42,15 +42,27 @@ namespace ClassicUO.Game.Scenes
         private readonly Color[] _wetTable = new Color[WorldLightRenderer.MATERIALS * WorldLightRenderer.AREAS];
         private bool _drawWet, _gleam;
 
-        // What is mirrored in the water on stone, null for nothing.
+        // What is mirrored in the water on the ground, null for nothing.
         private MirrorLight? _mirror;
 
-        // Whether wet stone mirrored anything in the last frame, and so will in this one: then buildings are drawn a way over the top of
-        // the view, too (DrawOverTop). That one begins with water as good as none, so nobody sees it without.
-        private bool _mirrored;
+        // So far up the screen stands what is mirrored in a place, in the art's pixels: further up it has faded out (WorldLight.fx MIRROR_LAST).
+        private const int MIRRORS_UP = 340;
 
-        // So far over the top of the view what is mirrored in it stands, in the art's pixels. Further than that it has faded out.
-        private const int OVER_TOP = 256;
+        // That is rounded up to so many pixels of the screen, for the world's targets not to be made anew at every step of the zoom, and
+        // kept for so long (milliseconds) after the last time anything was mirrored, for that not to happen over and over at the edge of rain.
+        private const int HEADROOM_STEP = 128;
+        private const uint HEADROOM_STAYS = 20_000;
+        private uint _mirroredAt;
+
+        /// <summary>
+        /// While the ground mirrors things, the world is drawn as far over the top of the view as they reach, lit and all. So a street by the
+        /// top of the screen mirrors what it does further down.
+        /// </summary>
+        private void UpdateHeadroom()
+        {
+            bool mirrors = _mirroredAt != 0 && Time.Ticks - _mirroredAt < HEADROOM_STAYS;
+            Camera.Headroom = mirrors ? (int)MathF.Ceiling(MIRRORS_UP / Camera.Zoom / HEADROOM_STEP) * HEADROOM_STEP : 0;
+        }
 
         // The snow and wet that lie, in each area of the weather around, and the map of where those are.
         private readonly SettledWeather _settled = new SettledWeather();
@@ -63,6 +75,23 @@ namespace ClassicUO.Game.Scenes
         private readonly List<Vector4> _fires = new List<Vector4>();
         private float _sinceFires;
         private bool _drawSnow;
+
+        // The street lamps in view it lies on.
+        private readonly SnowCaps _snowCaps = new SnowCaps();
+
+        private const ushort LAMP_FIRST = 0x0B20, LAMP_LAST = 0x0B25;
+
+        // Their roofs, a lit and an unlit one each.
+        private static readonly LampRoof[] _lampRoofs = { new LampRoof(-0.5f, 65f, 9.5f, 9f, 9f), new LampRoof(0.5f, 65f, 8.5f, 4f, 8f), new LampRoof(0.5f, 68f, 8.5f, 8f, 8f) };
+
+        /// <summary>Lets snow lie on <paramref name="obj"/>, which is being drawn, where it is a street lamp.</summary>
+        private void AddSnowCap(GameObject obj)
+        {
+            if (obj.Graphic is >= LAMP_FIRST and <= LAMP_LAST && _settled.SnowLies && obj is not Mobile)
+            {
+                _snowCaps.Add(new Vector3(obj.X, obj.Y, obj.Z), in _lampRoofs[(obj.Graphic - LAMP_FIRST) / 2]);
+            }
+        }
 
         // Where they are being looked for, a few rows of tiles at a time, and the row that is next.
         private Point _firesAround;
@@ -126,7 +155,6 @@ namespace ClassicUO.Game.Scenes
             _drawSky = on && (s.Spread || s.SunShadows || s.Moonlight || s.WeatherLight);
 
             _drawWet = _gleam = _drawSnow = false;
-            _mirrored = _mirror != null;
             _mirror = null;
 
             uint now = Time.Ticks;
@@ -339,10 +367,10 @@ namespace ClassicUO.Game.Scenes
                 : null;
         }
 
-        // Where the view's corner is on the endless map of art pixels (SkyLight.PixelOrigin).
+        // Where the corner of the world's targets is on the endless map of art pixels (SkyLight.PixelOrigin).
         private Vector2 PixelOrigin()
         {
-            Matrix toArt = Matrix.Invert(Camera.ViewTransformMatrix);
+            Matrix toArt = Matrix.Invert(Camera.DrawTransformMatrix);
             Point offset = ComputeDrawOffset();
 
             return new Vector2(toArt.M41 + offset.X, toArt.M42 + offset.Y);
@@ -420,8 +448,8 @@ namespace ClassicUO.Game.Scenes
         // How many tiles away the corners of the view are.
         internal int ViewReach()
         {
-            Point a = Camera.ScreenToWorld(Point.Zero);
-            Point b = Camera.ScreenToWorld(new Point(Camera.Bounds.Width, Camera.Bounds.Height));
+            Point a = Camera.ScreenToWorld(new Point(0, -Camera.Headroom));
+            Point b = Camera.ScreenToWorld(new Point(Camera.Bounds.Width, Camera.Bounds.Height + Camera.Headroom));
 
             return (Math.Abs(b.X - a.X) + Math.Abs(b.Y - a.Y)) / 88;
         }
@@ -479,6 +507,7 @@ namespace ClassicUO.Game.Scenes
             bool snow = on && SnowSettles, wet = on && ShapeLighting.Instance.Settings.World.WetSurfaces && profile.WetSurfaces;
 
             BodyWeather.Begin(snow || wet ? _world : null, _settled, snow ? profile.SnowLightBuildup / 100f : 0f, snow ? profile.SnowHeavyBuildup / 100f : 0f, wet);
+            _world.Footsteps.Begin(_settled, snow && _settled.SnowLies, wet);
         }
 
         /// <summary>Tells the renderer where roads are that people walk the snow thin on, and how the land and its mountains lie.</summary>
@@ -491,6 +520,22 @@ namespace ClassicUO.Game.Scenes
             light.RockClimb = MaterialLibrary.Instance.Rules.MountainClimb;
             light.Roads = _snowMaps.Roads;
             light.RoadOffset = _gridCentre + new Vector2(0.5f - _snowMaps.Corner.X, 0.5f - _snowMaps.Corner.Y);
+        }
+
+        /// <summary>Blood goes onto the world before any light does.</summary>
+        private void DrawStains(RenderTargets renderTargets)
+        {
+            if (!_writeWorldInfo || _worldLight == null || _world.Blood.Stains.IsEmpty)
+            {
+                return;
+            }
+
+            renderTargets.WorldOnly(Client.Game.GraphicsDevice);
+            _worldLight.DrawStains
+            (
+                new SkyLight { WorldInfo = renderTargets.WorldInfoRenderTarget, WorldNormals = renderTargets.WorldNormalRenderTarget, GridCentre = _gridCentre, Scale = 1f / Camera.Zoom, PixelOrigin = PixelOrigin() },
+                _world.Blood.Stains
+            );
         }
 
         private bool IsUnderground => BiomeWeather.IsUnderground(_world.MapIndex, _world.Player.X, _world.Player.Y);
@@ -576,7 +621,7 @@ namespace ClassicUO.Game.Scenes
 
                 using (PassTimes.Measure(FramePass.Snow))
                 {
-                    _drawSnow = _worldLight.DrawSnow(light, world, depths, _warm);
+                    _drawSnow = _worldLight.DrawSnow(light, world, depths, _warm, _world.Footsteps.Prints, _snowCaps, _world.Blood.Stains);
                 }
 
                 Client.Game.GraphicsDevice.SetRenderTarget(renderTargets.LightRenderTarget);
@@ -589,7 +634,8 @@ namespace ClassicUO.Game.Scenes
                     _drawWet = _worldLight.DrawWet(light, _wetTable);
                 }
 
-                _mirror = _drawWet && _settled.FillPools(seen, out Vector4 pools) ? new MirrorLight { Sky = light, Pools = pools, Time = Time.Ticks % 1_000_000 / 1000f } : null;
+                _mirror = _drawWet && _settled.FillPools(seen, out Vector4 pools) ? new MirrorLight { Sky = light, Pools = pools, Time = Time.Ticks % 1_000_000 / 1000f, Soft = MaterialLibrary.Instance.Rules.SoftBits } : null;
+                _mirroredAt = _mirror != null ? Math.Max(Time.Ticks, 1u) : _mirroredAt;
 
                 // A light at part strength blended the old way is dimmed by its alpha, which the gleam needs.
                 _gleam = _drawWet && _shapeLights && s.TrueStrength;
@@ -638,8 +684,8 @@ namespace ClassicUO.Game.Scenes
 
         private void UpdateSunShadows(RenderTargets renderTargets, Vector3 toward)
         {
-            Point a = Camera.ScreenToWorld(Point.Zero);
-            Point b = Camera.ScreenToWorld(new Point(Camera.Bounds.Width, Camera.Bounds.Height));
+            Point a = Camera.ScreenToWorld(new Point(0, -Camera.Headroom));
+            Point b = Camera.ScreenToWorld(new Point(Camera.Bounds.Width, Camera.Bounds.Height + Camera.Headroom));
             float reach = new Vector2(b.X - a.X, b.Y - a.Y).Length() * 0.5f / 31.1f;
 
             // The shadow map is a target of its own, so the light map is bound again after it.

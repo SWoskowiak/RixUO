@@ -116,7 +116,7 @@ namespace ClassicUO.Game.UI.Gumps
         private Combobox _lightingSystem, _timeOfDaySource, _weatherSystem, _weatherSource;
         private HSliderBar _timeOfDaySlider, _daytimeSlider, _nighttimeSlider, _snowLightSlider, _snowHeavySlider;
         private Label _timeOfDayLabel, _daytimeLabel, _nighttimeLabel, _snowLightLabel, _snowHeavyLabel;
-        private Checkbox _particleEffects, _particleStatics, _particleSpells, _particleCombat, _particleLeaves, _plantsRustle, _treesSway;
+        private Checkbox _particleEffects, _particleStatics, _particleSpells, _particleCombat, _particleLeaves, _plantsRustle, _footsteps, _treesSway;
         private Checkbox _staticsCache;
         private Checkbox _rixuoGraphics;
         private SettingsSection[] _videoSections, _rixuoSections;
@@ -2068,9 +2068,10 @@ namespace ClassicUO.Game.UI.Gumps
             section.When(null);
             section.PopIndent();
             section.Add(_plantsRustle = AddCheckBox(null, "Plants rustle when walked through", _currentProfile.PlantsRustle, 0, 0));
+            section.Add(_footsteps = AddCheckBox(null, "Footprints in snow, splashes in rain", _currentProfile.Footsteps, 0, 0));
             section.Add(_treesSway = AddCheckBox(null, "Trees sway in the wind", _currentProfile.TreesSway, 0, 0));
 
-            foreach (Checkbox box in new[] { _particleEffects, _particleStatics, _particleSpells, _particleCombat, _particleLeaves, _plantsRustle, _treesSway })
+            foreach (Checkbox box in new[] { _particleEffects, _particleStatics, _particleSpells, _particleCombat, _particleLeaves, _plantsRustle, _footsteps, _treesSway })
             {
                 box.ValueChanged += (s, e) => ApplyParticles();
             }
@@ -3827,6 +3828,7 @@ namespace ClassicUO.Game.UI.Gumps
             _currentProfile.ParticleCombat = _particleCombat.IsChecked;
             _currentProfile.ParticleLeaves = _particleLeaves.IsChecked;
             _currentProfile.PlantsRustle = _plantsRustle.IsChecked;
+            _currentProfile.Footsteps = _footsteps.IsChecked;
             _currentProfile.TreesSway = _treesSway.IsChecked;
             LayOutVideo();
         }
@@ -4028,6 +4030,7 @@ namespace ClassicUO.Game.UI.Gumps
                     _particleCombat.IsChecked = true;
                     _particleLeaves.IsChecked = true;
                     _plantsRustle.IsChecked = true;
+                    _footsteps.IsChecked = true;
                     _treesSway.IsChecked = true;
                     _staticsCache.IsChecked = true;
 

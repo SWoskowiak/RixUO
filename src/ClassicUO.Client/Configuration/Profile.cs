@@ -216,6 +216,9 @@ namespace ClassicUO.Configuration
         /// <summary>Whether plants give way to whoever walks through them (Game.Plants.Rustle).</summary>
         public bool PlantsRustle { get; set; } = true;
 
+        /// <summary>Whether feet leave prints in snow and splash in the rain (Game.Particles.Footsteps).</summary>
+        public bool Footsteps { get; set; } = true;
+
         /// <summary>Whether trees sway in the wind (Game.Plants.TreeSway).</summary>
         public bool TreesSway { get; set; } = true;
 
@@ -227,6 +230,7 @@ namespace ClassicUO.Configuration
         [JsonIgnore] public bool RixUOWeatherOn => RixUOGraphics && WeatherSystem != 1;
         [JsonIgnore] public bool ParticleEffectsOn => RixUOGraphics && ParticleEffects;
         [JsonIgnore] public bool PlantsRustleOn => RixUOGraphics && PlantsRustle;
+        [JsonIgnore] public bool FootstepsOn => RixUOGraphics && Footsteps;
         [JsonIgnore] public bool TreesSwayOn => RixUOGraphics && TreesSway;
         [JsonIgnore] public bool StaticsCacheOn => RixUOGraphics && StaticsCache;
         [JsonIgnore] public bool MovingWaterOn => DynamicLighting && MovingWater;

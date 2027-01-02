@@ -63,6 +63,9 @@ namespace ClassicUO.Game.Materials
         /// <summary>How snow lies on it, as far as what it is decides: none on the wood of trees (<see cref="MaterialRules.TreeSnow"/>) and on things with a fire.</summary>
         public readonly SnowHold Snow;
 
+        /// <summary>A tree drawn in one piece with its trunk: snow lies on what is green of it only.</summary>
+        public readonly bool Trunk;
+
         /// <summary>For a low wall piece on the back half of its tile, the edge it runs along as if it stood in front (<see cref="WallPlacement.BackEdge"/>); None for all else.</summary>
         public readonly WallEdge Back;
 
@@ -76,8 +79,9 @@ namespace ClassicUO.Game.Materials
         /// <summary>A window's opening, in z over its foot (see <see cref="WallPlacement.Opening"/>); both 0 for anything else.</summary>
         public readonly byte Sill, Head;
 
-        public StaticMaterial(TileMaterial material, MaterialSource source, LightBlock block, WallEdge edge, float light, WallEdge artEdge = WallEdge.None, bool stands = false, int sill = 0, int head = 0, bool paving = false, float warmth = 0f, SnowHold snow = SnowHold.Deep, bool post = false, bool stair = false, bool warmsAbove = false, bool statue = false, int looks = 0, bool fountain = false, WallEdge back = WallEdge.None)
+        public StaticMaterial(TileMaterial material, MaterialSource source, LightBlock block, WallEdge edge, float light, WallEdge artEdge = WallEdge.None, bool stands = false, int sill = 0, int head = 0, bool paving = false, float warmth = 0f, SnowHold snow = SnowHold.Deep, bool post = false, bool stair = false, bool warmsAbove = false, bool statue = false, int looks = 0, bool fountain = false, WallEdge back = WallEdge.None, bool trunk = false)
         {
+            Trunk = trunk;
             Back = back;
             Statue = statue;
             Looks = (sbyte)looks;
@@ -478,12 +482,14 @@ namespace ClassicUO.Game.Materials
                 && WallPlacement.Rising(art, artWidth, artHeight) > (material == TileMaterial.Foliage ? PLANT_RISES : THING_RISES);
 
             float warmth = _rules.Warmth(name, flags, out bool fire, out bool above);
-            SnowHold snow = fire || _rules.KeepsNoSnow(graphic, name) ? SnowHold.None : _rules.IsTree(name, material) ? MaterialRules.TreeSnow(flags, _data.Greenness(graphic))
+            bool trunk = false;
+            SnowHold snow = fire || _rules.KeepsNoSnow(graphic, name) ? SnowHold.None : _rules.IsTree(name, material) || material == TileMaterial.Foliage && MaterialRules.IsTreeLeaves(name, flags)
+                ? MaterialRules.TreeSnow(name, flags, _data.Greenness(graphic), out trunk)
                 : material == TileMaterial.Wood && _rules.KeepsLittleSnow(name) || material == TileMaterial.Metal && _rules.IsStreetLamp(name) ? SnowHold.Little
                 : material == TileMaterial.Stone && _rules.IsStoneFurniture(name) ? SnowHold.Dusting : SnowHold.Deep;
 
             return new StaticMaterial(material, source, block, edge, light, artEdge, stands, sill, head, _rules.IsPaving(name, material), warmth, snow, post, _rules.IsStair(name, flags), above,
-                _rules.IsStatue(graphic, name, out int looks), looks, material == TileMaterial.Stone && name != null && name.Contains("fountain", StringComparison.OrdinalIgnoreCase), back);
+                _rules.IsStatue(graphic, name, out int looks), looks, material == TileMaterial.Stone && name != null && name.Contains("fountain", StringComparison.OrdinalIgnoreCase), back, trunk);
         }
 
         private static Dictionary<ushort, MaterialOverride> ParseOverrides(Dictionary<string, MaterialOverride> entries, string section)

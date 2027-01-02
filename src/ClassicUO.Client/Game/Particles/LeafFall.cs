@@ -71,6 +71,7 @@ namespace ClassicUO.Game.Particles
         private readonly Dictionary<ushort, Spot[]> _spots = new Dictionary<ushort, Spot[]>();
         private readonly List<(int x, int y)> _gone = new List<(int x, int y)>();
         private readonly List<Grove> _new = new List<Grove>();
+        private readonly List<(int x, int y, int z, ushort graphic)> _shaken = new List<(int, int, int, ushort)>();
         private int _map = -1, _clears = -1;
         private float _look, _due, _next = 1f;
 
@@ -266,9 +267,45 @@ namespace ClassicUO.Game.Particles
             }
         }
 
-        private bool TryDrop(Grove grove, bool lying)
+        /// <summary>So many come loose at once from the tree that stands there (<see cref="Plants.TreeSway.StandsAt"/>), as it is shaken.</summary>
+        public void Shake(int x, int y, int leaves)
         {
-            (int x, int y, int z, ushort graphic) = grove.Trees[_random.Next(grove.Trees.Count)];
+            if (!_particles.HasEffect(EFFECT) || WorldTilePieces.TreesAreStumps || _world.Map == null)
+            {
+                return;
+            }
+
+            _shaken.Clear();
+
+            // The leaves of the big ones are in strips, on tiles from a little left of their trunk to well right of it.
+            for (int i = -2; i <= 9; i++)
+            {
+                if (x + i < 0 || y - i < 0)
+                {
+                    continue;
+                }
+
+                for (GameObject o = _world.Map.GetTile(x + i, y - i, false); o != null; o = o.TNext)
+                {
+                    if (o is Static { IsDestroyed: false } s && Sheds(s.ItemData.Name, s.ItemData.Flags) && Plants.TreeSway.StandsAt(s.Graphic, s.X, s.Y) == (x, y)
+                        && Scenes.GameScene.IsFoliageVisibleAtSeason(ref s.ItemData, s.Graphic, _world.Season, _world.ClientFeatures.SeasonalGraphics))
+                    {
+                        _shaken.Add((s.X, s.Y, s.Z, s.Graphic));
+                    }
+                }
+            }
+
+            for (; leaves > 0 && _shaken.Count != 0; leaves--)
+            {
+                TryDrop(_shaken[_random.Next(_shaken.Count)], lying: false, shaken: true);
+            }
+        }
+
+        private bool TryDrop(Grove grove, bool lying) => TryDrop(grove.Trees[_random.Next(grove.Trees.Count)], lying, shaken: false);
+
+        private bool TryDrop((int x, int y, int z, ushort graphic) tree, bool lying, bool shaken)
+        {
+            (int x, int y, int z, ushort graphic) = tree;
             Spot[] spots = SpotsOf(graphic);
 
             if (spots.Length == 0)
@@ -281,7 +318,7 @@ namespace ClassicUO.Game.Particles
             float back = _random.NextSingle() * 3f - 1.5f;
             var at = new Vector3(x + spot.Across / 44f + back, y - spot.Across / 44f + back, z + spot.Up / 4f + back * 11f);
 
-            if (IsByEvergreen(new Vector2(at.X, at.Y)))
+            if (!shaken && IsByEvergreen(new Vector2(at.X, at.Y)))
             {
                 return false;
             }

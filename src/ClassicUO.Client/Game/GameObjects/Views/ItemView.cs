@@ -8,6 +8,7 @@ using ClassicUO.Game.Managers;
 using ClassicUO.Game.Scenes;
 using ClassicUO.IO;
 using ClassicUO.Assets;
+using ClassicUO.Game.Materials;
 using ClassicUO.Renderer;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -153,6 +154,12 @@ namespace ClassicUO.Game.GameObjects
             return true;
         }
 
+        /// <summary>The snow that has gathered on a corpse, and how wet it is.</summary>
+        internal BodyWeather Weathered;
+
+        // The middle of the lower edge of the corpse being drawn.
+        private static Vector2 _corpseFoot;
+
         private bool DrawCorpse(
             UltimaBatcher2D batcher,
             int posX,
@@ -184,6 +191,8 @@ namespace ClassicUO.Game.GameObjects
                 animGroup,
                 UsedLayer
             );
+
+            Weathered.Update(this, Serial, died: true);
 
             bool ishuman =
                 MathHelper.InRange(Amount, 0x0190, 0x0193)
@@ -412,7 +421,20 @@ namespace ClassicUO.Game.GameObjects
 
                 int diffY = (spriteInfo.UV.Height + spriteInfo.Center.Y);
 
+                if (layer == Layer.Invalid)
+                {
+                    _corpseFoot = new Vector2(posX + rect.Width / 2, posY + rect.Height);
+                }
+
+                if (BodyWeather.On)
+                {
+                    int top = (int)_corpseFoot.Y - posY;
+                    bool held = layer is Layer.OneHanded or Layer.TwoHanded;
+                    batcher.SetBody(new BodyLook(held ? 0f : Weathered.Snow, Weathered.Wet, _corpseFoot, new Point(0, top), top, dir, BodyStuff.Lying, false, (int)(owner.Serial * 2654435761u >> 29), Weathered.FlecksLeft));
+                }
+
                 DrawSplitAtFeet(batcher, spriteInfo.Texture, pos, rect, diffY, hueVec, flipped, depth);
+                batcher.ClearBody();
             }
         }
 

@@ -67,6 +67,9 @@ namespace ClassicUO.Game.Materials
             return places;
         }
 
+        // Tiles kept clear in front of a door: enough to meet the road most houses stand by.
+        private const int STEPS = 2;
+
         // How near a door the shader looks whether a place is kept clear for it.
         private const int NEAR = 2;
 
@@ -144,7 +147,11 @@ namespace ClassicUO.Game.Materials
             foreach (Doorway d in _doorways)
             {
                 Put(d.X, d.Y, d.Z);
-                Put(d.South ? d.X : d.X + 1, d.South ? d.Y + 1 : d.Y, d.Z);
+
+                for (int step = 1; step <= STEPS; step++)
+                {
+                    Put(d.South ? d.X : d.X + step, d.South ? d.Y + step : d.Y, d.Z);
+                }
             }
 
             return true;

@@ -24,22 +24,25 @@ namespace ClassicUO.Renderer
         /// <param name="jostle">How much its leaves move by themselves, 0..1.</param>
         /// <param name="leavesFrom">From what height up it is leaves.</param>
         /// <param name="spacing">How far apart its trunks are, 0 for a single one.</param>
-        /// <param name="gap">Where there is a gap between two of them, from the left of the art; may be outside it.</param>
+        /// <param name="gap">Where there is a gap between two of them, from the left of the art; may be outside it. Where
+        /// there is no spacing, 4 times the number of the one trunk this goes with.</param>
         /// <param name="phase">When it sways, 0..63.</param>
         /// <param name="place">Where the left of the art is on the map, across the screen.</param>
-        public Sway(float lean, int height, float jostle, int leavesFrom, int spacing, int gap, int phase, int place)
+        /// <param name="limber">Whether it bends from the foot up, as thin stems do, and not only higher up.</param>
+        public Sway(float lean, int height, float jostle, int leavesFrom, int spacing, int gap, int phase, int place, bool limber = false)
         {
-            (Lean, Height, Jostle, LeavesFrom, Spacing, Gap, Phase, Place) = (lean, height, jostle, leavesFrom, spacing, gap, phase, place);
+            (Lean, Height, Jostle, LeavesFrom, Spacing, Gap, Phase, Place, Limber) = (lean, height, jostle, leavesFrom, spacing, gap, phase, place, limber);
         }
 
         public readonly float Lean, Jostle;
         public readonly int Height, LeavesFrom, Spacing, Gap, Phase, Place;
+        public readonly bool Limber;
 
-        /// <summary>The same for one of the parts a tree is cut into, all trunk or all leaves, that sways so much later.</summary>
-        public Sway OfPart(bool leaves, int artHeight, int later) => new Sway(Lean, Height, leaves ? Jostle : 0f, leaves ? 0 : artHeight, 0, 0, (Phase + later) % 64, Place);
+        /// <summary>The same for one of the parts a tree is cut into, all trunk or all leaves, of trunk number <paramref name="trunk"/>.</summary>
+        public Sway OfPart(bool leaves, int artHeight, int trunk) => new Sway(Lean, Height, leaves ? Jostle : 0f, leaves ? 0 : artHeight, 0, trunk * 4, Phase, Place, Limber);
 
         /// <summary>How much farther than the art it may reach to each side.</summary>
-        public int Aside => (int)MathF.Ceiling(Lean * 1.3f) + 3;
+        public int Aside => (int)MathF.Ceiling(Lean * 1.3f) + 5;
 
         /// <summary>
         /// What the corners of its sprite carry for the vertex shader (IsometricWorld.fx takes it apart), all whole numbers
@@ -48,7 +51,7 @@ namespace ClassicUO.Renderer
         public void Pack(int width, int height, Span<Vector3> normals, out float z)
         {
             int a = width + 256 * Math.Clamp(LeavesFrom / 8, 0, 63);
-            int b = Math.Clamp(Height / 8, 1, 63) + 64 * Math.Clamp((int)MathF.Round(Lean * 16f), 0, 127);
+            int b = Math.Clamp(Height / 8, 1, 63) + 64 * Math.Clamp((int)MathF.Round(Lean * 16f), Limber ? 1 : 0, 127) + (Limber ? 64 * 128 : 0);
             int place = Place & 16383;
 
             for (int i = 0; i < 4; i++)

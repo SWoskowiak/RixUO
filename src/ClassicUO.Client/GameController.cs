@@ -476,7 +476,8 @@ namespace ClassicUO
                 GraphicsDevice,
                 new Rectangle(0, 0, GraphicManager.PreferredBackBufferWidth, GraphicManager.PreferredBackBufferHeight),
                 Scene.Camera.Bounds,
-                DpiScale
+                DpiScale,
+                Scene.Camera.Headroom
             );
 
             Profiler.EndFrame();

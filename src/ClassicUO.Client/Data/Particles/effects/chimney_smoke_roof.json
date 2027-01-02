@@ -1,5 +1,5 @@
 {
-  "description": "Smoke out of the chimneys on the roofs of buildings (graphics 0x08D2, 0x08D5, 0x08D8 and 0x08DD): chimney_smoke, but fuller. More and larger puffs that rise higher, with a soft body of haze in them that widens as it drifts off.",
+  "description": "Smoke out of the chimneys on the roofs of buildings (graphics 0x08D2, 0x08D5, 0x08D8 and 0x08DD): chimney_smoke, but fuller. More and larger round puffs that rise higher, with a soft body of haze in them that widens as it drifts off.",
   "duration": -1,
   "emitters": [
     {
@@ -22,10 +22,10 @@
     },
     {
       "name": "smoke",
-      "texture": "px1",
+      "texture": "puff24",
       "blend": "alpha",
       "fade": "smooth",
-      "rate": 50,
+      "rate": 60,
       "life": [1.6, 5.5],
       "spawn": { "radius": [0, 0.35], "z": [0, 0.5] },
       "velocity": { "speed": [0.45, 0.6], "angle": [300, 320], "up": [1.5, 4] },
@@ -35,7 +35,7 @@
         { "t": 1, "c": "#9a948c00" }
       ],
       "alphaOverLife": [[0, 0], [0.15, 1], [0.6, 0.7], [1, 0]],
-      "size": [6, 12],
+      "size": [0.33, 0.65],
       "sizeOverLife": [[0, 0.008], [1, 1.5]]
     }
   ]

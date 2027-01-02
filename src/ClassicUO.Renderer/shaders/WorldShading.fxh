@@ -71,7 +71,7 @@ float MaterialOf(float4 texel)
 	return OffStair(made) < 0.5 ? (61.0 - made) * 0.5 : floor(made / 4.0);
 }
 
-// How snow lies on it (SnowHold): 0 as it falls, 1 a dusting at most, or none where it is soil (the face of a hill), 2 none, 3 on leaves only, or a little at most where it is not a tree (some of a mountain).
+// How snow lies on it (SnowHold): 0 as it falls, 1 a dusting at most, or none where it is soil (the face of a hill), or thick and smooth where it is a tree (an evergreen), 2 none, 3 less where it is a tree (any other), or a little at most where it is not (some of a mountain).
 // Stairs, which have a snow of their own, count as having none.
 float SnowHoldOf(float4 texel)
 {

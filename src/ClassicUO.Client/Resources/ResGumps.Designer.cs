@@ -29,7 +29,7 @@ namespace ClassicUO.Resources {
         private static global::System.Globalization.CultureInfo resourceCulture;
         
         [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
-        internal ResGumps() {
+        public ResGumps() {
         }
         
         /// <summary>
@@ -358,7 +358,7 @@ namespace ClassicUO.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Aura under feet.
+        ///   Looks up a localized string similar to Combat outline.
         /// </summary>
         public static string AuraUnderFeet {
             get {
@@ -934,8 +934,7 @@ namespace ClassicUO.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Drop an item here to
-        ///start your first counter.
+        ///   Looks up a localized string similar to Drop an item here to start your first counter.
         /// </summary>
         public static string CounterEmptyHelpText {
             get {
@@ -1070,7 +1069,7 @@ namespace ClassicUO.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Custom color aura for party members.
+        ///   Looks up a localized string similar to Custom color outline for party members.
         /// </summary>
         public static string CustomColorAuraForPartyMembers {
             get {
@@ -1156,15 +1155,6 @@ namespace ClassicUO.Resources {
         public static string Decline {
             get {
                 return ResourceManager.GetString("Decline", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Screen zoom:.
-        /// </summary>
-        public static string ScreenZoom {
-            get {
-                return ResourceManager.GetString("ScreenZoom", resourceCulture);
             }
         }
         
@@ -1412,8 +1402,7 @@ namespace ClassicUO.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Enable abbreviated amount values
-        ///when amount is or exceeds.
+        ///   Looks up a localized string similar to Enable abbreviated amount values when amount is or exceeds.
         /// </summary>
         public static string EnableAbbreviatedAmountCountrs {
             get {
@@ -1538,26 +1527,8 @@ namespace ClassicUO.Resources {
             }
         }
         
-        public static string HouseDataUnavailable {
-            get {
-                return ResourceManager.GetString("HouseDataUnavailable", resourceCulture);
-            }
-        }
-
-        public static string HouseInvalidPlot {
-            get {
-                return ResourceManager.GetString("HouseInvalidPlot", resourceCulture);
-            }
-        }
-
-        public static string HouseSupportWarning {
-            get {
-                return ResourceManager.GetString("HouseSupportWarning", resourceCulture);
-            }
-        }
-
         /// <summary>
-        ///   Looks up a localized string similar to Erase. Hold Ctrl to remove one stair piece on supported servers.
+        ///   Looks up a localized string similar to Erase. Hold Ctrl to remove one stair piece on supported servers..
         /// </summary>
         public static string Erase {
             get {
@@ -2025,6 +1996,33 @@ namespace ClassicUO.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to House data is unavailable. Synchronize the design and try again..
+        /// </summary>
+        public static string HouseDataUnavailable {
+            get {
+                return ResourceManager.GetString("HouseDataUnavailable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Invalid plot dimensions. Synchronize the design and try again..
+        /// </summary>
+        public static string HouseInvalidPlot {
+            get {
+                return ResourceManager.GetString("HouseInvalidPlot", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Check support for {3} on story {0}, tile ({1}, {2}) from the northwest corner. Requesting server confirmation..
+        /// </summary>
+        public static string HouseSupportWarning {
+            get {
+                return ResourceManager.GetString("HouseSupportWarning", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Both.
         /// </summary>
         public static string HP_Both {
@@ -2205,8 +2203,7 @@ namespace ClassicUO.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Impossible to define the client version.
-        ///Client version: &apos;{0}&apos;.
+        ///   Looks up a localized string similar to Impossible to define the client version. Client version: &apos;{0}&apos;.
         /// </summary>
         public static string ImpossibleToDefineTheClientVersion0 {
             get {
@@ -2566,8 +2563,7 @@ namespace ClassicUO.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Do you want
-        ///delete it?.
+        ///   Looks up a localized string similar to Do you want delete it?.
         /// </summary>
         public static string MacroDeleteConfirmation {
             get {
@@ -2603,8 +2599,7 @@ namespace ClassicUO.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Mana cost: {0}
-        ///Min. Skill: {1}.
+        ///   Looks up a localized string similar to Mana cost: {0} Min. Skill: {1}.
         /// </summary>
         public static string ManaCost0MinSkill1 {
             get {
@@ -3018,6 +3013,15 @@ namespace ClassicUO.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Our assets reloaded..
+        /// </summary>
+        public static string OurAssetsReloaded {
+            get {
+                return ResourceManager.GetString("OurAssetsReloaded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to &lt;out of range&gt;.
         /// </summary>
         public static string OutOfRange {
@@ -3108,7 +3112,7 @@ namespace ClassicUO.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Party Aura Color.
+        ///   Looks up a localized string similar to Party Outline Color.
         /// </summary>
         public static string PartyAuraColor {
             get {
@@ -3270,8 +3274,7 @@ namespace ClassicUO.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Query before performing beneficial acts on
-        ///Murderers, Criminals, Grays (Monsters/Animals).
+        ///   Looks up a localized string similar to Query before performing beneficial acts on Murderers, Criminals, Grays (Monsters/Animals).
         /// </summary>
         public static string QueryBeneficialActs {
             get {
@@ -3366,6 +3369,15 @@ namespace ClassicUO.Resources {
         public static string ReloadMarkers {
             get {
                 return ResourceManager.GetString("ReloadMarkers", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Reload our art, gumps, sounds and strings.
+        /// </summary>
+        public static string ReloadOurAssets {
+            get {
+                return ResourceManager.GetString("ReloadOurAssets", resourceCulture);
             }
         }
         
@@ -3537,6 +3549,15 @@ namespace ClassicUO.Resources {
         public static string ScaleSpeechDelay {
             get {
                 return ResourceManager.GetString("ScaleSpeechDelay", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Screen zoom:.
+        /// </summary>
+        public static string ScreenZoom {
+            get {
+                return ResourceManager.GetString("ScreenZoom", resourceCulture);
             }
         }
         
@@ -4270,8 +4291,7 @@ namespace ClassicUO.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to This key combination
-        ///already exists. Combination used by: {0}.
+        ///   Looks up a localized string similar to This key combination already exists. Combination used by: {0}.
         /// </summary>
         public static string ThisKeyCombinationAlreadyExists {
             get {
@@ -4280,8 +4300,7 @@ namespace ClassicUO.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to {0}
-        ///Time left: {1:00}:{2:00}:{3:00}.
+        ///   Looks up a localized string similar to {0} Time left: {1:00}:{2:00}:{3:00}.
         /// </summary>
         public static string TimeLeft {
             get {
@@ -4290,8 +4309,7 @@ namespace ClassicUO.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Tithing points
-        ///Available: .
+        ///   Looks up a localized string similar to Tithing points Available: .
         /// </summary>
         public static string TithingPointsAvailable {
             get {
@@ -4444,9 +4462,7 @@ namespace ClassicUO.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Upkeep Cost: {0}
-        ///Mana cost: {0}
-        ///Min. Skill: {0}.
+        ///   Looks up a localized string similar to Upkeep Cost: {0} Mana cost: {0} Min. Skill: {0}.
         /// </summary>
         public static string Upkeep0Mana1MinSkill2 {
             get {
@@ -4703,24 +4719,6 @@ namespace ClassicUO.Resources {
         public static string YourCurrentChannel {
             get {
                 return ResourceManager.GetString("YourCurrentChannel", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Your current channel:.
-        /// </summary>
-        public static string ReloadOurAssets {
-            get {
-                return ResourceManager.GetString("ReloadOurAssets", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Your current channel:.
-        /// </summary>
-        public static string OurAssetsReloaded {
-            get {
-                return ResourceManager.GetString("OurAssetsReloaded", resourceCulture);
             }
         }
     }

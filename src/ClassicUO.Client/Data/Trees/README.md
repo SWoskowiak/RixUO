@@ -10,7 +10,7 @@ art in it: the client cuts the art of the player's own game by it, at the login 
 | 2 | `#2850DC` blue | `#147828` dark green |
 | 3 | `#E6BE1E` yellow | `#8CF0E6` turquoise |
 
-Each trunk sways by itself, and leaves with the trunk of their number. Change a map with any pixel editor, without smoothing.
+The trunks sway together, each a little farther or less far than the others, and leaves with the trunk of their number. Change a map with any pixel editor, without smoothing.
 
 It must be as large as the art, and have a colour exactly where that has a pixel. Else (a shard with another picture there) it is
 not used, and the tree is taken apart by height alone (`Game/Plants/TreeSway.cs`).

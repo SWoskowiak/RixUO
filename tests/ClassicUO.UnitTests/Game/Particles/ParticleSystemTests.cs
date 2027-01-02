@@ -107,10 +107,17 @@ namespace ClassicUO.UnitTests.Game.Particles
             system.Update(DT);
             system.SetWalkers(new List<Walker>());
             (pool.Flags[0] & ParticlePool.FLAG_RESTING).Should().Be(0);
-            Run(system, 5f);
+            float top = 0f;
+
+            for (float t = 0f; t < 5f; t += DT)
+            {
+                system.Update(DT);
+                top = Math.Max(top, pool.Z[0]);
+            }
 
             system.ParticleCount.Should().Be(2);
-            pool.X[0].Should().BeInRange(10.01f, 10.5f, "it only slides a little");
+            top.Should().BeInRange(0.3f, 5f, "it pops up a little");
+            Vector2.Distance(new Vector2(pool.X[0], pool.Y[0]), new Vector2(10f, 10.2f)).Should().BeLessThan(0.45f, "it comes down about where it lay");
             pool.Z[0].Should().Be(0f);
             (pool.Flags[0] & ParticlePool.FLAG_RESTING).Should().NotBe(0, "it lies down again");
             (pool.X[1], pool.Y[1]).Should().Be((14f, 10f));

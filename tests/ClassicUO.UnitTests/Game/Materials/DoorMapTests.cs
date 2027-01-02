@@ -28,8 +28,8 @@ namespace ClassicUO.UnitTests.Game.Materials
             map.Update(100, 50).Should().BeTrue();
 
             bool Clear(int x, int y) => map.IsClear(x, y, 7);
-            (Clear(100, 51) && Clear(101, 51)).Should().BeTrue();
-            (Clear(100, 52) || Clear(99, 51) || Clear(102, 51)).Should().BeFalse("only one tile is");
+            (Clear(100, 51) && Clear(101, 51) && Clear(100, 52) && Clear(101, 52)).Should().BeTrue();
+            (Clear(100, 53) || Clear(99, 51) || Clear(102, 51)).Should().BeFalse("only two tiles in front are");
         }
 
         [Fact]

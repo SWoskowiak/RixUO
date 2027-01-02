@@ -23,6 +23,7 @@ float4x4 WorldMatrix;
 float2 Viewport;
 float Brightlight;
 float CircleOfTransparencyRadius;
+float CircleOfTransparencyUnder; // how many pixels under the middle of the target its own is
 
 
 sampler DrawSampler : register(s0);
@@ -105,7 +106,7 @@ struct PS_INPUT
 	float3 Hue		: TEXCOORD2;
 	float3 PixelPos : TEXCOORD3;
 	float4 World	: TEXCOORD4;
-	float4 Sway		: TEXCOORD5;	// of trees: how far the top leans, how high the tree is (0: does not sway), how much its leaves jostle, its phase
+	float4 Sway		: TEXCOORD5;	// of trees: how far the top leans (less than 0: a limber one, see Swayed), how high the tree is (0: does not sway), how much its leaves jostle, its phase
 	float4 Part		: TEXCOORD6;	// and the width and height of its art, from what height up it is leaves, how far apart its trunks are
 	// Of characters in the snow or rain Sway is how snowy, less than 0 by how high they are, how wet, and which flecks they have; Part how
 	// far the top of the picture is over their feet, what it is of (BodyStuff; 8 more if they ride), how far right their head is, and their facing.
@@ -168,37 +169,62 @@ float Unpack(inout float from, float under)
 	return over;
 }
 
-// Where in its own movement a bunch of leaves is, -1..1 across and up.
-float2 Jostled(float2 bunch, float tree)
+// How a trunk swings to and fro, -1..1.
+float Swing(float phase)
+{
+	return 0.65 * sin(Wind.x * 31.0 + phase) + 0.35 * sin(Wind.x * 53.0 + phase * 1.7);
+}
+
+// Of a bunch of leaves: how much farther than its trunk it swings and how far it is behind it, both 0..1, and where in its own slow
+// movement up and down it is, -1..1.
+float3 Bunch(float2 bunch, float tree)
 {
 	float3 own = frac(sin(dot(bunch, float2(12.9898, 78.233)) + tree) * float3(437.585, 222.453, 931.719));
 
-	return sin(Wind.x * floor(float2(48.0, 40.0) + own.xy * 46.0) + own.yz * TURN);
+	return float3(own.xy, sin(Wind.x * floor(28.0 + own.x * 24.0) + own.z * TURN));
 }
+
+// How much farther leaves swing than their trunk, as a share of Wind.z: the least and the most; how late they are at most, as an
+// angle; how far they move up and down; and over how much height above where the leaves start all that sets in.
+#define LEAVES_SWING float2(0.5, 1.5)
+#define LEAVES_LATE 0.9
+#define LEAVES_RISE 0.6
+#define LEAVES_SET_IN 24.0
 
 // How far the pixel of a tree at place.xy of its art (right of its left edge, up from its foot), which is place.z across the map, has
 // moved: trunks by any part of a pixel, leaves by whole ones, as so much detail would blur. gap: where there is one between two trunks.
+// Limber trees bend from the foot up, others are stiff below. All trunks of a tree swing the same way at the same time, or the leaves
+// between them would be seen to stretch: each only goes a little farther or less far, by up to this share of the way.
+#define TRUNKS_VARY 0.125
+#define BENDS_FROM 14.0
+#define BENDS_LIMBER 4.0
+
 float2 Swayed(float3 place, float4 sway, float4 part, float gap)
 {
 	float2 moved = 0.0;
+	bool limber = sway.x < 0.0;
+	float from = limber ? BENDS_LIMBER : BENDS_FROM;
 
-	// Each trunk at its own time, and what is over the gap between two in between.
-	float trunk = 0.0;
+	// Which trunk it goes with, and what is over the gap between two in between: leaves from one trunk to the next. Of a tree cut into
+	// its trunks (TreeParts) each part says.
+	float trunk = gap * 0.25;
 
 	if (part.w > 0.0)
 	{
-		float right = place.x - gap, n = floor(right / part.w + 0.5), width = min(12.0, part.w * 0.3);
+		float right = place.x - gap, n = floor(right / part.w + 0.5), width = sway.z > 0.0 ? part.w * 0.5 : min(12.0, part.w * 0.3);
 		trunk = n + smoothstep(-width, width, right - n * part.w);
 	}
 
 	// Gusts pass from tree to tree; what is higher leans more, the foot not at all.
 	float across = frac(place.z / SWAY_PLACES) * TURN;
-	float phase = sway.w + trunk * 1.9 + across * 16.0;
-	float gust = 0.7 + 0.3 * sin(Wind.x * 11.0 - across * 20.0);
-	float bend = pow(saturate((place.y - 14.0) / (sway.y - 14.0)), 1.6);
-	moved.x = sway.x * Wind.y * gust * bend * (0.65 * sin(Wind.x * 31.0 + phase) + 0.35 * sin(Wind.x * 53.0 + phase * 1.7));
+	float phase = sway.w;
+	float gust = 0.7 + 0.3 * sin(Wind.x * 11.0 - across * 8.0);
+	gust *= 1.0 + TRUNKS_VARY * sin(Wind.x * 19.0 + sway.w + trunk * 2.4);
+	float bend = pow(saturate((place.y - from) / (sway.y - from)), limber ? 1.05 : 1.6);
+	moved.x = abs(sway.x) * Wind.y * gust * bend * Swing(phase);
 
-	// The leaves besides in bunches, each by itself, and what is between them in between.
+	// The leaves go with it, in bunches: each swings on a little farther and later, and slowly rises and falls by itself. What is
+	// between two does something in between.
 	if (sway.z > 0.0 && place.y > part.z)
 	{
 		float2 at = float2(place.z - moved.x, place.y);
@@ -206,10 +232,11 @@ float2 Swayed(float3 place, float4 sway, float4 part, float gap)
 		at.y /= 13.0;
 		at.x /= 19.0;
 		float2 bunch = floor(at), share = smoothstep(0.0, 1.0, at - bunch);
-		float2 jostle = lerp(
-			lerp(Jostled(bunch, sway.w), Jostled(bunch + float2(1.0, 0.0), sway.w), share.x),
-			lerp(Jostled(bunch + float2(0.0, 1.0), sway.w), Jostled(bunch + 1.0, sway.w), share.x), share.y);
-		moved = floor(moved + jostle * float2(1.0, 0.7) * (sway.z * Wind.z) + 0.5);
+		float3 own = lerp(
+			lerp(Bunch(bunch, sway.w), Bunch(bunch + float2(1.0, 0.0), sway.w), share.x),
+			lerp(Bunch(bunch + float2(0.0, 1.0), sway.w), Bunch(bunch + 1.0, sway.w), share.x), share.y);
+		float2 besides = float2(lerp(LEAVES_SWING.x, LEAVES_SWING.y, own.x) * gust * Swing(phase - own.y * LEAVES_LATE), LEAVES_RISE * own.z);
+		moved = floor(moved + besides * (sway.z * Wind.z * saturate((place.y - part.z) / LEAVES_SET_IN)) + 0.5);
 	}
 
 	return moved;
@@ -240,6 +267,7 @@ PS_INPUT VertexShaderFunction(VS_INPUT IN)
 		// A tree that sways (Sway.Pack). What is left in the normal is where the corner is, for Swayed.
 		float height = Unpack(IN.Normal.z, 32768.0), b = Unpack(IN.Normal.y, 1024.0), a = Unpack(IN.Normal.x, 1024.0);
 		float leaves = Unpack(a, 256.0), lean = Unpack(b, 64.0);
+		lean = lean > 127.5 ? 128.0 - lean : lean;
 		float gap = Unpack(IN.TexCoord.z, 32768.0), spacing = Unpack(IN.TexCoord.z, 1024.0), phase = Unpack(IN.TexCoord.z, 16.0);
 		IN.Normal -= float3(64.0, 16.0, 64.0);
 		OUT.Sway = float4(lean / 16.0, b * 8.0, floor(IN.TexCoord.z * 0.5) / 7.0, phase * (TURN / 64.0));
@@ -285,6 +313,9 @@ float Hash(float2 at)
 // How much a wet pixel has to shine for lamps to gleam on it in their own colour (WorldShading.fxh IsWetBody).
 #define GLEAMS 0.1
 
+// How much of its shine a wet head keeps: hair, skin and cloth, but not a metal helmet.
+#define HEAD_SHINE 0.25
+
 // A character's pixel with the snow and the wet on it. at: right of its feet and up, in whole pixels; lean: how its relief leans;
 // gleams: whether it is one that shines.
 float3 Weathered(float3 colour, float2 at, float2 uv, float4 body, float4 picture, float2 lean, out bool gleams)
@@ -294,8 +325,9 @@ float3 Weathered(float3 colour, float2 at, float2 uv, float4 body, float4 pictur
 	float share = at.y / -body.y, melted = floor((body.w + 0.5) / 8.0), flecks = floor(body.w + 0.5) - 8.0 * melted;
 	bool rides = picture.y > 7.5;
 	float stuff = floor(picture.y + 0.5) - (rides ? 8.0 : 0.0);
-	bool beast = abs(stuff - 1.0) < 0.5, metal = stuff > 3.5, cloth = stuff > 1.5 && !metal;
-	bool hat = abs(stuff - 3.0) < 0.5 || stuff > 4.5;
+	bool lying = stuff > 5.5;
+	bool beast = lying || abs(stuff - 1.0) < 0.5, metal = stuff > 3.5 && !lying, cloth = stuff > 1.5 && stuff < 3.5;
+	bool hat = abs(stuff - 3.0) < 0.5 || stuff > 4.5 && !lying;
 
 	// Which column of its skin this is, counted round the body: so what is on it turns as the character does. Half a column more keeps
 	// the whole numbers in the middle from falling to either side.
@@ -323,6 +355,7 @@ float3 Weathered(float3 colour, float2 at, float2 uv, float4 body, float4 pictur
 			: metal ? 0.8 - 0.8 * smoothstep(0.05, 0.17, rise)
 			: 0.3 - 0.3 * smoothstep(0.0, 0.5, rise);
 		float shine = metal ? 1.25 - 1.25 * soaked : cloth ? (0.3 + 1.35 * upper) * (1.0 - 0.7 * soaked) : 0.55 + 0.45 * upper;
+		shine *= metal || beast ? 1.0 : lerp(HEAD_SHINE, 1.0, smoothstep(0.14, 0.2, (-body.y - 1.0 - at.y) / -body.y));
 		float wet = body.z * (1.6 - 0.6 * body.z);   // light rain shows, too
 
 		colour = lerp(grey, colour, 1.0 + 0.25 * wet) * (1.0 - ((metal ? 0.16 : 0.24) + 0.34 * soaked) * wet);
@@ -346,7 +379,8 @@ float3 Weathered(float3 colour, float2 at, float2 uv, float4 body, float4 pictur
 		float crown = 1.0 - smoothstep(0.035, 0.07, down);
 		float shoulders = smoothstep(0.13, 0.17, down) * smoothstep(0.5, 0.72, share) * (seen ? smoothstep(3.5, 5.5, beside) : 1.0);
 		float high = beast ? smoothstep(0.35, 0.6, share) : hat ? 1.0 : max(crown, shoulders);
-		float lies = saturate(body.x * high * cap * 1.5 - Hash(skin + flecks * float2(17.0, 5.0)) * 0.55);
+		float some = lying ? cap * 0.75 + saturate(0.5 + lean.y * 0.9) * lerp(0.55, 1.0, share) : high * cap * 1.5;
+		float lies = saturate(body.x * some - Hash(skin + flecks * float2(17.0, 5.0)) * 0.55);
 		float n = Hash(skin + flecks * float2(3.0, 11.0) + float2(91.0, 37.0)), most = body.x * (1.0 - melted / 7.0) * 0.05 * (0.3 + 0.7 * share);
 		float fleck = n < most && !face ? 0.75 - 0.5 * n / most : 0.0;
 		colour = lerp(colour, float3(0.86, 0.9, 0.96), max(lies * 0.9, fleck));
@@ -438,7 +472,7 @@ float4 Shaded(PS_INPUT IN, float4 color, out bool seen)
 
 	if (useTrans && CircleOfTransparencyRadius > 0)
 	{
-		float2 pixelDist = IN.PixelPos.xy * Viewport * 0.5;
+		float2 pixelDist = IN.PixelPos.xy * Viewport * 0.5 + float2(0.0, CircleOfTransparencyUnder);
 		float ratio = length(pixelDist) / CircleOfTransparencyRadius;
 
 		seen = seen && ratio >= 0.85f;

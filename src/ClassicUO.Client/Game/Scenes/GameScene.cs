@@ -694,6 +694,7 @@ namespace ClassicUO.Game.Scenes
         {
             _renderLists.Clear();
             _visibleChunks.Clear();
+            _snowCaps.Clear();
 
             _foliageCount = 0;
 
@@ -729,6 +730,7 @@ namespace ClassicUO.Game.Scenes
                 FoliageIndex = 1;
             }
 
+            UpdateHeadroom();
             GetViewPort();
 
             var ctrlShiftHeld = Keyboard.Ctrl && Keyboard.Shift;
@@ -1101,7 +1103,7 @@ namespace ClassicUO.Game.Scenes
 
             Viewport r_viewport = batcher.GraphicsDevice.Viewport;
             Viewport camera_viewport = Camera.GetViewport();
-            Matrix matrix = Camera.ViewTransformMatrix;
+            Matrix matrix = Camera.DrawTransformMatrix;
 
             using (PassTimes.Measure(FramePass.LightPrepare))
             {
@@ -1113,10 +1115,10 @@ namespace ClassicUO.Game.Scenes
             batcher.GraphicsDevice.Viewport = camera_viewport;
 
             DrawWorld(batcher, ref matrix, renderTargets);
-            DrawOverTop(batcher, matrix, renderTargets, camera_viewport);
 
             // After the world: walls stop light by the world positions the world pass wrote.
             DrawLightMap(batcher, ref matrix, renderTargets);
+            DrawOutlines(batcher, ref matrix, renderTargets);
             _cutFade.End();
             NotePeople();
 
@@ -1197,7 +1199,8 @@ namespace ClassicUO.Game.Scenes
                 && ProfileManager.CurrentProfile.CircleOfTransparencyType != 1) // gradient mode uses CPU alpha, not shader
             {
                 batcher.SetCircleOfTransparencyRadius(
-                    (float)ProfileManager.CurrentProfile.CircleOfTransparencyRadius / Camera.Zoom
+                    (float)ProfileManager.CurrentProfile.CircleOfTransparencyRadius / Camera.Zoom,
+                    Camera.Headroom * 0.5f
                 );
             }
             else
@@ -1291,36 +1294,6 @@ namespace ClassicUO.Game.Scenes
             int switches = batcher.TextureSwitches;
             renderTargets.EndWorld(batcher.GraphicsDevice);
             Profiler.ExitContext(Profiler.ProfilerContext.RENDER_FRAME_WORLD);
-        }
-
-        /// <summary>
-        /// Buildings that stand over the top of the view, when wet stone mirrors what is behind it: a street by the top of the
-        /// screen shows a wall that is not in the picture itself.
-        /// </summary>
-        private void DrawOverTop(UltimaBatcher2D batcher, Matrix matrix, RenderTargets renderTargets, Viewport view)
-        {
-            if (!_mirrored || !_writeWorldInfo || !_drawSky)
-            {
-                return;
-            }
-
-            using PassTimes.Scope times = PassTimes.Measure(FramePass.Mirror);
-            int height = renderTargets.BeginOverTop(batcher.GraphicsDevice, (int)MathF.Ceiling(OVER_TOP * matrix.M22));
-
-            if (height > 0)
-            {
-                batcher.GraphicsDevice.Viewport = new Viewport(0, 0, view.Width, height);
-                batcher.SetSampler(SamplerState.PointClamp);
-                batcher.Begin(null, matrix * Matrix.CreateTranslation(0f, height, 0f));
-                batcher.SetStencil(DepthStencilState.Default);
-                _renderLists.DrawOverTop(batcher, _visibleChunks, _offset.X, _offset.Y, _minPixel.Y);
-                batcher.SetSampler(null);
-                batcher.SetStencil(null);
-                batcher.End();
-                batcher.GraphicsDevice.SetRenderTarget(null);
-            }
-
-            batcher.GraphicsDevice.Viewport = view;
         }
 
         private void InitializeRenderTargets(RenderTargets renderTargets, bool daylightGlow)

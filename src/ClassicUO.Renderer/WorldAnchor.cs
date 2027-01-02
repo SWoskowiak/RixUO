@@ -44,7 +44,7 @@ namespace ClassicUO.Renderer
     /// <summary>How snow lies on a thing (WorldShading.fxh SnowHoldOf).</summary>
     public enum SnowHold : byte
     {
-        /// <summary>As deep as it falls: ground, roofs, trees.</summary>
+        /// <summary>As deep as it falls: ground, roofs, bushes.</summary>
         Deep = 0,
 
         /// <summary>A dusting at most, for it to be told from the snow around it: furniture.</summary>
@@ -53,10 +53,13 @@ namespace ClassicUO.Renderer
         /// <summary>None on the bare earth or sand of a bank's face, as deep as it falls on the grass along it. The same number as <see cref="Dusting"/>, told apart by what it is made of: soil.</summary>
         Face = 1,
 
+        /// <summary>Thick and smooth along its boughs: an evergreen. The same number as <see cref="Dusting"/>, told apart by what it is made of: leaves.</summary>
+        Evergreen = 1,
+
         /// <summary>None: what lies there to be picked up, and the bare wood of trees.</summary>
         None = 2,
 
-        /// <summary>On its leaves only, told by their colour: a tree drawn in one piece with its trunk.</summary>
+        /// <summary>Less than on a bush, with leaves showing through: a tree that is no evergreen.</summary>
         Leaves = 3,
 
         /// <summary>A little at most: some of a mountain; of metal, a street lamp, on top of it. The same number as <see cref="Leaves"/>, told apart by what it is made of.</summary>

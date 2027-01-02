@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Text;
 using ClassicUO.Assets;
 using ClassicUO.Game.Lighting;
+using ClassicUO.Game.Particles;
 using ClassicUO.Renderer;
 
 namespace ClassicUO.Game.Materials
@@ -90,6 +91,12 @@ namespace ClassicUO.Game.Materials
         private readonly float[] _light = (float[])_defaultLight.Clone();
         private readonly WetLook[] _wet = (WetLook[])_defaultWet.Clone();
 
+        // What gives underfoot. Water does not count: a foot in it splashes as on the hardest stone.
+        private readonly HashSet<TileMaterial> _soft = new HashSet<TileMaterial>
+        {
+            TileMaterial.Dirt, TileMaterial.Mud, TileMaterial.Grass, TileMaterial.Sand, TileMaterial.Snow, TileMaterial.Cloth, TileMaterial.Foliage, TileMaterial.Thatch
+        };
+
         public MaterialRules(MaterialSettings settings, Action<string> warn = null)
         {
             settings ??= new MaterialSettings();
@@ -112,11 +119,24 @@ namespace ClassicUO.Game.Materials
                         Math.Clamp(p.WetSharp ?? wet.Sharp, 0f, 1f),
                         Math.Max(0.1f, p.DrySeconds ?? wet.Dry)
                     );
+
+                    switch (p.Ground?.Trim().ToLowerInvariant())
+                    {
+                        case null: break;
+                        case "soft": _soft.Add(m); break;
+                        case "hard": _soft.Remove(m); break;
+                        default: warn?.Invoke($"ground of '{pair.Key}' is neither hard nor soft: '{p.Ground}'"); break;
+                    }
                 }
                 else
                 {
                     warn?.Invoke($"unknown material '{pair.Key}'");
                 }
+            }
+
+            foreach (TileMaterial soft in _soft)
+            {
+                SoftBits |= 1u << (int)soft;
             }
 
             AddWords(settings.MaterialWords, _materialWords, warn);
@@ -250,18 +270,23 @@ namespace ClassicUO.Game.Materials
 
         /// <summary>
         /// How snow lies on a piece of a tree, by the share of its art that is green. Most trees are two
-        /// pieces, a bare trunk and, told by their flag, the leaves; others are one.
+        /// pieces, a bare trunk and, told by their flag, the leaves; others are one, and have snow on what is
+        /// green of them only (<paramref name="trunk"/>). Evergreens are covered more than others.
         /// </summary>
-        public static SnowHold TreeSnow(TileFlag flags, float green)
+        public static SnowHold TreeSnow(string name, TileFlag flags, float green, out bool trunk)
         {
-            if (green >= GREEN_LEAVES)
-            {
-                return SnowHold.Leaves;
-            }
+            bool leaves = (flags & TileFlag.Foliage) != 0;
+            bool evergreen = LeafFall.IsEvergreen(name, flags | TileFlag.Foliage);
+            // The leaves of some have a limb among them. Without green: red, pink or grey leaves; or no leaves.
+            trunk = green >= GREEN_LEAVES && !(leaves && (evergreen || IsLeaves(name)));
 
-            // Red, pink or grey leaves; or no leaves.
-            return (flags & TileFlag.Foliage) != 0 ? SnowHold.Deep : SnowHold.None;
+            return !leaves && green < GREEN_LEAVES ? SnowHold.None : evergreen ? SnowHold.Evergreen : SnowHold.Leaves;
         }
+
+        /// <summary>Whether a thing with these flags named <paramref name="name"/> is the leaves of a tree, a piece of their own.</summary>
+        public static bool IsTreeLeaves(string name, TileFlag flags) => (flags & TileFlag.Foliage) != 0 && (IsLeaves(name) || LeafFall.IsEvergreen(name, flags));
+
+        private static bool IsLeaves(string name) => name != null && name.Contains("leaves", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>How long heavy rain takes to soak what it falls on, in seconds.</summary>
         public float SoakSeconds { get; }
@@ -297,6 +322,12 @@ namespace ClassicUO.Game.Materials
 
         /// <summary>What water does to things of <paramref name="material"/>.</summary>
         public WetLook Wet(TileMaterial material) => _wet[(int)material];
+
+        /// <summary>Whether ground of <paramref name="material"/> gives underfoot, as grass does and stone doesn't.</summary>
+        public bool IsSoft(TileMaterial material) => _soft.Contains(material);
+
+        /// <summary>The same as a bit for each material, by its number.</summary>
+        public uint SoftBits { get; }
 
         /// <summary>Light passing through a wall piece, door or tree made of <paramref name="material"/>, 0..1.</summary>
         public float Light(TileMaterial material) => _light[(int)material];

@@ -42,6 +42,15 @@ namespace ClassicUO.Renderer
             }
         }
 
+        /// <summary>
+        /// So many rows of pixels are drawn over the top of <see cref="Bounds"/> that are not shown: what stands there is mirrored in
+        /// the wet ground under it.
+        /// </summary>
+        public int Headroom { get; set; }
+
+        /// <summary><see cref="ViewTransformMatrix"/> for the world's targets, which begin with the <see cref="Headroom"/>.</summary>
+        public Matrix DrawTransformMatrix => ViewTransformMatrix * Matrix.CreateTranslation(0f, Headroom, 0f);
+
         public float ZoomStep { get; private set; }
         public float ZoomMin { get; private set; }
         public float ZoomMax { get; private set; }

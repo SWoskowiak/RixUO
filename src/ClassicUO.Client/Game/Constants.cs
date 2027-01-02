@@ -11,6 +11,10 @@ namespace ClassicUO.Game
         public const int LOGIN_SCREEN_FPS = 60;
 
         public const int CHARACTER_ANIMATION_DELAY = 80;
+
+        // People running on foot: nearer to how fast they get on, or their feet slide (they would keep up at 64 along a tile, at 45
+        // across it, which looks frantic).
+        public const int RUN_ANIMATION_DELAY = 60;
         public const int ITEM_EFFECT_ANIMATION_DELAY = 50;
 
         public const int MAX_STEP_COUNT = 5;

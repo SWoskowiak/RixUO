@@ -61,7 +61,10 @@ namespace ClassicUO.Game
             Walkers = new Walkers(this);
             LeafFall = new LeafFall(this, Particles);
             Rustle = new Plants.Rustle(this);
+            Chops = new Plants.Chops(this);
             Blows = new Blows(this, Particles);
+            Blood = new Blood(this, Particles);
+            Footsteps = new Footsteps(this, Particles);
             StaticsCache = new Statics.StaticsCache(this);
         }
 
@@ -74,11 +77,33 @@ namespace ClassicUO.Game
         /// <summary>Plants that give way to them.</summary>
         public Plants.Rustle Rustle { get; }
 
+        /// <summary>Trees that shake as they are chopped.</summary>
+        public Plants.Chops Chops { get; }
+
         /// <summary>Leaves that fall from trees, and lie about.</summary>
         public LeafFall LeafFall { get; }
 
         /// <summary>Blows that hit, and what flies off whoever they hit.</summary>
         public Blows Blows { get; }
+
+        /// <summary>How fast the moves the server has people make go.</summary>
+        public ActionPace ActionPace { get; } = new ActionPace();
+
+        /// <summary>The server has someone make a move, of so many frames as it says: how long each stays (percent), and how long it waits first.</summary>
+        public (int Pace, uint Wait) BeginAction(Mobile who, byte group, int frames) => ActionPace.Begin
+        (
+            who.Serial,
+            Client.Game.UO.FileManager.Animations.GetGroupIndex(who.Graphic, Client.Game.UO.Animations.GetAnimType(who.Graphic)),
+            group,
+            frames,
+            Time.Ticks
+        );
+
+        /// <summary>Pools of it where someone died, and the prints of feet that went through them.</summary>
+        public Blood Blood { get; }
+
+        /// <summary>Prints that feet leave in the snow, and what they splash up in the rain.</summary>
+        public Footsteps Footsteps { get; }
 
         /// <summary>Map surfaces and walls particles collide with.</summary>
         public WorldParticleTerrain ParticleTerrain { get; }
@@ -323,6 +348,17 @@ namespace ClassicUO.Game
         public void OnParticleSound(int id, int x, int y, int z)
         {
             ParticleSounds.Add(id, x, y, Time.Ticks);
+
+            if (ActionPace.AnyoneWorks)
+            {
+                foreach (Mobile m in Mobiles.Values)
+                {
+                    if (m.X == x && m.Y == y)
+                    {
+                        ActionPace.Heard(m.Serial, id, Time.Ticks);
+                    }
+                }
+            }
 
             IReadOnlyList<BindingDefinition> bindings = Particles.SoundBindings;
 
@@ -599,6 +635,8 @@ namespace ClassicUO.Game
                 {
                     StaticsCache.Leave();
                     InternalMapChangeClear(true);
+                    Footsteps.Prints.Clear();
+                    Blood.Clear();
 
                     if (value < 0 && Map != null)
                     {
@@ -876,8 +914,11 @@ namespace ClassicUO.Game
                 Walkers.Update(Time.Delta);
                 Rustle.Update(Time.Delta, Walkers.Now, profile == null || profile.PlantsRustleOn);
                 Plants.TreeSway.Update(Time.Delta, WeatherBlend);
+                Chops.Update();
                 LeafFall.Update(Time.Delta);
                 Blows.Update();
+                Blood.Update(Time.Delta);
+                Footsteps.Update(Time.Delta, profile == null || profile.FootstepsOn);
 
                 using (PassTimes.Measure(FramePass.Particles))
                 {
@@ -1320,6 +1361,9 @@ namespace ClassicUO.Game
             ParticleBuffs.ResetDetection();
             Particles.Clear();
             Blows.Clear();
+            Blood.Clear();
+            Chops.Clear();
+            Footsteps.Prints.Clear();
             _toRemove.Clear();
             CorpseManager.Clear();
             OPL.Clear();

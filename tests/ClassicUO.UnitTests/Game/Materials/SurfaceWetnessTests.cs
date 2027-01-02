@@ -66,6 +66,7 @@ namespace ClassicUO.UnitTests.Game.Materials
             foreach (TileMaterial material in Enum.GetValues<TileMaterial>())
             {
                 shipped.Wet(material).Should().Be(_rules.Wet(material), material.ToString());
+                shipped.IsSoft(material).Should().Be(_rules.IsSoft(material), material.ToString());
             }
         }
     }

@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ClassicUO.Assets;
 using ClassicUO.Game.Materials;
 using ClassicUO.Renderer;
@@ -104,13 +105,36 @@ namespace ClassicUO.UnitTests.Game.Materials
             data.Green[7] = 0.45f;
 
             library.Static(1).Snow.Should().Be(SnowHold.None, "a trunk, its leaves are another piece");
-            library.Static(2).Snow.Should().Be(SnowHold.Deep);
+            library.Static(2).Snow.Should().Be(SnowHold.Leaves);
             library.Static(3).Snow.Should().Be(SnowHold.Leaves, "leaves and trunk in one piece");
-            library.Static(4).Snow.Should().Be(SnowHold.Deep, "leaves need not be green");
+            library.Static(4).Snow.Should().Be(SnowHold.Leaves, "leaves need not be green");
             library.Static(5).Snow.Should().Be(SnowHold.None);
             library.Static(6).Snow.Should().Be(SnowHold.Deep, "not a tree");
             library.Static(7).Snow.Should().Be(SnowHold.Leaves);
             library.Static(8).Snow.Should().Be(SnowHold.Deep, "made of wood, no tree");
+
+            new[] { 2, 3, 4, 7 }.Where(i => library.Static((ushort)i).Trunk).Should().Equal(new[] { 3, 7 }, "those have wood among their green leaves; the red ones would count as wood");
+        }
+
+        [Fact]
+        public void EvergreensAreSnowedUnderMoreThanOtherTrees()
+        {
+            (MaterialLibrary library, Data data) = Library();
+            data.Statics[1] = ("cedar tree", TileFlag.Impassable, 20);
+            data.Statics[2] = ("cedar needles", TileFlag.Foliage, 2);
+            data.Statics[3] = ("cypress leaves", TileFlag.Foliage, 2); // some are hardly green
+            data.Statics[4] = ("Yew tree", TileFlag.Foliage, 20);
+            data.Statics[5] = ("tuscany pine", TileFlag.Impassable, 20);
+            data.Statics[6] = ("hedge", TileFlag.Foliage, 5);
+            data.Green[2] = data.Green[4] = data.Green[5] = data.Green[6] = 0.8f;
+
+            library.Static(1).Snow.Should().Be(SnowHold.None, "a trunk");
+            library.Static(2).Snow.Should().Be(SnowHold.Evergreen);
+            library.Static(3).Snow.Should().Be(SnowHold.Evergreen);
+            library.Static(4).Snow.Should().Be(SnowHold.Evergreen);
+            library.Static(5).Snow.Should().Be(SnowHold.Evergreen);
+            library.Static(6).Snow.Should().Be(SnowHold.Deep, "no tree");
+            Enumerable.Range(1, 6).Where(i => library.Static((ushort)i).Trunk).Should().Equal(new[] { 5 }, "the only one in one piece with its trunk");
         }
 
         [Fact]

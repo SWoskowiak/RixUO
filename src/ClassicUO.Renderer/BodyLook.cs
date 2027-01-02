@@ -22,7 +22,10 @@ namespace ClassicUO.Renderer
 
         /// <summary>Rain makes this shine all over.</summary>
         Metal,
-        MetalHat
+        MetalHat,
+
+        /// <summary>A corpse: snow gathers all over what of it faces up.</summary>
+        Lying
     }
 
     /// <summary>

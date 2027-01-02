@@ -538,9 +538,12 @@ namespace ClassicUO.Game.GameObjects
                 if (cropFor != null && crop == 0 && !isWet && Plants.TreeSway.Sways(graphic) && ProfileManager.CurrentProfile.TreesSwayOn
                     && Plants.TreeSway.Of(graphic, cropFor, uv.Width, uv.Height, out Sway sway))
                 {
-                    if (!Plants.TreeParts.Draw(batcher, graphic, uv, pos, hue, depth + 0.5f, in sway))
+                    // And shakes as someone chops it.
+                    float tilt = cropFor.World.Chops.Tilt(cropFor, graphic, uv.Height);
+
+                    if (!Plants.TreeParts.Draw(batcher, graphic, uv, pos, hue, depth + 0.5f, in sway, tilt))
                     {
-                        batcher.DrawSwaying(artInfo.Texture, pos, uv, hue, depth + 0.5f, in sway);
+                        batcher.DrawSwaying(artInfo.Texture, pos, uv, hue, depth + 0.5f, in sway, tilt);
                     }
 
                     return;

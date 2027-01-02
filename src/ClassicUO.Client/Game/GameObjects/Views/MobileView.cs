@@ -25,6 +25,9 @@ namespace ClassicUO.Game.GameObjects
         /// <summary>The snow on it and how wet it is.</summary>
         private BodyWeather _weathered;
 
+        /// <summary>The same, for the corpse they leave.</summary>
+        internal BodyWeather Weathered => _weathered;
+
         // Where the head of the one being drawn is from its feet: pixels to the right, and up.
         private static Point _head;
 
@@ -33,6 +36,43 @@ namespace ClassicUO.Game.GameObjects
         /// any of them (RenderLists), over the ground they fall on and under every body.
         /// </summary>
         internal static bool ShadowPass;
+
+        // While set, all of someone is drawn in this, a hue vector: for their outline.
+        private static Vector3? _ink;
+
+        // Next to nothing, which is written as nothing; at 0 the shader would leave out the pixel.
+        private const float NO_INK = 0.001f;
+
+        private static readonly Point[] _around = { new(-1, 0), new(1, 0), new(0, -1), new(0, 1) };
+        private static readonly Point[] _wideAround = { new(-2, 0), new(2, 0), new(0, -2), new(0, 2), new(-1, -1), new(1, -1), new(-1, 1), new(1, 1) };
+
+        /// <summary>
+        /// Draws an outline round all of them, with what they wear and ride, <paramref name="pixel"/> wide or twice that if
+        /// <paramref name="wide"/>, and nothing inside it. To be drawn with BlendState.Opaque, over what is there already: of
+        /// two people, the one in front last.
+        /// </summary>
+        internal void DrawOutline(UltimaBatcher2D batcher, ushort hue, float opacity, int pixel, bool wide)
+        {
+            int x = RealScreenPosition.X, y = RealScreenPosition.Y;
+            float depth = CalculateDepthZ();
+
+            try
+            {
+                _ink = new Vector3(hue - 1, ShaderHueTranslator.SHADER_TEXT_HUE, opacity);
+
+                foreach (Point by in wide ? _wideAround : _around)
+                {
+                    Draw(batcher, x + by.X * pixel, y + by.Y * pixel, depth);
+                }
+
+                _ink = new Vector3(hue - 1, ShaderHueTranslator.SHADER_TEXT_HUE, NO_INK);
+                Draw(batcher, x, y, depth);
+            }
+            finally
+            {
+                _ink = null;
+            }
+        }
         private static EquipConvData? _equipConvData;
         private static int _characterFrameStartY;
         private static int _startCharacterWaistY;
@@ -71,22 +111,9 @@ namespace ClassicUO.Game.GameObjects
                 return false;
             }
 
-            if (!ShadowPass)
+            if (!ShadowPass && _ink == null)
             {
-                _weathered.Update(this);
-            }
-
-            if (World.AuraManager.IsEnabled && !ShadowPass)
-            {
-                World.AuraManager.Draw(
-                    batcher,
-                    drawX,
-                    drawY,
-                    ProfileManager.CurrentProfile.PartyAura && World.Party.Contains(this)
-                        ? ProfileManager.CurrentProfile.PartyAuraHue
-                        : Notoriety.GetHue(NotorietyFlag),
-                    depth
-                );
+                _weathered.Update(this, Serial);
             }
 
             bool isHuman = IsHuman;
@@ -163,7 +190,8 @@ namespace ClassicUO.Game.GameObjects
                 }
             }
 
-            bool isAttack = Serial == World.TargetManager.LastAttack;
+            // While there are outlines, theirs is wider instead.
+            bool isAttack = Serial == World.TargetManager.LastAttack && !World.AuraManager.IsEnabled;
             bool isUnderMouse =
                 World.TargetManager.IsTargeting && ReferenceEquals(SelectedObject.Object, this);
 
@@ -465,7 +493,7 @@ namespace ClassicUO.Game.GameObjects
                         }
                         else
                         {
-                            if (item.ItemData.IsLight)
+                            if (item.ItemData.IsLight && _ink == null)
                             {
                                 Client.Game
                                     .GetScene<GameScene>()
@@ -477,7 +505,7 @@ namespace ClassicUO.Game.GameObjects
                     }
                     else
                     {
-                        if (item.ItemData.IsLight)
+                        if (item.ItemData.IsLight && _ink == null)
                         {
                             Client.Game.GetScene<GameScene>().AddLight(this, item, drawX, drawY);
 
@@ -806,7 +834,7 @@ namespace ClassicUO.Game.GameObjects
                     }
                 }
 
-                hueVec = ShaderHueTranslator.GetHueVector(hue, partialHue, hueVec.Z);
+                hueVec = _ink ?? ShaderHueTranslator.GetHueVector(hue, partialHue, hueVec.Z);
 
                 if (spriteInfo.Texture != null)
                 {
@@ -866,7 +894,7 @@ namespace ClassicUO.Game.GameObjects
                     }
                 }
 
-                if (entity != null && entity.ItemData.IsLight)
+                if (entity != null && entity.ItemData.IsLight && _ink == null)
                 {
                     Client.Game
                         .GetScene<GameScene>()
@@ -902,7 +930,7 @@ namespace ClassicUO.Game.GameObjects
                 _head = new Point((int)(pos.X - feet.X) + middle + moved, top - sprite.Head.Y);
             }
 
-            if (!BodyWeather.On || owner.IsDead || owner.IsHidden)
+            if (_ink != null || !BodyWeather.On || owner.IsDead || owner.IsHidden)
             {
                 return;
             }

@@ -33,7 +33,7 @@ namespace ClassicUO.Game.Particles
         private const uint SWING_FOR = 700;
 
         // How far into the swing the weapon gets there.
-        private const uint LANDS_AFTER = 250;
+        private const uint LANDS_AFTER = ActionPace.BLOW_LANDS;
 
         // An arrow that never gets there (milliseconds).
         private const uint ARROW_FOR = 3000;
@@ -77,6 +77,9 @@ namespace ClassicUO.Game.Particles
             public Vector3 Place, Way;
             public HitDefinition Hit;
             public Color[] Tints;
+
+            /// <summary>What it did, as the server said, and as the victim's health tells; 0 if not known.</summary>
+            public float Damage, Lost;
         }
 
         private readonly World _world;
@@ -164,11 +167,34 @@ namespace ClassicUO.Game.Particles
             };
         }
 
-        /// <summary>Someone was hurt, by a blow or by something else.</summary>
-        public void Struck(Entity entity)
+        /// <summary>The health of others goes to 25 or 100, whatever they have: that is then a share of this much.</summary>
+        private const float HEALTH = 100f;
+
+        /// <summary>Someone has less health than before.</summary>
+        public void Weakened(Entity entity, int lost)
         {
-            if (entity is not Mobile victim || victim.IsDestroyed || victim.IsDead || _struck.TryGetValue(victim.Serial, out uint last) && Time.Ticks - last < SAME_BLOW)
+            Struck(entity, lost: entity.HitsMax is 25 or 100 ? lost * HEALTH / entity.HitsMax : lost);
+        }
+
+        /// <summary>Someone was hurt, by a blow or by something else: by so much, or so much health, where that is known.</summary>
+        public void Struck(Entity entity, float damage = 0f, float lost = 0f)
+        {
+            if (entity is not Mobile victim || victim.IsDestroyed || victim.IsDead)
             {
+                return;
+            }
+
+            if (_struck.TryGetValue(victim.Serial, out uint last) && Time.Ticks - last < SAME_BLOW)
+            {
+                // The same blow is told of in more than one way.
+                int at = _landing.FindLastIndex(l => l.Victim == victim.Serial);
+
+                if (at >= 0)
+                {
+                    Landing known = _landing[at];
+                    _landing[at] = known with { Damage = known.Damage + damage, Lost = known.Lost + lost };
+                }
+
                 return;
             }
 
@@ -210,8 +236,25 @@ namespace ClassicUO.Game.Particles
                 Place = PlaceOf(victim),
                 Way = way == Vector3.Zero ? way : Vector3.Normalize(way) * FORCE,
                 Hit = hit,
-                Tints = hit.Own ? ColoursOf(victim) : hit.Colour is { } colour ? new[] { colour } : null
+                Tints = hit.Own ? ColoursOf(victim) : hit.Colour is { } colour ? new[] { colour } : null,
+                Damage = damage,
+                Lost = lost
             });
+        }
+
+        // So much damage for each drop, and the most drops.
+        private const float DAMAGE_A_DROP = 2f;
+        private const int MOST_DROPS = 60;
+
+        /// <summary>How many drops a blow gives; 0 where what it did is not known, for as many as the effect has of itself.</summary>
+        internal static int DropsFor(float damage) => damage <= 0f ? 0 : Math.Clamp((int)(damage / DAMAGE_A_DROP), 1, MOST_DROPS);
+
+        /// <summary>The colour of their blood; null for what has none.</summary>
+        public Color? BloodOf(Mobile who)
+        {
+            return HitOf(who.Graphic) is { Effect: Blood.EFFECT } hit
+                ? (hit.Own && ColoursOf(who) is { } own ? own[0] : hit.Colour) ?? _particles.TintOf(Blood.EFFECT)
+                : null;
         }
 
         /// <summary>Plays what lands now.</summary>
@@ -230,7 +273,7 @@ namespace ClassicUO.Game.Particles
 
                 // A blow that kills leaves nobody there.
                 Vector3 place = _world.Mobiles.Get(l.Victim) is { IsDestroyed: false } victim ? PlaceOf(victim) : l.Place;
-                _particles.Strike(l.Hit.Effect, place, l.Way, l.Tints);
+                _particles.Strike(l.Hit.Effect, place, l.Way, l.Tints, DropsFor(l.Damage > 0f ? l.Damage : l.Lost));
                 Shown++;
             }
 

@@ -237,6 +237,15 @@ namespace ClassicUO.Game.Scenes
 
             steps.Enqueue(b =>
             {
+                if (_targets.BeginOutlines(device))
+                {
+                    Dot(b, DepthStencilState.None, x => x.SetBlendState(BlendState.Opaque));
+                    _targets.LightOutlines(device, 0.5f);
+                }
+            });
+
+            steps.Enqueue(b =>
+            {
                 device.SetRenderTarget(_targets.LightRenderTarget);
                 Dot(b, null, x =>
                 {
@@ -277,7 +286,22 @@ namespace ClassicUO.Game.Scenes
                 light.SetCasters(default);
             });
 
-            // Snow away from mountains, and by them.
+            // Snow away from mountains, and by them, with a print in it and some on a lamp.
+            var prints = new SnowPrints();
+            prints.Add(Vector3.Zero, Vector2.UnitX, PrintKind.Foot, 1f);
+
+            var caps = new SnowCaps();
+            caps.Add(Vector3.Zero, new LampRoof(0f, 0f, 8f, 4f, 8f));
+
+            var stains = new BloodStains();
+            stains.AddPool(Vector3.Zero, 1f, Color.Red, -1f);
+
+            With(light =>
+            {
+                _targets.WorldOnly(device);
+                light.DrawStains(Sky(), stains);
+            });
+
             foreach (Texture2D rocks in new[] { null, _dot })
             {
                 With(light =>
@@ -286,7 +310,7 @@ namespace ClassicUO.Game.Scenes
                     {
                         SkyLight sky = Sky();
                         sky.Rocks = rocks;
-                        light.DrawSnow(sky, world, Vector4.One, new Vector4[WorldLightRenderer.WARM_PLACES]);
+                        light.DrawSnow(sky, world, Vector4.One, new Vector4[WorldLightRenderer.WARM_PLACES], prints, caps, stains);
                     }
                 });
             }

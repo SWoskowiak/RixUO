@@ -158,7 +158,7 @@ namespace ClassicUO.Game.Managers
 
             grid.Invalidate();
             TileMaterial underfoot = grid.SurfaceMaterial(x, y, z);
-            GameActions.Print(_world, $"-tile {x},{y},{z}: underfoot {MaterialNames.Name(underfoot)}{(grid.HasCover(x, y, z) ? ", under cover" : "")}");
+            GameActions.Print(_world, $"-tile {x},{y},{z}: underfoot {MaterialNames.Name(underfoot)} ({(library.Rules.IsSoft(underfoot) ? "soft" : "hard")}){(grid.HasCover(x, y, z) ? ", under cover" : "")}");
 
             for (GameObject o = _world.Map.GetTile(x, y, false); o != null; o = o.TNext)
             {

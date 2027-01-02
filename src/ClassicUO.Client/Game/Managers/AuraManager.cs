@@ -1,6 +1,8 @@
 ﻿// SPDX-License-Identifier: BSD-2-Clause
 
 using ClassicUO.Configuration;
+using ClassicUO.Game.Data;
+using ClassicUO.Game.GameObjects;
 using ClassicUO.Input;
 using ClassicUO.Renderer;
 using Microsoft.Xna.Framework;
@@ -93,16 +95,17 @@ namespace ClassicUO.Game.Managers
         }
     }
 
+    /// <summary>When people have an outline in the colour of their notoriety, and which (GameScene.DrawOutlines).</summary>
     internal sealed class AuraManager
     {
+        private const ushort UNKNOWN_HUE = 0x03B2;
+
         private readonly World _world;
-        private readonly Aura _aura;
         private int _saveAuraUnderFeetType;
 
         public AuraManager(World world)
         {
             _world = world;
-            _aura = new Aura(40);
         }
 
         public bool IsEnabled
@@ -141,9 +144,15 @@ namespace ClassicUO.Game.Managers
             }
         }
 
-        public void Draw(UltimaBatcher2D batcher, int x, int y, ushort hue, float depth)
+        /// <summary>The hue of someone's outline: of their notoriety, or the party's if it has one. The player's own always tells their notoriety.</summary>
+        public ushort HueOf(Mobile mobile) =>
+            HueOf(mobile == _world.Player, _world.Party.Contains(mobile), Notoriety.GetHue(mobile.NotorietyFlag), ProfileManager.CurrentProfile);
+
+        internal static ushort HueOf(bool own, bool inParty, ushort notoriety, Profile profile)
         {
-            _aura.Draw(batcher, x, y, hue, depth);
+            ushort hue = !own && inParty && profile.PartyAura ? profile.PartyAuraHue : notoriety;
+
+            return hue == 0 ? UNKNOWN_HUE : hue;
         }
     }
 }

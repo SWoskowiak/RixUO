@@ -39,6 +39,12 @@ namespace ClassicUO.Game.Managers
 
                 if (c.CorpseSerial == corpse || c.ObjectSerial == obj)
                 {
+                    // It shows from now on, with the snow and rain that were on them.
+                    if (_world.Items.Get(c.CorpseSerial) is { } lies && _world.Mobiles.Get(c.ObjectSerial) is { } who)
+                    {
+                        lies.Weathered = who.Weathered;
+                    }
+
                     if (corpse != 0)
                     {
                         Item item = _world.Items.Get(corpse);

@@ -37,7 +37,7 @@ Files may contain `//` comments, but the editor's forms rewrite a file without t
 | `spell_*` | Spell effect particles: spells, their fields and the auras of buffs |
 | `arrow_*`, `combat_*` | Physical Combat FX: blows and shots without magic (see Blows that hit) |
 | `leaf_*` | Falling leaves |
-| `weather_*` | None: weather has its own options (see Weather) |
+| `weather_*` | None: weather has its own options (see Weather), and so have footsteps (`weather_step*`) |
 | anything else | Static effect particles: forges, torches, moongates |
 
 A binding goes by its `attach` effect, or by its `impact` if it has none. With an effect turned off, the game's own sprite and light show in its place, even where the binding hides them. The particle editor's ▶ Play plays effects of any kind, but not auras of a kind that is off.
@@ -163,9 +163,15 @@ Rain and snow land on roofs. When you go indoors and the client hides the roofs 
 
 ## Falling leaves
 
-Now and then a leaf comes loose from a tree in view, sways down and lies on the ground for about two minutes (`leaf_fall`). Some lie there already where you come to. Whoever walks by stirs them a little, and whoever runs by a little more. They take their colour from the leaves they come from, more or less withered.
+Now and then a leaf comes loose from a tree in view, sways down and lies on the ground for about two minutes (`leaf_fall`). Some lie there already where you come to. Whoever walks by stirs them: they pop up a little, higher for whoever runs, and flutter down about where they lay. They take their colour from the leaves they come from, more or less withered.
 
 However dense the trees, few fall: each block of 8 by 8 tiles has up to 54 leaves lying in it, and as many fall as fade away. So a longer `life` makes fewer fall, and a shorter one more. Trees whose leaves are a piece of their own in the art lose them, but not cedars, cypresses and yews, and none lie within two tiles of those; nor do any while trees show as stumps. Leaves that come down on water are gone.
+
+A tree that is chopped shakes, and two to four leaves come loose from it, each time the axe lands in the swing as it is drawn: a gather of three chops shakes it three times. The shake goes with **Trees sway in the wind** in **Options → RixUO Graphics**, the leaves with **Falling leaves**. Trees that lose no leaves by themselves, as cedars, and those bare in winter only shake.
+
+## Footsteps
+
+Whoever walks or runs in the rain splashes a little up, where and when a foot comes down in the art: a splash with a ring on hard ground and in water (`weather_step`), a few low drops on soft ground (`weather_step_soft`). Which material is hard and which soft is its `ground` in `Data/Materials/materials.json`. On stone also after the rain, while water stands on it. Feet on the far side of someone splash behind them. **Options → RixUO Graphics → Footprints in snow, splashes in rain** turns it off. The prints in snow are not particles: a shader presses them into it.
 
 ## Blows that hit
 
@@ -184,6 +190,9 @@ When a blow hits someone, `hits.json` says what flies off them:
 - **`bodies`** are the creature's body numbers. A body that is in no list goes by the one `Body.def` draws in its place, and then by `default`. An entry without an `effect` shows nothing.
 - **`color`** goes to the emitters that have a `tint`. `"own"` takes colours from the creature as it is drawn, with its hue: a valorite elemental loses valorite chips. Without a `color` the effect keeps its own.
 - **The blow** drives the particles along: 2 tiles per second, times `velocity.inherit`.
+- **The damage** says how many there are: one of the first emitter for every 2 points, at least 1 and at most 60, and of the other emitters in proportion to their `burst`. Where the server does not send the damage it goes by the health lost, taking others to have 100. Where neither is known the effect has its own `burst`.
+
+What dies and gives off `combat_blood` leaves a pool of it, in the same colour and larger for larger creatures, for two minutes. Whoever goes through it leaves six bloody prints: two in full, then each a little fainter. Neither are particles: a shader draws them, only on ground at the height of the body, so a pool stops at the edge of a cliff or a dock and does not lie on water. They need dynamic lighting. **Options → RixUO Graphics → Physical Combat FX** turns them off with the blows.
 
 The server does not say who hit whom with what. The client takes it for a hit when someone within reach has just swung, or an arrow or bolt is on its way, and then the victim flinches, loses health or takes damage. What an arrow does shows as it arrives. Spells and poison show nothing here. The `-particlestats` command says how many blows it saw, how many of them hit and how many it showed. Saved changes load while you play; the particle editor edits the effects, but `hits.json` only by hand.
 

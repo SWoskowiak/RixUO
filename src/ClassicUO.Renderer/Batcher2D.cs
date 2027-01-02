@@ -122,9 +122,11 @@ namespace ClassicUO.Renderer
             _basicUOEffect.Brighlight.SetValue(f);
         }
 
-        public void SetCircleOfTransparencyRadius(float radius)
+        /// <param name="under">How many pixels under the middle of the target it is.</param>
+        public void SetCircleOfTransparencyRadius(float radius, float under = 0f)
         {
             _basicUOEffect.CircleOfTransparencyRadius.SetValue(radius);
+            _basicUOEffect.CircleOfTransparencyUnder?.SetValue(under);
         }
 
         private WorldAnchor _anchor;
@@ -191,12 +193,14 @@ namespace ClassicUO.Renderer
         /// Draws a tree, or a part of one, that sways in the wind (<see cref="SetWind"/>). The pixel shader moves it: here
         /// its sprite only gets wider by as much as it may lean, and each corner gets how it sways.
         /// </summary>
-        public void DrawSwaying(Texture2D texture, Vector2 position, Rectangle source, Vector3 color, float layerDepth, in Sway sway)
+        /// <param name="tilt">How far its top is aside besides, as it is shaken, in pixels.</param>
+        public void DrawSwaying(Texture2D texture, Vector2 position, Rectangle source, Vector3 color, float layerDepth, in Sway sway, float tilt = 0f)
         {
             // The shader knows how large the pages of the art are.
             if (texture.Width != SWAY_PAGE || texture.Height != SWAY_PAGE || source.Width > Sway.MOST_WIDTH || source.Height > Sway.MOST_HEIGHT)
             {
                 Draw(texture, position, source, color, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, layerDepth);
+                Tilt(tilt);
 
                 return;
             }
@@ -209,6 +213,18 @@ namespace ClassicUO.Renderer
             sway.Pack(source.Width, source.Height, normals, out float z);
             (v.Normal0, v.Normal1, v.Normal2, v.Normal3) = (normals[0], normals[1], normals[2], normals[3]);
             v.TextureCoordinate0.Z = v.TextureCoordinate1.Z = v.TextureCoordinate2.Z = v.TextureCoordinate3.Z = z;
+            Tilt(tilt);
+        }
+
+        // The last sprite's top goes aside, and its foot stays.
+        private void Tilt(float by)
+        {
+            if (by != 0f && _numSprites > 0)
+            {
+                ref PositionNormalTextureColor4 v = ref _vertexInfo[_numSprites - 1];
+                v.Position0.X += by;
+                v.Position1.X += by;
+            }
         }
 
         private const int SWAY_PAGE = 4096; // as in IsometricWorld.fx

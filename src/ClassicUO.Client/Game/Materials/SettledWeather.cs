@@ -158,6 +158,19 @@ namespace ClassicUO.Game.Materials
             return depth;
         }
 
+        /// <summary>How much water stands on stone where the player is, 0..1.</summary>
+        public float PoolsHere(WeatherBlend weather)
+        {
+            float pools = 0f;
+
+            for (int i = 0; i < _places.Length; i++)
+            {
+                pools += _places[i] is { } p && weather.Has(i) ? weather.Here(i) * p.Wet.Pools : 0f;
+            }
+
+            return pools;
+        }
+
         /// <summary>How much water stands on stone in each area (<see cref="SurfaceWetness.Pools"/>), and whether any does in those <paramref name="seen"/>.</summary>
         public bool FillPools(int seen, out Vector4 pools)
         {

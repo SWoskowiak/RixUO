@@ -482,7 +482,7 @@ namespace ClassicUO.Network
                 if (damage > 0)
                 {
                     world.WorldTextManager.AddDamage(entity, damage);
-                    world.Blows.Struck(entity);
+                    world.Blows.Struck(entity, damage);
                 }
             }
         }
@@ -2434,6 +2434,7 @@ namespace ClassicUO.Network
 
             byte group = Mobile.GetReplacedObjectAnimation(mobile.Graphic, action);
             world.Blows.Moved(mobile, group);
+            (int pace, uint wait) = world.BeginAction(mobile, group, frame_count);
 
             mobile.SetAnimation(
                 group,
@@ -2442,7 +2443,9 @@ namespace ClassicUO.Network
                 (byte)repeat_count,
                 repeat,
                 forward,
-                true
+                true,
+                pace,
+                wait
             );
         }
 
@@ -3447,7 +3450,7 @@ namespace ClassicUO.Network
 
             if (entity.HitsMax == wasMax && entity.Hits < was)
             {
-                world.Blows.Struck(entity);
+                world.Blows.Weakened(entity, was - entity.Hits);
             }
 
             if (entity.HitsRequest == HitsRequestStatus.Pending)
@@ -3741,6 +3744,11 @@ namespace ClassicUO.Network
             uint running = p.ReadUInt32BE();
 
             Mobile owner = world.Mobiles.Get(serial);
+
+            if (owner != null && SerialHelper.IsValid(corpseSerial))
+            {
+                world.Blood.Died(owner, corpseSerial);
+            }
 
             if (owner == null || serial == world.Player)
             {
@@ -4685,7 +4693,7 @@ namespace ClassicUO.Network
                         if (damage > 0)
                         {
                             world.WorldTextManager.AddDamage(en, damage);
-                            world.Blows.Struck(en);
+                            world.Blows.Struck(en, damage);
                         }
                     }
 
@@ -5654,13 +5662,16 @@ namespace ClassicUO.Network
             byte mode = p.ReadUInt8();
             byte group = Mobile.GetObjectNewAnimation(mobile, type, action, mode);
             world.Blows.Moved(mobile, group);
+            (int pace, uint wait) = world.BeginAction(mobile, group, 0);
 
             mobile.SetAnimation(
                 group,
                 repeatCount: 1,
                 repeat: (type == 1 || type == 2) && mobile.Graphic == 0x0015,
                 forward: true,
-                fromServer: true
+                fromServer: true,
+                pace: pace,
+                wait: wait
             );
         }
 

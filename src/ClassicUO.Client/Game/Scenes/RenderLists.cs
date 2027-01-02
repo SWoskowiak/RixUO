@@ -246,23 +246,6 @@ namespace ClassicUO.Game.Scenes
             return result;
         }
 
-        /// <summary>Draws what of the buildings and the like may reach over <paramref name="top"/>, in the pixels their tiles are at.</summary>
-        public void DrawOverTop(UltimaBatcher2D batcher, List<Chunk> visibleChunks, int offsetX, int offsetY, float top)
-        {
-            const int HIGHEST = (sbyte.MaxValue << 2) + 44;
-            batcher.SetWorldOffset(offsetX, offsetY);
-
-            foreach (Chunk chunk in visibleChunks)
-            {
-                if ((chunk.X + chunk.Y) * 8 * 22 - offsetY - HIGHEST <= top)
-                {
-                    DrawMeshLayer(batcher, chunk.Mesh.Statics);
-                }
-            }
-
-            batcher.ResetWorldOffset();
-        }
-
         private static int DrawMeshLayer(UltimaBatcher2D batcher, MeshLayer layer)
         {
             if (layer.VisibleSpriteCount == 0 || layer.VertexBuffer == null || layer.VertexBuffer.IsDisposed)
@@ -283,6 +266,21 @@ namespace ClassicUO.Game.Scenes
             }
 
             return layer.VisibleSpriteCount;
+        }
+
+        /// <summary>Adds all people drawn this frame to <paramref name="into"/>, hidden behind something or not.</summary>
+        public void CollectPeople(List<Mobile> into, sbyte maxGroundZ)
+        {
+            foreach (List<GameObject> list in (ReadOnlySpan<List<GameObject>>)[_animations, _transparentObjects])
+            {
+                foreach (GameObject obj in list)
+                {
+                    if (obj is Mobile { IsDestroyed: false, AllowedToDraw: true } mobile && mobile.AlphaHue != 0 && mobile.Z <= maxGroundZ)
+                    {
+                        into.Add(mobile);
+                    }
+                }
+            }
         }
 
         /// <summary>
