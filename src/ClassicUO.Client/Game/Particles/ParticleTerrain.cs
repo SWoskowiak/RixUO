@@ -3,6 +3,8 @@
 using System;
 using ClassicUO.Assets;
 using ClassicUO.Game.GameObjects;
+using ClassicUO.Game.Materials;
+using ClassicUO.Game.Water;
 
 namespace ClassicUO.Game.Particles
 {
@@ -14,6 +16,9 @@ namespace ClassicUO.Game.Particles
 
         /// <summary>True if a wall or other blocking static on the tile spans height <paramref name="z"/>.</summary>
         bool IsBlocked(int x, int y, float z);
+
+        /// <summary>How high the water on the tile is; <see cref="ParticleTerrainConstants.NO_GROUND"/> where there is none.</summary>
+        float GetWaterZ(int x, int y) => ParticleTerrainConstants.NO_GROUND;
 
         /// <summary>
         /// Like <see cref="GetGroundZ(int, int, float)"/>, and says whether the scene currently hides
@@ -66,12 +71,13 @@ namespace ClassicUO.Game.Particles
         private readonly byte[] _blockCount = new byte[GRID * GRID];
         private readonly short[] _blockMin = new short[GRID * GRID * MAX_BLOCKS];
         private readonly short[] _blockMax = new short[GRID * GRID * MAX_BLOCKS];
+        private readonly float[] _water = new float[GRID * GRID];
         private int _mapIndex = -1;
 
         private const byte KIND_LAND = 0, KIND_STATIC = 1, KIND_ROOF = 2;
 
-        // What the scene hides right now (GameScene's _maxZ and _noDrawRoofs).
-        private int _hideFromZ = int.MaxValue;
+        // What the scene hides right now (GameScene's _maxZ, _maxGroundZ and _noDrawRoofs).
+        private int _hideFromZ = int.MaxValue, _hideLandOverZ = int.MaxValue;
         private bool _hideRoofs;
 
         public WorldParticleTerrain(World world)
@@ -87,10 +93,12 @@ namespace ClassicUO.Game.Particles
 
         /// <summary>
         /// Mirrors the scene's roof hiding: statics whose z is at or above <paramref name="hideFromZ"/>,
-        /// and roofs when <paramref name="hideRoofs"/> is set, are not drawn.
+        /// and roofs when <paramref name="hideRoofs"/> is set, are not drawn; nor is land over
+        /// <paramref name="hideLandOverZ"/>, with the player in a cellar or a cave under it.
         /// </summary>
-        public void SetHiddenSurfaces(int hideFromZ, bool hideRoofs)
+        public void SetHiddenSurfaces(int hideFromZ, bool hideRoofs, int hideLandOverZ)
         {
+            _hideLandOverZ = hideLandOverZ;
             _hideFromZ = hideFromZ;
             _hideRoofs = hideRoofs;
         }
@@ -123,13 +131,22 @@ namespace ClassicUO.Game.Particles
             if (bestIndex >= 0)
             {
                 byte kind = _surfaceKind[bestIndex];
-                hidden = kind != KIND_LAND && (_surfaceBase[bestIndex] >= _hideFromZ || (_hideRoofs && kind == KIND_ROOF));
+                hidden = kind == KIND_LAND
+                    ? _surfaceBase[bestIndex] > _hideLandOverZ
+                    : _surfaceBase[bestIndex] >= _hideFromZ || (_hideRoofs && kind == KIND_ROOF);
             }
 
             return best;
         }
 
         public float GetGroundZ(int x, int y, float maxZ) => GetGroundZ(x, y, maxZ, out _);
+
+        public float GetWaterZ(int x, int y)
+        {
+            int cell = Lookup(x, y);
+
+            return cell < 0 ? ParticleTerrainConstants.NO_GROUND : _water[cell];
+        }
 
         public bool IsBlocked(int x, int y, float z)
         {
@@ -189,6 +206,7 @@ namespace ClassicUO.Game.Particles
 
             int surfaces = 0;
             int blocks = 0;
+            float water = ParticleTerrainConstants.NO_GROUND;
             int sBase = cell * MAX_SURFACES;
             int bBase = cell * MAX_BLOCKS;
 
@@ -205,11 +223,17 @@ namespace ClassicUO.Game.Particles
                 {
                     case Land land:
                         sbyte landZ = land.IsStretched ? land.AverageZ : land.Z;
-                        AddSurface(ref surfaces, sBase, landZ, landZ, KIND_LAND);
+                        AddSurface(ref surfaces, sBase, landZ, land.Z, KIND_LAND);
+
+                        if (MaterialLibrary.Instance.Land(land.Graphic) == TileMaterial.Water)
+                        {
+                            water = Math.Max(water, landZ);
+                        }
 
                         break;
 
                     case Static s:
+                        water = WaterSurvey.IsWater(s.Graphic) ? Math.Max(water, s.Z) : water;
                         AddStatic(ref s.ItemData, s.Z, ref surfaces, sBase, ref blocks, bBase);
 
                         break;
@@ -226,6 +250,7 @@ namespace ClassicUO.Game.Particles
                 }
             }
 
+            _water[cell] = water;
             _surfaceCount[cell] = (byte)surfaces;
             _blockCount[cell] = (byte)blocks;
         }

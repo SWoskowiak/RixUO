@@ -119,6 +119,22 @@ export function validateEffect(data: any, textures: TextureSizes, report: Report
       checkCurve(light, 'intensityOverLife', 'light.', report);
       checkString(light, 'texture', 'light.', report);
 
+      const flame = light.flame;
+
+      if (flame !== undefined && flame !== null) {
+        if (typeof flame !== 'object' || Array.isArray(flame)) {
+          report('light.flame', 'must be an object');
+        } else {
+          for (const [k, most] of [['softness', 2], ['sway', 0.15], ['rim', 0.5], ['speed', Infinity]] as const) {
+            checkNumber(flame, k, 'light.flame.', report);
+
+            if (isNum(flame[k]) && (flame[k] < 0 || flame[k] > most)) {
+              report(`light.flame.${k}`, most === Infinity ? 'must be 0 or more' : `must be from 0 to ${most}`);
+            }
+          }
+        }
+      }
+
       const interior = light.interior;
 
       if (interior !== undefined && interior !== null) {
@@ -170,7 +186,7 @@ export function validateEffect(data: any, textures: TextureSizes, report: Report
 
     names.add(name);
 
-    for (const k of ['frames', 'fps', 'delay', 'duration', 'rate', 'ratePerTile', 'gravity', 'drag', 'turbulence', 'colorSteps', 'brightness', 'depthBias']) {
+    for (const k of ['frames', 'fps', 'delay', 'duration', 'rate', 'ratePerTile', 'gravity', 'drag', 'turbulence', 'flutter', 'colorSteps', 'brightness', 'depthBias']) {
       checkNumber(e, k, at, report);
     }
 
@@ -193,6 +209,8 @@ export function validateEffect(data: any, textures: TextureSizes, report: Report
     checkCurve(e, 'alphaOverLife', at, report);
     checkString(e, 'name', at, report);
     checkString(e, 'texture', at, report);
+    checkColor(e, 'tint', at, report);
+    checkBool(e, 'along', at, report);
     checkEnum(e, 'frameMode', ['life', 'fps', 'random'], at, report);
     checkEnum(e, 'blend', ['additive', 'add', 'alpha', 'normal'], at, report);
     checkEnum(e, 'fade', ['smooth', 'dither'], at, report);
@@ -252,7 +270,7 @@ export function validateEffect(data: any, textures: TextureSizes, report: Report
     }
 
     if (e.collision !== undefined && e.collision !== null) {
-      for (const k of ['bounce', 'friction', 'restSpeed']) {
+      for (const k of ['bounce', 'friction', 'restSpeed', 'stirs']) {
         checkNumber(e.collision, k, `${at}collision.`, report);
       }
 

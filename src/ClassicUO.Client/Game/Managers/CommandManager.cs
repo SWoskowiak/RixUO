@@ -6,6 +6,7 @@ using ClassicUO.Game.Data;
 using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.Materials;
 using ClassicUO.Game.Scenes;
+using ClassicUO.Game.UI.Gumps;
 using ClassicUO.Input;
 using ClassicUO.Resources;
 using ClassicUO.Utility.Logging;
@@ -72,6 +73,23 @@ namespace ClassicUO.Game.Managers
                 {
                     CUOEnviroment.Debug = !CUOEnviroment.Debug;
 
+                }
+            );
+
+            // -fps: a window with how long frames take, and each pass and shader in them.
+            Register
+            (
+                "fps",
+                s =>
+                {
+                    if (UIManager.GetGump<FrameTimesGump>() is { } open)
+                    {
+                        open.Dispose();
+                    }
+                    else
+                    {
+                        UIManager.Add(new FrameTimesGump(_world));
+                    }
                 }
             );
 
@@ -510,6 +528,8 @@ namespace ClassicUO.Game.Managers
                     var lib = Particles.ParticleLibrary.Instance;
                     GameActions.Print(_world, $"particles: {_world.Particles.ParticleCount} alive, {_world.Particles.EffectCount} effects, {_world.Particles.Dropped} dropped");
                     GameActions.Print(_world, $"library v{lib.Version}: {lib.EffectCount} effects, {lib.LastErrors.Count} warnings, folder {lib.DirectoryPath}");
+
+                    GameActions.Print(_world, $"blows: {_world.Blows.Swings} seen, {_world.Blows.Hits} hit, {_world.Blows.Shown} shown; leaves: {_world.LeafFall}; plants moving: {_world.Rustle.Count}");
 
                     foreach (string e in lib.LastErrors)
                     {

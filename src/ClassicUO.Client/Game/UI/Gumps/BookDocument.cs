@@ -11,6 +11,8 @@ namespace ClassicUO.Game.UI.Gumps
     internal sealed class BookDocument
     {
         internal const int Width = 156;
+        // As far as rows may go over that when the server made them too wide: the paper's edge.
+        internal const int Room = 166;
         internal const int MaxLineLength = 79;
         internal readonly record struct Row(int Start, int Length)
         {

@@ -1,13 +1,17 @@
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, toRaw, watch } from 'vue';
 import { findAreas, type Area } from './lib/areas';
 import { parse, toText } from './lib/file';
-import { fillCells } from './lib/paint';
+import { dropEmptyWaters, fillCells, waterCell, waterLayer, waterSquares } from './lib/paint';
 import { AreaWeather, areaSeed, rollIndex, type Spell } from './lib/weather';
-import { NO_BIOME, type Biome, type BiomeDoc } from './types';
+import { NO_BIOME, NO_WATER, type Biome, type BiomeDoc } from './types';
 
 const AUTOSAVE_KEY = 'biome-editor.autosave';
 const SAVE_DELAY = 400;
 const JOIN_MS = 1000;
+
+// Steps to undo, and how much text they may come to: with much water painted, each is some hundred thousand characters.
+const MAX_STEPS = 200;
+const MAX_UNDO = 30_000_000;
 
 export type Tool = 'paint' | 'rect' | 'fill' | 'look';
 
@@ -30,7 +34,13 @@ export const ui = reactive({
   biome: '',
   /** A square of the area being looked at, or -1. */
   cell: -1,
-  view: 'biomes' as 'biomes' | 'weather',
+  view: 'biomes' as 'biomes' | 'weather' | 'water',
+  /** Letter of the water in hand (WATERS, WAYS); NO_WATER rubs out. */
+  water: 'P' as string,
+  /** The way rivers were last painted to flow (WAYS). */
+  way: '4' as string,
+  /** Side of the squares to paint water in, in tiles (WATER_SQUARES). */
+  waterSquare: 64,
   opacity: 0.45,
   names: true,
   /** Minutes from now that the preview shows. */
@@ -185,6 +195,7 @@ function touched(): void {
  * join key shortly after each other (typing in a field, dragging a slider) become one step.
  */
 export function changed(join = ''): void {
+  dropEmptyWaters(store.doc!.map);
   const text = toText(store.doc!);
 
   if (text === last) {
@@ -193,7 +204,7 @@ export function changed(join = ''): void {
 
   if (!join || join !== joinKey || Date.now() - joinAt > JOIN_MS) {
     undoStack.push(last);
-    undoStack.splice(0, undoStack.length - 200);
+    undoStack.splice(0, undoStack.length - Math.max(1, Math.min(MAX_STEPS, Math.floor(MAX_UNDO / text.length))));
   }
 
   joinKey = join;
@@ -237,17 +248,41 @@ export const byKey = computed(() => new Map((store.doc?.biomes ?? []).map((b) =>
 export const current = computed(() => store.doc?.biomes.find((b) => b.id === ui.biome) ?? null);
 export const currentKey = computed(() => current.value?.key ?? NO_BIOME);
 
-export const counts = computed(() => {
+function count(rows: string[]): Map<string, number> {
   const out = new Map<string, number>();
 
-  for (const row of store.doc?.map.rows ?? []) {
+  for (const row of rows) {
     for (const c of row) {
       out.set(c, (out.get(c) ?? 0) + 1);
     }
   }
 
   return out;
+}
+
+export const counts = computed(() => count(store.doc?.map.rows ?? []));
+
+/** Tiles painted as each kind of water. */
+export const waterTiles = computed(() => {
+  const map = store.doc?.map;
+  const tiles = new Map<string, number>();
+  count(toRaw(map?.waters) ?? []).forEach((n, key) => tiles.set(key, n * waterCell(map!) ** 2));
+
+  return tiles;
 });
+
+/** What the tools paint on: the biomes, or in the water view the waters. */
+export const layer = () => (ui.view === 'water' ? waterLayer(store.doc!.map) : store.doc!.map);
+
+export const waterSizes = computed(() => (store.doc ? waterSquares(store.doc.map) : []));
+
+/** Tiles along one side of the squares the tools paint. */
+export const square = computed(() =>
+  ui.view !== 'water' ? store.doc!.map.cell : waterSizes.value.includes(ui.waterSquare) ? ui.waterSquare : waterSizes.value[waterSizes.value.length - 1]
+);
+
+/** The letter in hand, for that. */
+export const paintKey = computed(() => (ui.view === 'water' ? ui.water : currentKey.value));
 
 export function addBiome(): void {
   const doc = store.doc!;
@@ -288,6 +323,20 @@ export function removeBiome(biome: Biome): void {
   doc.biomes = doc.biomes.filter((b) => b.id !== biome.id);
   ui.biome = doc.biomes[0]?.id ?? '';
   changed();
+}
+
+/** Repaints the touching squares whose water is painted alike, from the one a tile is in. */
+export function fillWaters(tileX: number, tileY: number): void {
+  const waters = layer();
+  const cell = Math.floor(tileY / waters.cell) * waters.width + Math.floor(tileX / waters.cell);
+  const key = waters.rows[(cell / waters.width) | 0][cell % waters.width];
+  // Only those count as painted here, so they make one area.
+  const same = waters.rows.map((r) => [...r].map((c) => (c === key ? '#' : NO_WATER)).join(''));
+  const { areas, of } = findAreas({ ...waters, rows: same });
+
+  if (fillCells(waters, areas[of[cell]].cells, ui.water)) {
+    changed();
+  }
 }
 
 export function fillArea(cell: number): void {

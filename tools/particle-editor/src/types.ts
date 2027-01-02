@@ -21,7 +21,16 @@ export interface LightFile {
   fadeIn?: number;
   z?: number;
   texture?: string;
+  flame?: FlameFile;
   interior?: InteriorLightFile;
+}
+
+/** The light of an open flame: soft shadows, a slight sway and a wavering rim round a steady middle. */
+export interface FlameFile {
+  softness?: number;
+  sway?: number;
+  rim?: number;
+  speed?: number;
 }
 
 /** Indoors, a second wider and dimmer pool filling the room; unset uses config.json's interiorScale and interiorIntensity. */
@@ -52,11 +61,16 @@ export interface EmitterFile {
   gravity?: number;
   drag?: number;
   turbulence?: number;
+  flutter?: number;
   size?: Range;
   sizeOverLife?: Curve;
   /** Share of the texture out of the ground, its bottom edge fixed. */
   riseOverLife?: Curve;
   rotation?: Range;
+  /** The rotation counts from the way the particle flies on screen as it starts. */
+  along?: boolean;
+  /** Multiplies the colour; where the game has one of its own (hits.json) that takes its place. */
+  tint?: string;
   spin?: Range;
   color?: GradientKey[];
   colorSteps?: number;
@@ -68,6 +82,7 @@ export interface EmitterFile {
     friction?: number;
     onGround?: 'bounce' | 'die' | 'stick';
     restSpeed?: number;
+    stirs?: number;
     walls?: boolean;
   };
   light?: { chance?: number; radius?: number; intensity?: number; color?: string };

@@ -175,6 +175,12 @@ namespace ClassicUO.Configuration
         public bool UseColoredLights { get; set; } = true;
         public bool UseDarkNights { get; set; }
 
+        /// <summary>
+        /// All RixUO graphics at once: off, the world is drawn as ClassicUO does, whatever the options
+        /// for lighting, weather, particles and the statics cache say. They are kept for when it is on again.
+        /// </summary>
+        public bool RixUOGraphics { get; set; } = true;
+
         /// <summary>0 = RixUO dynamic lighting, 1 = ClassicUO's own; the light options above belong to the latter.</summary>
         public int LightingSystem { get; set; }
 
@@ -205,9 +211,25 @@ namespace ClassicUO.Configuration
         public bool ParticleStatics { get; set; } = true;
         public bool ParticleSpells { get; set; } = true;
         public bool ParticleCombat { get; set; } = true;
+        public bool ParticleLeaves { get; set; } = true;
 
-        // The options above as they count: each belongs to one of the two lighting systems.
-        [JsonIgnore] public bool DynamicLighting => LightingSystem != 1;
+        /// <summary>Whether plants give way to whoever walks through them (Game.Plants.Rustle).</summary>
+        public bool PlantsRustle { get; set; } = true;
+
+        /// <summary>Whether trees sway in the wind (Game.Plants.TreeSway).</summary>
+        public bool TreesSway { get; set; } = true;
+
+        /// <summary>Whether houses, doors, torches and such seen before show where the server does not tell of them (Game.Statics.StaticsCache).</summary>
+        public bool StaticsCache { get; set; } = true;
+
+        // The options above as they count: with the RixUO graphics on, and each with one of the two lighting systems.
+        [JsonIgnore] public bool DynamicLighting => RixUOGraphics && LightingSystem != 1;
+        [JsonIgnore] public bool RixUOWeatherOn => RixUOGraphics && WeatherSystem != 1;
+        [JsonIgnore] public bool ParticleEffectsOn => RixUOGraphics && ParticleEffects;
+        [JsonIgnore] public bool PlantsRustleOn => RixUOGraphics && PlantsRustle;
+        [JsonIgnore] public bool TreesSwayOn => RixUOGraphics && TreesSway;
+        [JsonIgnore] public bool StaticsCacheOn => RixUOGraphics && StaticsCache;
+        [JsonIgnore] public bool MovingWaterOn => DynamicLighting && MovingWater;
         [JsonIgnore] public bool AlternativeLightsOn => !DynamicLighting && UseAlternativeLights;
         [JsonIgnore] public bool CustomLightLevelOn => !DynamicLighting && UseCustomLightLevel;
         [JsonIgnore] public bool ColoredLightsOn => DynamicLighting || UseColoredLights;
@@ -291,6 +313,9 @@ namespace ClassicUO.Configuration
         /// <summary>Snow settles on the ground, roofs and trees until it melts. With RixUO lighting only.</summary>
         public bool SnowSettles { get; set; } = true;
 
+        /// <summary>Water moves: waves by the kind of water, and what floats in swamps. With RixUO lighting only.</summary>
+        public bool MovingWater { get; set; } = true;
+
         /// <summary>How much snow light and heavy snowfall leave at most, in percent: 100 covers everything.</summary>
         public int SnowLightBuildup { get; set; } = 50;
         public int SnowHeavyBuildup { get; set; } = 100;
@@ -298,6 +323,9 @@ namespace ClassicUO.Configuration
         public int AuraUnderFeetType { get; set; } // 0 = NO, 1 = in warmode, 2 = ctrl+shift, 3 = always
         public bool AuraOnMouse { get; set; } = true;
         public bool AnimatedWaterEffect { get; set; } = false;
+
+        /// <summary>Whether that is drawn: not where water moves in earnest.</summary>
+        [JsonIgnore] public bool StretchesWater => AnimatedWaterEffect && !MovingWaterOn;
 
         public bool PartyAura { get; set; }
 

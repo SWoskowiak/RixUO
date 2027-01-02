@@ -19,6 +19,7 @@ using ClassicUO.Game.Scenes;
 using ClassicUO.Utility.Logging;
 using ClassicUO.Assets;
 using ClassicUO.Network;
+using ClassicUO.Renderer;
 
 namespace ClassicUO.Game
 {
@@ -57,10 +58,27 @@ namespace ClassicUO.Game
             ParticleWeather = new ParticleWeather(Particles);
             ParticleBuffs = new ParticleBuffs(Particles);
             ParticleItems = new ParticleItems(Particles);
+            Walkers = new Walkers(this);
+            LeafFall = new LeafFall(this, Particles);
+            Rustle = new Plants.Rustle(this);
+            Blows = new Blows(this, Particles);
+            StaticsCache = new Statics.StaticsCache(this);
         }
 
         /// <summary>Particle effects and the dynamic lights they carry.</summary>
         public ParticleSystem Particles { get; }
+
+        /// <summary>Everyone who walks now.</summary>
+        public Walkers Walkers { get; }
+
+        /// <summary>Plants that give way to them.</summary>
+        public Plants.Rustle Rustle { get; }
+
+        /// <summary>Leaves that fall from trees, and lie about.</summary>
+        public LeafFall LeafFall { get; }
+
+        /// <summary>Blows that hit, and what flies off whoever they hit.</summary>
+        public Blows Blows { get; }
 
         /// <summary>Map surfaces and walls particles collide with.</summary>
         public WorldParticleTerrain ParticleTerrain { get; }
@@ -77,11 +95,17 @@ namespace ClassicUO.Game
         /// <summary>The weather round the player: one everywhere, or each nearby biome's, mixed where they meet.</summary>
         public WeatherBlend WeatherBlend { get; } = new WeatherBlend();
 
+        /// <summary>Who wades through swamps, and what floats there.</summary>
+        public Water.SwampLife Swamp { get; } = new Water.SwampLife();
+
         /// <summary>Effects shown on the player while a buff is up (buff bindings).</summary>
         public ParticleBuffs ParticleBuffs { get; }
 
         /// <summary>Recent sounds and where they played, so bindings can tell spells apart by sound.</summary>
         public ParticleSoundLog ParticleSounds { get; } = new ParticleSoundLog();
+
+        /// <summary>Houses, doors, torches and such seen before, shown where the server does not tell of them.</summary>
+        public Statics.StaticsCache StaticsCache { get; }
 
         /// <summary>Effects on ground items: spell fields, Wall of Stone, moongates.</summary>
         public ParticleItems ParticleItems { get; }
@@ -173,8 +197,10 @@ namespace ClassicUO.Game
 
             if (ParticleItems.HasBindings && Player != null && Map != null)
             {
-                // Walk the map tiles in view: ground items, map statics and custom house pieces.
-                int range = ClientViewRange;
+                // Walk the map tiles in view: ground items, map statics and custom house pieces. On a wide screen that is
+                // further than the server's range. What stands up to so many tiles below the screen may reach into it.
+                const int BELOW_VIEW = 8;
+                int range = System.Math.Max(ClientViewRange, (Client.Game.GetScene<GameScene>()?.ViewReach() ?? 0) + BELOW_VIEW);
                 int px = Player.X, py = Player.Y;
                 int minX = System.Math.Max(0, px - range), maxX = px + range;
                 int minY = System.Math.Max(0, py - range), maxY = py + range;
@@ -232,9 +258,10 @@ namespace ClassicUO.Game
                                     if (ParticleItems.For(o.Graphic) != null)
                                     {
                                         // A chimney under a storey (cut off by its floor, see GameObject.CeilingCrop)
-                                        // never smokes, even while you are inside with that storey hidden.
+                                        // never smokes, even while you are inside with that storey hidden. Nor does one
+                                        // with more chimney on top of it: the smoke comes out up there.
                                         bool open = !ParticleItems.HasChimney(o.Graphic)
-                                            || GameObject.CeilingCrop(o, Client.Game.UO.Arts.GetArt(o.Graphic).UV.Height, true) == 0;
+                                            || !HasChimneyOnTop(o) && GameObject.CeilingCrop(o, Client.Game.UO.Arts.GetArt(o.Graphic).UV.Height, true) == 0;
 
                                         _particleItemScan.Add(new ParticleItems.ItemInfo(key, o.Graphic, new Vector3(o.X, o.Y, o.Z), CoverOver(o), open));
                                     }
@@ -246,6 +273,20 @@ namespace ClassicUO.Game
             }
 
             ParticleItems.Scan(_particleItemScan);
+        }
+
+        /// <summary>Whether another piece with a smoking chimney stands higher on the object's tile: a chimney built of several, or one on an oven.</summary>
+        private bool HasChimneyOnTop(GameObject obj)
+        {
+            for (GameObject o = Map.GetTile(obj.X, obj.Y, false); o != null; o = o.TNext)
+            {
+                if (o.Z > obj.Z && (o is Static or Multi or Item) && ParticleItems.HasChimney(o.Graphic))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -372,12 +413,21 @@ namespace ClassicUO.Game
         /// Has the biomes make the weather when they are picked, and else the server. On facets with no
         /// biomes painted it stays the server's.
         /// </summary>
-        private void UpdateBiomeWeather(bool biomes)
+        private void UpdateBiomeWeather(bool biomes, bool underground)
         {
+            // The kinds of water painted in it count with the server's weather too.
+            BiomeWeather.Update(Time.Delta);
+
+            if (underground)
+            {
+                // The server's goes on unseen, for when you come out again.
+                Weather.ShowOwn(null, 0);
+
+                return;
+            }
+
             if (biomes)
             {
-                BiomeWeather.Update(Time.Delta);
-
                 if (BiomeWeather.TryGet(MapIndex, Player.X, Player.Y, System.DateTime.UtcNow, out BiomeWeatherKind? kind))
                 {
                     if (kind == null)
@@ -421,10 +471,24 @@ namespace ClassicUO.Game
             );
         }
 
+        // What the options asked for in the last frame, or none in a dungeon.
+        private WeatherPreview _weatherChoice;
+
         private void UpdateParticleWeather()
         {
-            WeatherPreview preview = ParticleWeather.Choice(ProfileManager.CurrentProfile);
-            UpdateBiomeWeather(preview == WeatherPreview.Biomes);
+            // No weather reaches a dungeon, whatever the options ask for.
+            bool underground = BiomeWeather.IsUnderground(MapIndex, Player.X, Player.Y);
+            WeatherPreview preview = underground ? WeatherPreview.None : ParticleWeather.Choice(ProfileManager.CurrentProfile);
+            bool picked = preview != _weatherChoice;
+            _weatherChoice = preview;
+
+            if (picked)
+            {
+                // Weather that passes lets its last drops fall; other options, or none, count at once.
+                Particles.Drop(EffectKind.Weather);
+            }
+
+            UpdateBiomeWeather(preview == WeatherPreview.Biomes, underground);
             string effect = ParticleWeather.Resolve
             (
                 preview,
@@ -446,6 +510,11 @@ namespace ClassicUO.Game
                 WeatherCover cover = ParticleWeather.Cover(preview, Weather.CurrentWeather, Weather.Count, Particles.WeatherHeavyAt, out bool snow);
                 float rain = Audio.RainAmbience.RainAmount(preview, Weather.CurrentWeather, Weather.Count, Particles.WeatherHeavyAt);
                 WeatherBlend.SetEverywhere(new WeatherNow(cover, snow, rain, effect, intensity));
+            }
+
+            if (picked && WeatherBlend.Rain(out _) <= 0f)
+            {
+                Client.Game.Audio?.StopRain();
             }
 
             ParticleWeather.ShowAround(WeatherBlend, new Vector3(Player.X, Player.Y, Player.Z));
@@ -528,6 +597,7 @@ namespace ClassicUO.Game
             {
                 if (MapIndex != value)
                 {
+                    StaticsCache.Leave();
                     InternalMapChangeClear(true);
 
                     if (value < 0 && Map != null)
@@ -761,6 +831,11 @@ namespace ClassicUO.Game
                     {
                         if (item.IsMulti)
                         {
+                            if (!HouseManager.IsHouseInRange(item, ClientViewRange))
+                            {
+                                StaticsCache.Left(item);
+                            }
+
                             if (HouseManager.TryToRemove(item, ClientViewRange))
                             {
                                 RemoveItem(item);
@@ -768,6 +843,7 @@ namespace ClassicUO.Game
                         }
                         else
                         {
+                            StaticsCache.Left(item);
                             RemoveItem(item);
                         }
                     }
@@ -788,6 +864,7 @@ namespace ClassicUO.Game
                     _toRemove.Clear();
                 }
 
+                StaticsCache.Update();
                 _effectManager.Update();
                 Profile profile = ProfileManager.CurrentProfile;
                 Particles.Off = EffectKinds.Off(profile);
@@ -796,7 +873,17 @@ namespace ClassicUO.Game
                 UpdateParticleBuffs();
                 UpdateParticleItems();
                 UpdateParticleHeld();
-                Particles.Update(Time.Delta);
+                Walkers.Update(Time.Delta);
+                Rustle.Update(Time.Delta, Walkers.Now, profile == null || profile.PlantsRustleOn);
+                Plants.TreeSway.Update(Time.Delta, WeatherBlend);
+                LeafFall.Update(Time.Delta);
+                Blows.Update();
+
+                using (PassTimes.Measure(FramePass.Particles))
+                {
+                    Particles.Update(Time.Delta);
+                }
+
                 WorldTextManager.Update();
                 WMapManager.RemoveUnupdatedWEntity();
             }
@@ -855,6 +942,7 @@ namespace ClassicUO.Game
 
             if (item == null /*|| item.IsDestroyed*/)
             {
+                StaticsCache.Arrived(serial);
                 item = Item.Create(this, serial);
                 Items.Add(item);
             }
@@ -1196,6 +1284,8 @@ namespace ClassicUO.Game
 
         public void Clear()
         {
+            StaticsCache.Leave();
+
             foreach (Mobile mobile in Mobiles.Values)
             {
                 RemoveMobile(mobile);
@@ -1229,6 +1319,7 @@ namespace ClassicUO.Game
             ParticleBuffs.ClearPreviews();
             ParticleBuffs.ResetDetection();
             Particles.Clear();
+            Blows.Clear();
             _toRemove.Clear();
             CorpseManager.Clear();
             OPL.Clear();

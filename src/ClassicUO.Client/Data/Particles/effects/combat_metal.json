@@ -1,0 +1,48 @@
+{
+  "description": "A shower of sparks and a few bits of metal: golems and blades.",
+  "duration": 0.3,
+  "emitters": [
+    {
+      "name": "sparks",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [26, 36],
+      "life": [0.2, 0.55],
+      "velocity": { "speed": [0.6, 3.2], "up": [-4, 32], "inherit": 1 },
+      "gravity": 80,
+      "color": [{ "t": 0, "c": "#ffffff" }, { "t": 0.5, "c": "#ffc050" }, { "t": 1, "c": "#c0400000" }],
+      "collision": { "bounce": 0.4, "friction": 0.5 },
+      "depthBias": 0.6
+    },
+    {
+      "name": "flash",
+      "texture": "plus5",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [1],
+      "life": [0.07, 0.1],
+      "color": [{ "t": 0, "c": "#fff6c8" }, { "t": 1, "c": "#ffa03080" }],
+      "depthBias": 0.6,
+      "size": [1.5, 2]
+    },
+    {
+      "name": "bits",
+      "texture": "chunk",
+      "frames": 4,
+      "frameMode": "random",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [4, 6],
+      "life": [1.2, 2],
+      "spawn": { "radius": [0, 0.1] },
+      "velocity": { "speed": [0.3, 1], "up": [8, 26], "inherit": 0.6 },
+      "gravity": 130,
+      "size": [0.6, 1.1],
+      "tint": "#a8a8b0",
+      "alphaOverLife": [[0, 1], [0.8, 1], [1, 0]],
+      "collision": { "bounce": 0.35, "friction": 0.5 },
+      "depthBias": 0.6
+    }
+  ]
+}

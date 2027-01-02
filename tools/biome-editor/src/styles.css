@@ -318,6 +318,10 @@ input.short {
   border-right: 1px solid var(--line);
 }
 
+.list .note {
+  padding: 0 12px;
+}
+
 .list h4 {
   padding: 0 12px;
 }
@@ -344,6 +348,31 @@ input.short {
 
 .add {
   margin: 10px 12px;
+}
+
+.compass {
+  display: grid;
+  grid-template-columns: repeat(3, 38px);
+  grid-auto-rows: 26px;
+  gap: 3px;
+  justify-content: center;
+  margin: 4px 0 8px;
+}
+
+.compass > span {
+  grid-area: 2 / 2;
+  place-self: center;
+}
+
+.compass button {
+  padding: 0;
+  font-size: 12px;
+}
+
+.compass button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #1b1408;
 }
 
 .swatch {

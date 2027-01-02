@@ -82,6 +82,12 @@ namespace ClassicUO.Configuration
 
         [JsonPropertyName("force_driver")] public byte ForceDriver { get; set; }
 
+        /** The graphics card to draw with, by its name; empty: the one the system gives. Picked in Options > Video (GraphicsCards) */
+        [JsonPropertyName("graphics_card")] public string GraphicsCard { get; set; } = string.Empty;
+
+        /** 0 not started with it yet, 1 starting with it, 2 it works */
+        [JsonPropertyName("graphics_card_state")] public int GraphicsCardState { get; set; }
+
         [JsonPropertyName("use_verdata")] public bool UseVerdata { get; set; }
 
         [JsonPropertyName("maps_layouts")] public string MapsLayouts { get; set; }

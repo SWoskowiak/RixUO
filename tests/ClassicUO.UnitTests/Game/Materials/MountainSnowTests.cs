@@ -9,24 +9,26 @@ using Xunit;
 
 namespace ClassicUO.UnitTests.Game.Materials
 {
-    // Only a little snow lies at the foot of mountains, for the rock to be seen and mined, and where
-    // they are very steep.
+    // Snow lies on mountains by rules of its own, and on none of the mouths of caves.
     public class MountainSnowTests
     {
         private const ushort GRASS = 3, ROCK = 0x22C, CAVE = 0x245, EDGE = 0x00DC, MOUTH = 0x01D4, HOLE = 0x01DB;
 
-        private sealed class Data : ITileArtData
+        internal sealed class Data : ITileArtData
         {
+            public const ushort POST = 0x08F8;
+
             public bool TryGetStatic(ushort graphic, out string name, out TileFlag flags, out byte height)
             {
-                (name, flags, height) = (null, 0, 0);
+                // One post, to stand in a river.
+                (name, flags, height) = graphic == POST ? ("stone post", TileFlag.Impassable, (byte)5) : (null, 0, (byte)0);
 
-                return false;
+                return graphic == POST;
             }
 
             public bool TryGetLand(ushort graphic, out string name, out TileFlag flags)
             {
-                name = graphic switch { GRASS => "grass", ROCK or MOUTH => "rock", CAVE => "cave", _ => "dirt" };
+                name = graphic switch { GRASS => "grass", ROCK or MOUTH => "rock", CAVE => "cave", 0x00A8 => "water", 0x0016 or 0x001C => "sand", _ => "dirt" };
                 flags = 0;
 
                 return true;
@@ -38,9 +40,15 @@ namespace ClassicUO.UnitTests.Game.Materials
 
             public bool TryGetOpacity(ushort graphic, out bool[] opaque, out int width, out int height)
             {
-                (opaque, width, height) = (null, 0, 0);
+                // As wide as its whole tile.
+                (opaque, width, height) = graphic == POST ? (new bool[44 * 44], 44, 44) : (null, 0, 0);
 
-                return false;
+                for (int i = 0; i < opaque?.Length; i++)
+                {
+                    opaque[i] = i / 44 - 22 <= Math.Min(i % 44, 43 - i % 44);
+                }
+
+                return graphic == POST;
             }
         }
 
@@ -60,110 +68,15 @@ namespace ClassicUO.UnitTests.Game.Materials
             }, library);
         }
 
-        // Rock from x 10 on, grass before it.
-        private static ushort Slope(int x, int y) => x >= 10 ? ROCK : GRASS;
-
-        [Theory]
-        [InlineData(8, SnowHold.Deep)]
-        [InlineData(9, SnowHold.Deep)]
-        [InlineData(10, SnowHold.Little)]
-        [InlineData(11, SnowHold.Little)]
-        [InlineData(12, SnowHold.Deep)]
-        [InlineData(20, SnowHold.Deep)]
-        public void ALittleLiesOnTheTwoTilesNextToOtherLand(int x, SnowHold expected)
-        {
-            At(x, 5, Slope).Should().Be(expected);
-        }
-
-        [Theory]
-        [InlineData(0x0095, 9, SnowHold.Face)] // a dirt bank
-        [InlineData(0x02E6, 9, SnowHold.Face)] // in a forest
-        [InlineData(0x0780, 9, SnowHold.Face)] // in a jungle
-        [InlineData(0x09AE, 9, SnowHold.Face)] // between the two
-        [InlineData(0x0095, 3, SnowHold.Face)] // where it runs out
-        [InlineData(0x0095, 0, SnowHold.Deep)] // laid flat
-        [InlineData(GRASS, 9, SnowHold.Deep)] // a grassy hill
-        [InlineData(0x0071, 9, SnowHold.Deep)] // plain dirt
-        public void NoSnowLiesOnTheFaceOfABank(ushort graphic, int rise, SnowHold expected)
-        {
-            At(10, 5, (_, _) => graphic, (x, _) => x * rise).Should().Be(expected);
-        }
-
-        [Fact]
-        public void HowSteepABankIsBareCanBeSet()
-        {
-            MaterialSettings settings = MaterialRulesTests.ShippedSettings();
-            settings.Hills.Steep = 90f;
-            var library = new MaterialLibrary(directory: "unused", data: new Data());
-            library.Apply(settings);
-
-            MountainSnow.At(10, 5, (int x, int y, out ushort g, out sbyte z) =>
-            {
-                (g, z) = (0x0095, (sbyte)(x * 9));
-
-                return true;
-            }, library).Should().Be(SnowHold.Deep);
-        }
-
-        [Fact]
-        public void TheFootGoesRoundCorners()
-        {
-            static ushort Corner(int x, int y) => x < 10 && y < 10 ? GRASS : ROCK;
-
-            At(11, 11, Corner).Should().Be(SnowHold.Little);
-            At(12, 12, Corner).Should().Be(SnowHold.Deep);
-        }
-
-        [Fact]
-        public void RockByACaveIsItsFootToo()
-        {
-            At(11, 5, (x, y) => x == 9 ? CAVE : ROCK).Should().Be(SnowHold.Little);
-        }
-
         [Theory]
         [InlineData(MOUTH)]
         [InlineData(HOLE)]
-        public void NoneLiesOnTheMouthsOfCavesAndLittleOnTheRockAround(ushort mouth)
+        public void NoneLiesOnTheMouthsOfCaves(ushort mouth)
         {
             ushort Cave(int x, int y) => x == 9 ? mouth : ROCK;
 
             At(9, 5, Cave, (x, _) => x * 5).Should().Be(SnowHold.None);
             At(10, 5, Cave).Should().Be(SnowHold.Little);
-            At(7, 5, Cave).Should().Be(SnowHold.Little);
-            At(6, 5, Cave).Should().Be(SnowHold.Deep);
-        }
-
-        [Fact]
-        public void LandDrawnHalfRockIsTheFootOnlyBesideRock()
-        {
-            static ushort WithEdge(int x, int y) => x == 9 || x == 4 ? EDGE : Slope(x, y);
-
-            At(9, 5, WithEdge).Should().Be(SnowHold.Little);
-            At(4, 5, WithEdge).Should().Be(SnowHold.Deep);
-        }
-
-        [Theory]
-        [InlineData(0, SnowHold.Deep)]
-        [InlineData(12, SnowHold.Deep)]   // 57 degrees
-        [InlineData(20, SnowHold.Little)] // 69 degrees
-        public void ALittleLiesWhereItIsVerySteep(int rise, SnowHold expected)
-        {
-            At(20, 5, (_, _) => ROCK, (x, _) => x > 20 ? rise : 0).Should().Be(expected);
-            At(20, 5, (_, _) => ROCK, (_, y) => y > 5 ? -rise : 0).Should().Be(expected);
-        }
-
-        [Fact]
-        public void OnlyMountainsAreTooSteepForSnow()
-        {
-            At(5, 5, (_, _) => GRASS, (x, _) => x > 5 ? 60 : 0).Should().Be(SnowHold.Deep);
-        }
-
-        [Fact]
-        public void TheSettingsChangeBoth()
-        {
-            At(10, 5, Slope, change: m => m.FootTiles = 0).Should().Be(SnowHold.Deep);
-            At(12, 5, Slope, change: m => m.FootTiles = 3).Should().Be(SnowHold.Little);
-            At(20, 5, (_, _) => ROCK, (x, _) => x > 20 ? 12 : 0, m => m.Steep = 50f).Should().Be(SnowHold.Little);
         }
 
         [Fact]

@@ -160,6 +160,9 @@ namespace ClassicUO.Game.GameObjects
         public uint Container = 0xFFFF_FFFF;
 
         public bool IsDamageable;
+
+        /// <summary>Only a picture of an item the server told of before (Game.Statics.StaticsCache): not in World.Items, not to be clicked.</summary>
+        public bool IsRemembered;
         public Layer Layer;
         public byte LightID;
 

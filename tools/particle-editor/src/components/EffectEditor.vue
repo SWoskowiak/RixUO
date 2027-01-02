@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { runInGame, syncHidden } from '../game';
 import { field } from '../lib/paths';
-import { EFFECT_DEFAULTS, INTERIOR_DEFAULTS, LIGHT_DEFAULTS as L, newEmitter } from '../lib/schema';
+import { EFFECT_DEFAULTS, FLAME_DEFAULTS as FLAME, INTERIOR_DEFAULTS, LIGHT_DEFAULTS as L, newEmitter } from '../lib/schema';
 import { effectId } from '../lib/validate';
 import * as vis from '../lib/visibility';
 import { issues, store } from '../store';
@@ -43,6 +43,10 @@ const m = reactive({
   fadeOut: field<number>(data, 'light.fadeOut'),
   z: field<number>(data, 'light.z'),
   texture: field<string>(data, 'light.texture'),
+  flameSoftness: field<number>(data, 'light.flame.softness'),
+  flameSway: field<number>(data, 'light.flame.sway'),
+  flameRim: field<number>(data, 'light.flame.rim'),
+  flameSpeed: field<number>(data, 'light.flame.speed'),
   interiorRadius: field<number>(data, 'light.interior.radius'),
   interiorIntensity: field<number>(data, 'light.interior.intensity')
 });
@@ -336,6 +340,21 @@ watch(
               :issue="lightIssue('interior.intensity')"
             >
               <NumField v-model="m.interiorIntensity" :placeholder="interiorShare" :min="0" :step="0.05" />
+            </Row>
+          </fieldset>
+          <fieldset>
+            <legend>Flame</legend>
+            <Row label="softness" unit="tiles" help="How wide the flame is taken to be, up to 2: the wider, the softer the edges of shadows. Leave all four empty for a steady lamp." :issue="lightIssue('flame.softness')">
+              <NumField v-model="m.flameSoftness" :placeholder="data()?.light?.flame ? FLAME.softness : undefined" :min="0" :max="2" :step="0.1" />
+            </Row>
+            <Row label="sway" unit="tiles" help="How far it sways, up to 0.15, and the edges of shadows with it." :issue="lightIssue('flame.sway')">
+              <NumField v-model="m.flameSway" :placeholder="data()?.light?.flame ? FLAME.sway : undefined" :min="0" :max="0.15" :step="0.01" />
+            </Row>
+            <Row label="rim" help="How much the rim of the light wavers, as a share of its radius, up to 0.5. The middle stays steady." :issue="lightIssue('flame.rim')">
+              <NumField v-model="m.flameRim" :placeholder="data()?.light?.flame ? FLAME.rim : undefined" :min="0" :max="0.5" :step="0.02" />
+            </Row>
+            <Row label="speed" help="How fast it sways and wavers." :issue="lightIssue('flame.speed')">
+              <NumField v-model="m.flameSpeed" :placeholder="data()?.light?.flame ? FLAME.speed : undefined" :min="0" :step="0.5" />
             </Row>
           </fieldset>
           <fieldset>

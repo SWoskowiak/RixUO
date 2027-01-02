@@ -1,0 +1,38 @@
+{
+  "description": "Embers and licks of flame.",
+  "duration": 0.3,
+  "light": { "radius": 90, "color": "#ff9040", "intensity": 0.5, "life": 0.25, "intensityOverLife": [[0, 1], [1, 0]] },
+  "emitters": [
+    {
+      "name": "embers",
+      "texture": "px2",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [24, 34],
+      "life": [0.4, 1],
+      "spawn": { "radius": [0, 0.2], "z": [-3, 3] },
+      "velocity": { "speed": [0.4, 2.2], "up": [4, 30], "inherit": 1 },
+      "gravity": 30,
+      "drag": 1,
+      "turbulence": 5,
+      "color": [{ "t": 0, "c": "#fff0a0" }, { "t": 0.5, "c": "#ff8020" }, { "t": 1, "c": "#90200000" }],
+      "collision": { "bounce": 0.2, "friction": 0.6 },
+      "depthBias": 0.6,
+      "size": [0.5, 1]
+    },
+    {
+      "name": "licks",
+      "texture": "diamond5",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [7, 10],
+      "life": [0.2, 0.4],
+      "spawn": { "radius": [0, 0.15], "z": [-3, 3] },
+      "velocity": { "speed": [0.3, 1.2], "up": [8, 22], "inherit": 1 },
+      "size": [0.8, 1.5],
+      "sizeOverLife": [[0, 1], [1, 0.3]],
+      "color": [{ "t": 0, "c": "#ffe080" }, { "t": 0.5, "c": "#ff7018" }, { "t": 1, "c": "#a0200000" }],
+      "depthBias": 0.6
+    }
+  ]
+}

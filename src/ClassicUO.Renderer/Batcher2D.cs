@@ -153,10 +153,11 @@ namespace ClassicUO.Renderer
         /// The height floors and roofs are cut away from, for the chimneys going up through them (see
         /// <see cref="WorldAnchor.Chimney"/>), or <see cref="float.MaxValue"/> when nothing is.
         /// </summary>
-        public void SetCutZ(float z)
+        public void SetCutZ(float z, float land = float.MaxValue)
         {
             Flush();
             _basicUOEffect.CutZ?.SetValue(Math.Min(z, 10000f));
+            _basicUOEffect.CutLand?.SetValue(Math.Min(land, 10000f));
         }
 
         /// <summary>
@@ -168,6 +169,49 @@ namespace ClassicUO.Renderer
             Flush();
             _basicUOEffect.SnowFades?.SetValue(on ? 1f : 0f);
         }
+
+        /// <summary>How far snow has rounded off the land that says how it is to be (<see cref="DrawStretchedLand"/>), 0..1.</summary>
+        public void SetSnowRounds(float amount)
+        {
+            Flush();
+            _basicUOEffect.SnowRounds?.SetValue(amount);
+        }
+
+        /// <summary>The wind trees sway in (<see cref="DrawSwaying"/>).</summary>
+        /// <param name="turn">Where in its round all movement is, as an angle.</param>
+        /// <param name="strength">How strong it blows; 0 keeps them still.</param>
+        /// <param name="leaves">How far leaves move in it by themselves, in pixels.</param>
+        public void SetWind(float turn, float strength, float leaves)
+        {
+            Flush();
+            _basicUOEffect.Wind?.SetValue(new Vector3(turn, strength, leaves));
+        }
+
+        /// <summary>
+        /// Draws a tree, or a part of one, that sways in the wind (<see cref="SetWind"/>). The pixel shader moves it: here
+        /// its sprite only gets wider by as much as it may lean, and each corner gets how it sways.
+        /// </summary>
+        public void DrawSwaying(Texture2D texture, Vector2 position, Rectangle source, Vector3 color, float layerDepth, in Sway sway)
+        {
+            // The shader knows how large the pages of the art are.
+            if (texture.Width != SWAY_PAGE || texture.Height != SWAY_PAGE || source.Width > Sway.MOST_WIDTH || source.Height > Sway.MOST_HEIGHT)
+            {
+                Draw(texture, position, source, color, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, layerDepth);
+
+                return;
+            }
+
+            Rectangle around = Sway.Around(source, sway.Aside);
+            Draw(texture, position + new Vector2(around.X - source.X, around.Y - source.Y), around, color, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, layerDepth);
+
+            ref PositionNormalTextureColor4 v = ref _vertexInfo[_numSprites - 1];
+            Span<Vector3> normals = stackalloc Vector3[4];
+            sway.Pack(source.Width, source.Height, normals, out float z);
+            (v.Normal0, v.Normal1, v.Normal2, v.Normal3) = (normals[0], normals[1], normals[2], normals[3]);
+            v.TextureCoordinate0.Z = v.TextureCoordinate1.Z = v.TextureCoordinate2.Z = v.TextureCoordinate3.Z = z;
+        }
+
+        private const int SWAY_PAGE = 4096; // as in IsometricWorld.fx
 
         private const int RELIEF_SLOT = 8, SUN_SLOT = 9;
 
@@ -292,15 +336,41 @@ namespace ClassicUO.Renderer
             _anchor = anchor;
         }
 
+        /// <summary>Where the sprites drawn now stand in the world.</summary>
+        public WorldAnchor Anchor => _anchor;
+
         /// <summary>Sprites drawn from now on have no world position.</summary>
         public void ClearWorldAnchor()
         {
             _anchor = default;
         }
 
+        private BodyLook _body;
+
+        /// <summary>The sprites drawn from now on are a character with this much snow and wet on it, until <see cref="ClearBody"/>.</summary>
+        public void SetBody(in BodyLook body) => _body = body;
+
+        public void ClearBody() => _body = default;
+
+        // Each corner gets where it is from the feet, and how the character looks.
+        private void ApplyBody(ref PositionNormalTextureColor4 v)
+        {
+            Vector2 feet = _body.Feet;
+            v.Normal0 = new Vector3(v.Position0.X - feet.X, feet.Y - v.Position0.Y, _body.Code);
+            v.Normal1 = new Vector3(v.Position1.X - feet.X, feet.Y - v.Position1.Y, _body.Code);
+            v.Normal2 = new Vector3(v.Position2.X - feet.X, feet.Y - v.Position2.Y, _body.Code);
+            v.Normal3 = new Vector3(v.Position3.X - feet.X, feet.Y - v.Position3.Y, _body.Code);
+            v.TextureCoordinate0.Z = v.TextureCoordinate1.Z = v.TextureCoordinate2.Z = v.TextureCoordinate3.Z = _body.Look;
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void ApplyAnchor(ref PositionNormalTextureColor4 v)
         {
+            if (_body.Shown)
+            {
+                ApplyBody(ref v);
+            }
+
             if (_anchor.Mode == WorldAnchorMode.None)
             {
                 v.World0 = v.World1 = v.World2 = v.World3 = Vector4.Zero;
@@ -437,7 +507,8 @@ namespace ClassicUO.Renderer
             ref Vector3 normalLeft,
             ref Vector3 normalBottom,
             Vector3 hue,
-            float depth
+            float depth,
+            Vector4 rounding = default
         )
         {
             EnsureSize();
@@ -456,10 +527,10 @@ namespace ClassicUO.Renderer
             vertex.TextureCoordinate2.Y = (_cornerOffsetY[2] * sourceH) + sourceY;
             vertex.TextureCoordinate3.X = (_cornerOffsetX[3] * sourceW) + sourceX;
             vertex.TextureCoordinate3.Y = (_cornerOffsetY[3] * sourceH) + sourceY;
-            vertex.TextureCoordinate0.Z = 0;
-            vertex.TextureCoordinate1.Z = 0;
-            vertex.TextureCoordinate2.Z = 0;
-            vertex.TextureCoordinate3.Z = 0;
+            vertex.TextureCoordinate0.Z = rounding.X;
+            vertex.TextureCoordinate1.Z = rounding.Y;
+            vertex.TextureCoordinate2.Z = rounding.Z;
+            vertex.TextureCoordinate3.Z = rounding.W;
 
             vertex.Normal0 = normalTop;
             vertex.Normal1 = normalRight;

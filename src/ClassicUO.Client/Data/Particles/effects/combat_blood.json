@@ -1,0 +1,51 @@
+{
+  "description": "Blood from a blow that hits: drops that fly on with it and lie for a moment, and a short mist. Creatures whose blood has another colour get it from hits.json.",
+  "duration": 0.3,
+  "emitters": [
+    {
+      "name": "drops",
+      "texture": "px2",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [14, 20],
+      "life": [1.2, 2.4],
+      "spawn": { "radius": [0, 0.12], "z": [-2, 2] },
+      "velocity": { "speed": [0.1, 1.6], "up": [-2, 26], "inherit": 0.9 },
+      "gravity": 110,
+      "size": [0.6, 1.5],
+      "tint": "#b01212",
+      "color": [{ "t": 0, "c": "#ffffff" }, { "t": 0.5, "c": "#a8a8a8" }, { "t": 1, "c": "#707070" }],
+      "alphaOverLife": [[0, 1], [0.75, 1], [1, 0]],
+      "collision": { "onGround": "stick" },
+      "depthBias": 0.6
+    },
+    {
+      "name": "spurt",
+      "texture": "px2",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [12, 18],
+      "life": [0.2, 0.45],
+      "spawn": { "radius": [0, 0.08], "z": [-1, 1] },
+      "velocity": { "speed": [0.1, 0.8], "up": [0, 22], "inherit": 1.7 },
+      "gravity": 90,
+      "tint": "#d01c1c",
+      "depthBias": 0.6
+    },
+    {
+      "name": "mist",
+      "texture": "soft8",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [4, 5],
+      "life": [0.18, 0.34],
+      "spawn": { "radius": [0, 0.1], "z": [-1, 1] },
+      "velocity": { "speed": [0, 0.5], "inherit": 0.8 },
+      "size": [1, 1.7],
+      "sizeOverLife": [[0, 0.6], [1, 1.4]],
+      "tint": "#a01010",
+      "color": [{ "t": 0, "c": "#ffffffe0" }, { "t": 1, "c": "#ffffff00" }],
+      "depthBias": 0.6
+    }
+  ]
+}

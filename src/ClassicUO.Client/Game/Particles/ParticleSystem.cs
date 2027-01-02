@@ -9,6 +9,9 @@ using Microsoft.Xna.Framework.Graphics.PackedVector;
 
 namespace ClassicUO.Game.Particles
 {
+    /// <summary>Someone on the move: where (tiles, z), and how fast (tiles per second).</summary>
+    internal readonly record struct Walker(Vector2 At, float Z, Vector2 Speed);
+
     /// <summary>The definitions a <see cref="ParticleSystem"/> runs from. Implemented by <see cref="ParticleLibrary"/>.</summary>
     internal interface IParticleLibrary
     {
@@ -34,6 +37,9 @@ namespace ClassicUO.Game.Particles
 
         /// <summary>Bindings that keep an effect on ground items.</summary>
         IReadOnlyList<BindingDefinition> ItemBindings { get; }
+
+        /// <summary>What each body gives off when it is struck.</summary>
+        HitTable Hits => HitTable.None;
     }
 
     /// <summary>Safe reference to a running effect; stays harmless after the effect ends and is reused.</summary>
@@ -59,6 +65,12 @@ namespace ClassicUO.Game.Particles
         internal EffectDefinition Def;
         internal int DefVersion;
         internal Vector3 Position, PrevPosition, Velocity;
+
+        /// <summary>What drives it without moving it, in tiles and z per second: the blow it comes from. Adds to what particles inherit.</summary>
+        internal Vector3 Push;
+
+        /// <summary>Colours for the emitters with a "tint" to take one of for each particle, in place of it; null for none.</summary>
+        internal Color[] Tints;
         internal bool Attached, Stopped;
         internal float Time, StopTime;
         internal float LightIntensity;
@@ -106,7 +118,8 @@ namespace ClassicUO.Game.Particles
             Attached = Stopped = false;
             Time = StopTime = 0f;
             LightIntensity = 0f;
-            Velocity = Vector3.Zero;
+            Velocity = Push = Vector3.Zero;
+            Tints = null;
             Intensity = 1f;
             Where = null;
             Area = 0f;
@@ -153,6 +166,9 @@ namespace ClassicUO.Game.Particles
         /// also casts its interior pool. Null: nowhere is.
         /// </summary>
         public Func<float, float, float, bool> Indoors { get; set; }
+
+        /// <summary>The height of the land over a light in a cellar (x, y, z), float.MaxValue where there is none that is drawn: it lights nothing over that.</summary>
+        public Func<float, float, float, float> LandOver { get; set; }
         private uint _rng = 0x9E3779B9u;
 
         // Ground hits that spawn a sub-emitter, collected during the particle loop and spawned after it.
@@ -180,6 +196,7 @@ namespace ClassicUO.Game.Particles
             public EmitterDefinition Def;
             public Vector3 Position;
             public float Cover;
+            public Color Tint;
         }
 
         public ParticleSystem(IParticleLibrary library, IParticleTerrain terrain)
@@ -286,8 +303,24 @@ namespace ClassicUO.Game.Particles
         /// <summary>
         /// Kinds of effects turned off in the options. Nothing in the game starts one, so what they stand
         /// in for (a spell's sprite, a torch's light) shows as without particles; the particle editor still can.
+        /// What runs of a kind just turned off is gone at once.
         /// </summary>
-        public EffectKind Off { get; set; }
+        public EffectKind Off
+        {
+            get => _off;
+            set
+            {
+                EffectKind more = value & ~_off;
+                _off = value;
+
+                if (more != EffectKind.None)
+                {
+                    Drop(more);
+                }
+            }
+        }
+
+        private EffectKind _off;
 
         /// <summary>False with ClassicUO lighting: effects give no light, and things keep the client's own.</summary>
         public bool GivesLight { get; set; } = true;
@@ -306,6 +339,21 @@ namespace ClassicUO.Game.Particles
         {
             return Start(effectId, position, attached: false);
         }
+
+        /// <summary>Plays an effect once, driven along by a blow, and in these colours if there are any.</summary>
+        public void Strike(string effectId, Vector3 position, Vector3 push, Color[] tints)
+        {
+            ParticleHandle h = Start(effectId, position, attached: false);
+
+            if (h.IsValid)
+            {
+                h.Instance.Push = push;
+                h.Instance.Tints = tints;
+            }
+        }
+
+        /// <summary>What each body gives off when it is struck.</summary>
+        public HitTable Hits => _library.Hits;
 
         /// <summary>Starts an effect that follows <see cref="Move"/> until <see cref="Stop"/> is called.</summary>
         public ParticleHandle Attach(string effectId, Vector3 position)
@@ -458,6 +506,94 @@ namespace ClassicUO.Game.Particles
         /// </summary>
         public float CutZ { get; private set; } = float.MaxValue;
 
+        /// <summary>The visible world, see <see cref="SetView"/>.</summary>
+        public Rectangle View => _view;
+
+        /// <summary>How often all particles have been cleared.</summary>
+        public int Clears { get; private set; }
+
+        private readonly List<Walker> _walkers = new List<Walker>();
+
+        /// <summary>Who moves now: what lies on the ground and is light enough is stirred as they come by.</summary>
+        public void SetWalkers(List<Walker> walkers)
+        {
+            _walkers.Clear();
+            _walkers.AddRange(walkers);
+        }
+
+        /// <summary>The seconds a particle of an effect's first emitter lasts, on average; 0 for no such effect.</summary>
+        public float LifeOf(string effectId) => _library.GetEffect(effectId)?.Emitters is { Length: > 0 } emitters ? (emitters[0].Life.Min + emitters[0].Life.Max) / 2f : 0f;
+
+        /// <summary>
+        /// One particle of an effect's first emitter, at a place of its own. <paramref name="lying"/>: it came down there some time ago, on
+        /// what is under that place; there is none if that is water, or hidden.
+        /// </summary>
+        public void Spawn(string effectId, Vector3 at, Color tint, bool lying)
+        {
+            if (_pool == null || !HasEffect(effectId) || _library.GetEffect(effectId).Emitters is not { Length: > 0 } emitters)
+            {
+                return;
+            }
+
+            if (lying)
+            {
+                float ground = _terrain.GetGroundZ(Tile(at.X), Tile(at.Y), at.Z, out bool hidden);
+
+                if (hidden || ground <= ParticleTerrainConstants.NO_GROUND || FallsInWater(_terrain, at.X, at.Y, ground, ground))
+                {
+                    return;
+                }
+
+                at.Z = ground;
+            }
+
+            int i = _pool.Spawn();
+
+            if (i < 0)
+            {
+                Dropped++;
+
+                return;
+            }
+
+            InitParticle(i, emitters[0], at, Vector3.Zero, 0f, 0f);
+            (_pool.X[i], _pool.Y[i], _pool.Z[i], _pool.Tint[i]) = (at.X, at.Y, at.Z, tint);
+
+            if (lying)
+            {
+                _pool.VX[i] = _pool.VY[i] = _pool.VZ[i] = 0f;
+                _pool.Age[i] = _pool.Life[i] * NextFloat();
+                Rest(i, emitters[0]);
+            }
+        }
+
+        /// <summary>How many particles of these kinds there are.</summary>
+        public int CountOf(EffectKind kinds)
+        {
+            int count = 0;
+
+            for (int i = ParticleCount - 1; i >= 0; i--)
+            {
+                count += (_library.Slots[_pool.Slot[i]].Kind & kinds) != 0 ? 1 : 0;
+            }
+
+            return count;
+        }
+
+        /// <summary>Ends the particles of these kinds on some tiles.</summary>
+        public void Kill(EffectKind kinds, Func<int, int, bool> tiles)
+        {
+            EmitterDefinition[] slots = _library.Slots;
+
+            for (int i = ParticleCount - 1; i >= 0; i--)
+            {
+                if ((slots[_pool.Slot[i]].Kind & kinds) != 0 && tiles(Tile(_pool.X[i]), Tile(_pool.Y[i])))
+                {
+                    _pool.Kill(i);
+                }
+            }
+        }
+
         public void SetCutZ(float z)
         {
             CutZ = z;
@@ -519,6 +655,29 @@ namespace ClassicUO.Game.Particles
             }
 
             _pool?.Clear();
+            Clears++;
+        }
+
+        /// <summary>Ends all effects of these kinds at once, with what is still in the air of them.</summary>
+        public void Drop(EffectKind kinds)
+        {
+            for (int i = _active.Count - 1; i >= 0; i--)
+            {
+                if ((EffectKinds.Of(_active[i].EffectId) & kinds) != 0)
+                {
+                    Release(i);
+                }
+            }
+
+            EmitterDefinition[] slots = _library.Slots;
+
+            for (int i = ParticleCount - 1; i >= 0; i--)
+            {
+                if ((slots[_pool.Slot[i]].Kind & kinds) != 0)
+                {
+                    _pool.Kill(i);
+                }
+            }
         }
 
         private ParticleHandle Start(string effectId, Vector3 position, bool attached)
@@ -816,7 +975,13 @@ namespace ClassicUO.Game.Particles
                     at = tile;
                 }
 
-                InitParticle(i, def, at, fx.Velocity * def.Inherit, (1f - f) * dt, fx.Area, picked ? new Vector3(tile.X, tile.Y, lift) : null);
+                InitParticle(i, def, at, (fx.Velocity + fx.Push) * def.Inherit, (1f - f) * dt, fx.Area, picked ? new Vector3(tile.X, tile.Y, lift) : null);
+
+                if (fx.Tints != null && def.Tint != null)
+                {
+                    pool.Tint[i] = fx.Tints[(int)(NextFloat() * fx.Tints.Length) % fx.Tints.Length];
+                }
+
                 pool.Orbit[i] *= side;
                 pool.Cover[i] = fx.CoverZ;
                 pool.ObjectZ[i] = fx.ObjectZ;
@@ -898,7 +1063,7 @@ namespace ClassicUO.Game.Particles
         private static Vector3 ScreenOffset(float dx, float dy) => new Vector3((dx + dy) / 44f, (dy - dx) / 44f, 0f);
 
         /// <summary>Spawns a sub-emitter's burst where a particle touched the ground.</summary>
-        private void SpawnHit(EmitterDefinition def, Vector3 at, float cover)
+        private void SpawnHit(EmitterDefinition def, Vector3 at, float cover, Color tint)
         {
             int count = (int)MathF.Round(def.Burst.Lerp(NextFloat()));
 
@@ -915,6 +1080,11 @@ namespace ClassicUO.Game.Particles
 
                 InitParticle(i, def, at, Vector3.Zero, 0f, 0f);
                 _pool.Cover[i] = cover;
+
+                if (def.Tint != null && tint != Color.White)
+                {
+                    _pool.Tint[i] = tint;
+                }
             }
         }
 
@@ -1034,6 +1204,18 @@ namespace ClassicUO.Game.Particles
             pool.Rotation[i] = def.RotationRadians.Lerp(NextFloat());
             pool.Spin[i] = def.SpinRadians.Lerp(NextFloat());
             pool.Random[i] = NextFloat();
+
+            if (def.Tint is { } tint)
+            {
+                pool.Tint[i] = tint;
+            }
+
+            if (def.Along)
+            {
+                // Which way it flies on the screen.
+                pool.Rotation[i] += MathF.Atan2((pool.VX[i] + pool.VY[i]) * 22f - pool.VZ[i] * 4f, (pool.VX[i] - pool.VY[i]) * 22f);
+            }
+
             pool.CX[i] = at.X;
             pool.CY[i] = at.Y;
             pool.Orbit[i] = def.Orbits ? def.OrbitRadians.Lerp(NextFloat()) : 0f;
@@ -1143,6 +1325,11 @@ namespace ClassicUO.Game.Particles
                         continue;
                     }
 
+                    if (_walkers.Count != 0 && slots[slot[i]].Stirs > 0f)
+                    {
+                        Stir(i, slots[slot[i]].Stirs);
+                    }
+
                     i++;
 
                     continue;
@@ -1172,6 +1359,16 @@ namespace ClassicUO.Game.Particles
                 float nx = ox + vx * dt;
                 float ny = oy + vy * dt;
                 float nz = oz + vz * dt;
+
+                if (def.Flutter > 0f && p.CY[i] != STIRRED)
+                {
+                    // To and fro across the screen, and slower down at the ends of its swing.
+                    float swing = MathF.Cos(Swing(i));
+                    float aside = def.Flutter * 0.5f * SWINGS * swing * dt;
+                    nx += aside;
+                    ny -= aside;
+                    nz -= vz < 0f ? vz * dt * 0.6f * (1f - Math.Abs(swing)) : 0f;
+                }
 
                 if (p.Orbit[i] != 0f)
                 {
@@ -1221,11 +1418,18 @@ namespace ClassicUO.Game.Particles
                         continue;
                     }
 
+                    if (def.OnGround == GroundMode.Stick && FallsInWater(terrain, nx, ny, nz, ground))
+                    {
+                        p.Kill(i);
+
+                        continue;
+                    }
+
                     if (nz <= ground)
                     {
                         if (def.OnHit != null && NextFloat() < def.OnHitChance)
                         {
-                            AddHit(def.OnHit, new Vector3(nx, ny, ground), _pool.Cover[i]);
+                            AddHit(def.OnHit, new Vector3(nx, ny, ground), _pool.Cover[i], _pool.Tint[i]);
                         }
 
                         if (def.OnGround == GroundMode.Die)
@@ -1241,7 +1445,10 @@ namespace ClassicUO.Game.Particles
                         if (def.OnGround == GroundMode.Stick || impact < def.RestSpeed || impact * def.Bounce < def.RestSpeed)
                         {
                             vx = vy = vz = 0f;
-                            flags[i] |= ParticlePool.FLAG_RESTING;
+                            X[i] = nx;
+                            Y[i] = ny;
+                            Rest(i, def);
+                            (nx, ny) = (X[i], Y[i]);
                         }
                         else
                         {
@@ -1267,14 +1474,100 @@ namespace ClassicUO.Game.Particles
             for (int h = 0; h < _hitCount; h++)
             {
                 ref Hit hit = ref _hits[h];
-                SpawnHit(hit.Def, hit.Position, hit.Cover);
+                SpawnHit(hit.Def, hit.Position, hit.Cover, hit.Tint);
                 hit.Def = null;
             }
 
             _hitCount = 0;
         }
 
-        private void AddHit(EmitterDefinition def, Vector3 position, float cover)
+        // How fast what flutters swings, in radians per second.
+        private const float SWINGS = 2.6f;
+
+        private float Swing(int i) => _pool.Age[i] * SWINGS + _pool.Random[i] * MathF.PI * 2f;
+
+        // So far from its middle (tiles) may lie on a tile what is more than a pixel or two: the next tile's ground would be drawn over it.
+        private const float ON_TILE = 0.4f;
+
+        private void Rest(int i, EmitterDefinition def)
+        {
+            _pool.Flags[i] |= ParticlePool.FLAG_RESTING;
+
+            if (def.Stirs > 0f)
+            {
+                int x = Tile(_pool.X[i]), y = Tile(_pool.Y[i]);
+                _pool.X[i] = Math.Min(_pool.X[i], x + ON_TILE);
+                _pool.Y[i] = Math.Min(_pool.Y[i], y + ON_TILE);
+            }
+        }
+
+        // How near someone must come (tiles, z) to stir what lies there, the least and how much more for some; and how long it
+        // is left alone after (seconds), for it not to be driven along before them.
+        private const float STIRS_AT = 0.3f, STIRS_MORE = 0.4f, STIRS_HIGH = 6f, STIRRED_FOR = 2.5f;
+
+        /// <summary>A little air off someone who walks by: it slides a few pixels aside and after them, hardly off the ground.</summary>
+        private void Stir(int i, float stirs)
+        {
+            ParticlePool p = _pool;
+
+            // What lies there does not turn about a centre: that holds when it was last stirred.
+            if (p.Orbit[i] != 0f || p.Age[i] - p.CX[i] < STIRRED_FOR && p.CY[i] == STIRRED)
+            {
+                return;
+            }
+
+            float reach = STIRS_AT + STIRS_MORE * p.Random[i];
+
+            foreach (Walker w in _walkers)
+            {
+                var off = new Vector2(p.X[i] - w.At.X, p.Y[i] - w.At.Y);
+                float speed = w.Speed.Length(), far = off.Length();
+
+                if (far >= reach || speed < 0.1f || Math.Abs(p.Z[i] - w.Z) > STIRS_HIGH)
+                {
+                    continue;
+                }
+
+                Vector2 way = w.Speed / speed * 0.7f + (far > 0.01f ? off / far : Vector2.Zero) * 0.8f;
+                float much = stirs * (1f - 0.4f * far / reach) * (0.6f + 0.8f * NextFloat());
+                // Walking is 2.5 tiles a second, running 5, and riding twice that.
+                float runs = Math.Clamp((speed - 3f) / 1.5f, 0f, 1f);
+                float push = (0.5f + 0.05f * Math.Min(speed, 8f)) * (1f + 0.5f * runs) * much;
+                p.VX[i] = way.X * push;
+                p.VY[i] = way.Y * push;
+                p.VZ[i] = (2f + 0.6f * runs) * much;
+                p.Flags[i] = (byte)(p.Flags[i] & ~ParticlePool.FLAG_RESTING);
+                (p.CX[i], p.CY[i]) = (p.Age[i], STIRRED);
+
+                return;
+            }
+        }
+
+        // No centre is there.
+        private const float STIRRED = -12345f;
+
+        // How far from the water, in tiles, and how high over it the sea washes up a beach (shaders/Water.fxh).
+        private const float WASH = 0.4f, WASH_HIGH = 6.5f;
+
+        /// <summary>
+        /// Whether what sticks to the ground is gone here instead: snow lying on water would keep still while the water
+        /// moves, as it would where waves run up the shore. What stands over the water, as a dock, is ground like any.
+        /// </summary>
+        private static bool FallsInWater(IParticleTerrain terrain, float x, float y, float z, float ground)
+        {
+            float water = terrain.GetWaterZ(Tile(x), Tile(y));
+
+            if (ground <= water)
+            {
+                return z <= water;
+            }
+
+            return z <= ground && ground - WASH_HIGH <= Math.Max(
+                Math.Max(terrain.GetWaterZ(Tile(x - WASH), Tile(y)), terrain.GetWaterZ(Tile(x + WASH), Tile(y))),
+                Math.Max(terrain.GetWaterZ(Tile(x), Tile(y - WASH)), terrain.GetWaterZ(Tile(x), Tile(y + WASH))));
+        }
+
+        private void AddHit(EmitterDefinition def, Vector3 position, float cover, Color tint)
         {
             if (_hitCount == _hits.Length)
             {
@@ -1286,12 +1579,16 @@ namespace ClassicUO.Game.Particles
                 Array.Resize(ref _hits, _hits.Length * 2);
             }
 
-            _hits[_hitCount++] = new Hit { Def = def, Position = position, Cover = cover };
+            _hits[_hitCount++] = new Hit { Def = def, Position = position, Cover = cover, Tint = tint };
         }
 
         // --------------------------------------------------------------------------------
         // Rendering data
         // --------------------------------------------------------------------------------
+
+        // From the depth of what is in the air over a tile to over its ground (drawn at half a tile less), under who stands there. Well
+        // over it: with this range the depth buffer only tells steps of 0.004 apart, and paving is a little higher than bare land.
+        private const float UNDERFOOT = -0.4f;
 
         /// <summary>Builds GPU instances for every visible particle, split by blend mode.</summary>
         public void BuildInstances(out ReadOnlySpan<ParticleInstance> additive, out ReadOnlySpan<ParticleInstance> alpha)
@@ -1345,8 +1642,11 @@ namespace ClassicUO.Game.Particles
                     continue;
                 }
 
+                bool lies = (p.Flags[i] & ParticlePool.FLAG_RESTING) != 0;
+
                 int frame = def.Frames <= 1
                     ? 0
+                    : def.Flutter > 0f ? (int)((lies || p.CY[i] == STIRRED ? p.Random[i] : Swing(i) / (MathF.PI * 2f)) * def.Frames)
                     : def.FrameMode switch
                     {
                         FrameMode.Fps => (int)(p.Age[i] * def.Fps),
@@ -1384,10 +1684,18 @@ namespace ClassicUO.Game.Particles
 
                 ref ParticleInstance inst = ref standing ? ref _standing[standingCount++] : ref def.Blend == ParticleBlend.Alpha ? ref _alpha[alphaCount++] : ref _additive[addCount++];
 
-                inst.PosRot = new Vector4((x - y) * 22f, (x + y) * 22f - z * 4f + (r.Height - rows) * 0.5f * scale, Depth(x, y, z) + def.DepthBias, p.Rotation[i]);
+                inst.PosRot = new Vector4((x - y) * 22f, (x + y) * 22f - z * 4f + (r.Height - rows) * 0.5f * scale, Depth(x, y, z) + def.DepthBias + (lies && def.Stirs > 0f ? UNDERFOOT : 0f), p.Rotation[i]);
                 inst.UV = new Short4(r.X, r.Y, r.Width, rows);
-                inst.SizeFlags = new HalfVector4(scale, scale, def.Dither ? ParticleInstance.FLAG_DITHER : ParticleInstance.FLAG_NONE, def.Brightness);
+                float flags = (def.Dither ? ParticleInstance.FLAG_DITHER : ParticleInstance.FLAG_NONE) + (def.Shape == SpawnShape.View ? ParticleInstance.FLAG_WEATHER : ParticleInstance.FLAG_NONE);
+                inst.SizeFlags = new HalfVector4(scale, scale, flags, def.Brightness);
                 c.A = (byte)(a * 255f);
+
+                if (p.Tint[i] != Color.White)
+                {
+                    Color tint = p.Tint[i];
+                    c = new Color(c.R * tint.R / 255, c.G * tint.G / 255, c.B * tint.B / 255, c.A);
+                }
+
                 inst.Color = c;
             }
 
@@ -1438,9 +1746,10 @@ namespace ClassicUO.Game.Particles
                 AtlasRegion region = light.Region.Width > 0 ? light.Region : defaultRegion;
                 Vector3 pos = fx.Position;
                 float z = pos.Z + light.Z;
-                // Under a floor or roof that is drawn, the light still lights what is below it.
-                float ceiling = fx.CoverZ < CutZ ? fx.CoverZ : float.MaxValue;
-                AddLight(ref count, pos.X, pos.Y, z, light.Radius, light.Color, fx.LightIntensity * multiplier, region, ceiling: ceiling);
+                // Under a floor or roof, drawn or not, the light still lights what is below it.
+                float ceiling = CeilingOf(fx.CoverZ, pos.X, pos.Y, z);
+                LightFlame flame = light.FlameWidth > 0f ? Dance(light, fx.Time * light.FlameSpeed + fx.Seed) : default;
+                AddLight(ref count, pos.X, pos.Y, z, light.Radius, light.Color, fx.LightIntensity * multiplier, region, ceiling: ceiling, flame: flame);
 
                 // Indoors a second, wider and dimmer pool fills the room (walls keep it in). Indoors
                 // is judged from the floor under the light: a flame up near the ceiling has little
@@ -1450,7 +1759,7 @@ namespace ClassicUO.Game.Particles
                 if (interiorRadius > 0f && Indoors != null && Indoors(pos.X, pos.Y, FloorUnder(pos.X, pos.Y, z)))
                 {
                     float share = light.InteriorIntensity >= 0f ? light.InteriorIntensity : config.InteriorIntensity;
-                    AddLight(ref count, pos.X, pos.Y, z, interiorRadius, light.Color, fx.LightIntensity * share * multiplier, defaultRegion, interior: true, ceiling: ceiling);
+                    AddLight(ref count, pos.X, pos.Y, z, interiorRadius, light.Color, fx.LightIntensity * share * multiplier, defaultRegion, interior: true, ceiling: ceiling, flame: flame);
                 }
             }
 
@@ -1486,7 +1795,7 @@ namespace ClassicUO.Game.Particles
                     }
 
                     Vector3 color = pl.UseParticleColor ? c.ToVector3() : pl.Color;
-                    AddLight(ref count, p.X[i], p.Y[i], p.Z[i], pl.Radius, color, pl.Intensity * a * multiplier, defaultRegion, ceiling: p.Cover[i] < CutZ ? p.Cover[i] : float.MaxValue);
+                    AddLight(ref count, p.X[i], p.Y[i], p.Z[i], pl.Radius, color, pl.Intensity * a * multiplier, defaultRegion, ceiling: CeilingOf(p.Cover[i], p.X[i], p.Y[i], p.Z[i]));
                 }
             }
 
@@ -1497,6 +1806,10 @@ namespace ClassicUO.Game.Particles
         internal static float InteriorRadius(LightDefinition light, ParticleConfig config) =>
             light.InteriorRadius >= 0f ? light.InteriorRadius : light.Radius * config.InteriorScale;
 
+        /// <summary>The ceiling of a light at (x, y, z) with something at <paramref name="cover"/> over it (float.MaxValue for none).</summary>
+        private float CeilingOf(float cover, float x, float y, float z) =>
+            cover < CutZ || cover == float.MaxValue ? cover : Materials.TileGrid.HiddenCeiling(cover, FloorUnder(x, y, z));
+
         /// <summary>The top of the floor under world (x, y, z), or z when there is none.</summary>
         private float FloorUnder(float x, float y, float z)
         {
@@ -1505,15 +1818,20 @@ namespace ClassicUO.Game.Particles
             return ground > ParticleTerrainConstants.NO_GROUND + 1f ? ground : z;
         }
 
-        private void AddLight(ref int count, float x, float y, float z, float radiusTiles, Vector3 color, float intensity, AtlasRegion region, bool interior = false, float ceiling = float.MaxValue)
+        private void AddLight(ref int count, float x, float y, float z, float radiusTiles, Vector3 color, float intensity, AtlasRegion region, bool interior = false, float ceiling = float.MaxValue, LightFlame flame = default)
         {
             if (region.Width <= 0 || intensity <= 0f || count >= _lights.Length)
             {
                 return;
             }
 
+            if (LandOver != null)
+            {
+                ceiling = Math.Min(ceiling, LandOver(x, y, z));
+            }
+
             float scale = radiusTiles * TILE_PIXELS * 2f / region.Width;
-            _lightPoints[count] = new LightPoint(x, y, z, radiusTiles * TILE_PIXELS, intensity, interior, ceiling);
+            _lightPoints[count] = new LightPoint(x, y, z, radiusTiles * TILE_PIXELS, intensity, interior, ceiling, flame);
             _lightPointCount = count + 1;
             ref ParticleInstance inst = ref _lights[count++];
             // The pool of light lies on the ground under the light, as the client's own lights do,
@@ -1558,6 +1876,21 @@ namespace ClassicUO.Game.Particles
             _rng = x;
 
             return (x >> 8) * (1f / 16777216f);
+        }
+
+        /// <summary>How a flame's light is at time <paramref name="t"/>: slow swings with a quicker flutter on them.</summary>
+        private static LightFlame Dance(LightDefinition light, float t)
+        {
+            float Swing(float of) => (ValueNoise(t + of) * 0.7f + ValueNoise(t * 2.7f + of * 3f) * 0.3f) * 2f - 1f;
+
+            return new LightFlame
+            (
+                Swing(17.3f) * light.FlameSway,
+                Swing(41.9f) * light.FlameSway,
+                new Vector3(Swing(73.1f), Swing(101.7f), Swing(139.3f) * 0.5f) * light.FlameRim,
+                light.FlameWidth,
+                light.FlameSway
+            );
         }
 
         /// <summary>Smooth 1D value noise in 0..1.</summary>

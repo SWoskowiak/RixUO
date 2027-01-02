@@ -482,6 +482,7 @@ namespace ClassicUO.Network
                 if (damage > 0)
                 {
                     world.WorldTextManager.AddDamage(entity, damage);
+                    world.Blows.Struck(entity);
                 }
             }
         }
@@ -1135,6 +1136,7 @@ namespace ClassicUO.Network
             else
             {
                 Item item = (Item)entity;
+                world.StaticsCache.Deleted(item);
 
                 if (item.IsMulti)
                 {
@@ -2393,11 +2395,20 @@ namespace ClassicUO.Network
                 var rows = new string[count];
                 for (int line = 0; line < count; line++)
                 {
-                    if (p.Buffer.Slice(p.Position).IndexOf((byte)0) < 0)
+                    int length = p.Buffer.Slice(p.Position).IndexOf((byte)0);
+                    if (length < 0)
                     {
                         return null;
                     }
-                    rows[line] = unicode ? p.ReadUTF8(true) : p.ReadASCII();
+                    if (unicode)
+                    {
+                        rows[line] = BookText.Decode(p.Buffer.Slice(p.Position, length));
+                        p.Skip(length + 1);
+                    }
+                    else
+                    {
+                        rows[line] = p.ReadASCII();
+                    }
                 }
                 pages[i] = (page, rows);
             }
@@ -2421,8 +2432,11 @@ namespace ClassicUO.Network
             bool repeat = p.ReadBool();
             byte delay = p.ReadUInt8();
 
+            byte group = Mobile.GetReplacedObjectAnimation(mobile.Graphic, action);
+            world.Blows.Moved(mobile, group);
+
             mobile.SetAnimation(
-                Mobile.GetReplacedObjectAnimation(mobile.Graphic, action),
+                group,
                 delay,
                 (byte)frame_count,
                 (byte)repeat_count,
@@ -3203,13 +3217,15 @@ namespace ClassicUO.Network
             {
                 return false;
             }
-            title = p.ReadUTF8(titleLength, true);
+            title = BookText.Decode(p.Buffer.Slice(p.Position, titleLength), legacy);
+            p.Skip(titleLength);
             int authorLength = legacy ? 30 : p.ReadUInt16BE();
             if (p.Remaining < authorLength)
             {
                 return false;
             }
-            author = p.ReadUTF8(authorLength, true);
+            author = BookText.Decode(p.Buffer.Slice(p.Position, authorLength), legacy);
+            p.Skip(authorLength);
             return true;
         }
 
@@ -3425,8 +3441,14 @@ namespace ClassicUO.Network
                 return;
             }
 
+            (ushort wasMax, ushort was) = (entity.HitsMax, entity.Hits);
             entity.HitsMax = p.ReadUInt16BE();
             entity.Hits = p.ReadUInt16BE();
+
+            if (entity.HitsMax == wasMax && entity.Hits < was)
+            {
+                world.Blows.Struck(entity);
+            }
 
             if (entity.HitsRequest == HitsRequestStatus.Pending)
             {
@@ -4663,6 +4685,7 @@ namespace ClassicUO.Network
                         if (damage > 0)
                         {
                             world.WorldTextManager.AddDamage(en, damage);
+                            world.Blows.Struck(en);
                         }
                     }
 
@@ -5354,6 +5377,15 @@ namespace ClassicUO.Network
                 p.Skip(clen);
             }
 
+            if (world.StaticsCache.TakeDesigned(serial))
+            {
+                // It was in sight already, and does not fade in anew.
+                foreach (Multi m in house.Components)
+                {
+                    m.AlphaHue = 255;
+                }
+            }
+
             if (world.CustomHouseManager != null)
             {
                 world.CustomHouseManager.GenerateFloorPlace();
@@ -5621,6 +5653,7 @@ namespace ClassicUO.Network
             ushort action = p.ReadUInt16BE();
             byte mode = p.ReadUInt8();
             byte group = Mobile.GetObjectNewAnimation(mobile, type, action, mode);
+            world.Blows.Moved(mobile, group);
 
             mobile.SetAnimation(
                 group,
@@ -6426,6 +6459,7 @@ namespace ClassicUO.Network
                 if (item.OnGround)
                 {
                     item.SetInWorldTile(item.X, item.Y, item.Z);
+                    world.StaticsCache.Placed(item);
 
                     if (graphic == 0x2006 && ProfileManager.CurrentProfile.AutoOpenCorpses)
                     {

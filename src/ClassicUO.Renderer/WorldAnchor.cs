@@ -59,7 +59,7 @@ namespace ClassicUO.Renderer
         /// <summary>On its leaves only, told by their colour: a tree drawn in one piece with its trunk.</summary>
         Leaves = 3,
 
-        /// <summary>A little at most: some of a mountain. The same number as <see cref="Leaves"/>, told apart by what it is made of.</summary>
+        /// <summary>A little at most: some of a mountain; of metal, a street lamp, on top of it. The same number as <see cref="Leaves"/>, told apart by what it is made of.</summary>
         Little = 3
     }
 
@@ -108,8 +108,23 @@ namespace ClassicUO.Renderer
         /// </summary>
         public bool Column;
 
-        /// <summary>For a roof: how much it rises a tile east (X) and a tile south (Y), in z.</summary>
+        /// <summary>
+        /// For a wall: it stands on the back half of its tile, its front faces through the tile's middle
+        /// rather than on its edges: battlements seen from inside.
+        /// </summary>
+        public bool Back;
+
+        // Added to w for that (IsometricWorld.fx W_BACK).
+        private const float W_BACK = 0.25f;
+
+        /// <summary>A piece of stairs, of wood or stone: snow lies on it in patches at most.</summary>
+        public bool Stair;
+
+        /// <summary>For a roof, and stairs whose steps go up from the viewer: how much it rises a tile east (X) and a tile south (Y), in z.</summary>
         public Vector2 Slope;
+
+        /// <summary>For stairs, and blocks like them: how high the middle of their slope, or their top, is over z; 0 for all else.</summary>
+        public float Rise;
 
         /// <summary>What it is made of, as the light pass's table of materials numbers it, 0..15 (0 for nothing in particular). Not for lights.</summary>
         public byte Material;
@@ -117,11 +132,20 @@ namespace ClassicUO.Renderer
         /// <summary>The <see cref="Material"/> of floors of stone laid smooth (WorldLight.fx PAVING): tiles, slabs.</summary>
         public const byte PAVING = 15;
 
+        /// <summary>The <see cref="Material"/> of statues: cloth's, told from it by <see cref="SnowHold.Little"/>, which no cloth has (WorldShading.fxh IsStatue).</summary>
+        public const byte STATUE = 9;
+
         /// <summary>Added to w once for each step of <see cref="Material"/> (IsometricWorld.fx W_MATERIAL): over all a wall's w holds.</summary>
         public const int W_MATERIAL = 16384;
 
         /// <summary>How snow lies on it.</summary>
         public SnowHold Snow;
+
+        // Stairs are told by a material and a kind of snow no other thing has together (WorldShading.fxh IsStair): those of
+        // lava, which snow never lies on, with these.
+        private const byte LAVA = 14;
+        private const int WOOD_STAIR = LAVA + 16 * 1, STONE_STAIR = LAVA + 16 * 3;
+        private const byte STONE = 1, WOOD = 2;
 
         /// <summary>Added to w once for each step of <see cref="Snow"/>, over the materials (IsometricWorld.fx W_SNOW).</summary>
         public const int W_SNOW = W_MATERIAL * 16;
@@ -130,7 +154,8 @@ namespace ClassicUO.Renderer
         public const int W_COLUMN = W_SNOW * 4;
 
         /// <summary>The w of flat ground made of <paramref name="material"/>.</summary>
-        public static float GroundW(byte material, SnowHold snow = SnowHold.Deep) => (int)WorldAnchorMode.Ground + W_MATERIAL * material + W_SNOW * (int)snow;
+        public static float GroundW(byte material, SnowHold snow = SnowHold.Deep) =>
+            (int)WorldAnchorMode.Ground + W_MATERIAL * material + W_SNOW * (int)(material == 0 && snow == SnowHold.Little ? SnowHold.None : snow);
 
         /// <summary>How far over its z the middle of a roof piece lies: it goes up from there by a roof's usual 3 z.</summary>
         public const float ROOF_MIDDLE = 1.5f;
@@ -152,9 +177,11 @@ namespace ClassicUO.Renderer
         {
             Height = 0f;
             Slope = Vector2.Zero;
+            Rise = 0f;
             Covered = false;
             Chimney = false;
             Column = false;
+            Stair = false;
             Window = false;
             Material = 0;
             Snow = SnowHold.Deep;
@@ -190,8 +217,12 @@ namespace ClassicUO.Renderer
         /// <summary>
         /// For a light: the height of a floor or roof over it that is drawn. It lights only what is
         /// lower (the floor hides the light from what is on it); <see cref="NO_CEILING"/> for none.
+        /// With <see cref="HIDDEN"/> added, one that is not drawn: the walls up to it are lit to their very tops.
         /// </summary>
         public float Ceiling;
+
+        /// <summary>Added to a <see cref="Ceiling"/> that is not drawn, and to the light's w (Occlusion.fxh Band).</summary>
+        public const float HIDDEN = 0.25f;
 
         /// <summary>
         /// For a light: the height of the house floor it stands on. It does not light what is a storey
@@ -219,7 +250,7 @@ namespace ClassicUO.Renderer
             int c = hasCeiling ? (int)MathF.Round(Math.Max(ceiling, sbyte.MinValue)) + 128 : 255;
             int f = hasFloor ? (int)MathF.Round(Math.Min(floor, sbyte.MaxValue)) + 128 : 0;
 
-            return LIGHT_BAND_BASE + c * 256 + f + (window ? WINDOW_LIGHT : 0f);
+            return LIGHT_BAND_BASE + c * 256 + f + (window ? WINDOW_LIGHT : 0f) + (hasCeiling && ceiling > MathF.Floor(ceiling) + HIDDEN * 0.5f ? HIDDEN : 0f);
         }
 
         /// <summary>
@@ -227,10 +258,29 @@ namespace ClassicUO.Renderer
         /// (z plus 128), 2048 when covered, 4096 when x - y is odd, and 8192 for a chimney. Of an upright
         /// thing with a height only its top. Over it all, <see cref="W_MATERIAL"/> times the material <see cref="W_SNOW"/> times <see cref="Snow"/>, and <see cref="W_COLUMN"/> for a <see cref="Column"/>.
         /// </summary>
-        private readonly float ModeW() => ShapeW() + W_MATERIAL * Material + W_SNOW * (int)Snow + (Column ? W_COLUMN : 0);
+        private readonly float ModeW() => ShapeW() + W_MATERIAL * MadeOf() + (Column ? W_COLUMN : 0) + (IsBack && Height >= MIN_TALL ? W_BACK : 0f);
+
+        private readonly bool IsBack => Back && Rise <= 0f && (Mode is WorldAnchorMode.SouthEdge or WorldAnchorMode.EastEdge or WorldAnchorMode.Corner);
+
+        private readonly int MadeOf()
+        {
+            if (Stair && !Column && Snow != SnowHold.None && Material is WOOD or STONE or PAVING)
+            {
+                return Material == WOOD ? WOOD_STAIR : STONE_STAIR;
+            }
+
+            // That of no known material with snow on its leaves is where a wet character shines (WorldShading.fxh IsWetBody).
+            return Material + 16 * (int)(Material == LAVA || Material == 0 && Snow == SnowHold.Leaves ? SnowHold.None : Snow);
+        }
 
         private readonly int ShapeW()
         {
+            if (Mode == WorldAnchorMode.Corner && Rise > 0f)
+            {
+                // No mode of its own: the shader tells it by that (IsometricWorld.fx OnStairs).
+                return W_TOP * (1 + (((int)MathF.Round(X - Y) & 1) != 0 ? 2 : 0) + (Slope.Y < 0f ? 4 : 0) + (Slope.X < 0f ? 8 : 0));
+            }
+
             bool upright = Mode == WorldAnchorMode.Upright;
 
             bool plane = !upright && Height < MIN_TALL;
@@ -259,7 +309,9 @@ namespace ClassicUO.Renderer
         /// </summary>
         public static Vector4 Surface(Vector4 at, out bool covered, float cutZ = float.MaxValue)
         {
-            int w = (int)MathF.Round(at.W) % W_MATERIAL;
+            int w = (int)MathF.Round(at.W);
+            bool behind = at.W - w > W_BACK * 0.5f;
+            w %= W_MATERIAL;
             covered = false;
 
             if (w < W_TOP)
@@ -268,6 +320,11 @@ namespace ClassicUO.Renderer
             }
 
             int mode = w % W_TOP;
+
+            if (mode == 0)
+            {
+                return new Vector4(at.X, at.Y, at.Z, (float)WorldAnchorMode.Corner);
+            }
 
             if (mode == (int)WorldAnchorMode.Upright)
             {
@@ -286,6 +343,13 @@ namespace ClassicUO.Renderer
             // How far right of the wall's front corner, in tiles across the screen.
             float d = at.X - at.Y;
             float right = d - (2f * MathF.Floor((d - odd) * 0.5f + 0.5f) + odd);
+
+            if (behind)
+            {
+                // That corner is half a tile back along one side; a piece with two sides has two of them.
+                right -= mode == (int)WorldAnchorMode.Corner ? (right > 0f ? 0.5f : -0.5f) : mode == (int)WorldAnchorMode.SouthEdge ? 0.5f : -0.5f;
+            }
+
             float back = mode == (int)WorldAnchorMode.Corner ? MathF.Abs(right) - FRONT
                 : mode == (int)WorldAnchorMode.SouthEdge ? 2f * Math.Max(right, 0f)
                 : 2f * Math.Max(-right, 0f);
@@ -334,10 +398,11 @@ namespace ClassicUO.Renderer
             switch (Mode)
             {
                 case WorldAnchorMode.Unoccluded:
+                case WorldAnchorMode.Corner when Rise > 0f:
                 {
                     // On screen a place is drawn 22 pixels down for each step of x + y and 4 up for each
                     // z, which here itself follows x and y: solve both together.
-                    float middle = Slope == Vector2.Zero ? 0f : ROOF_MIDDLE;
+                    float middle = Rise > 0f ? Rise : Slope == Vector2.Zero ? 0f : ROOF_MIDDLE;
                     float across = (Slope.X - Slope.Y) * 0.5f * (d - (X - Y));
                     float along = (Slope.X + Slope.Y) * 0.5f;
                     float t = (vy - ScreenY + (middle + across) * 4f) / (22f - along * 4f);
@@ -353,7 +418,7 @@ namespace ClassicUO.Renderer
 
                 case WorldAnchorMode.SouthEdge:
                 {
-                    float c = Y + 0.5f + FRONT;
+                    float c = Y + (IsBack ? 0f : 0.5f) + FRONT;
                     s = d + 2f * c;
 
                     break;
@@ -361,14 +426,14 @@ namespace ClassicUO.Renderer
 
                 case WorldAnchorMode.EastEdge:
                 {
-                    float c = X + 0.5f + FRONT;
+                    float c = X + (IsBack ? 0f : 0.5f) + FRONT;
                     s = 2f * c - d;
 
                     break;
                 }
 
                 default: // Corner
-                    s = sum0 + 1f + FRONT;
+                    s = sum0 + (IsBack ? 0.5f : 1f) + FRONT;
 
                     break;
             }

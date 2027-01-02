@@ -163,6 +163,7 @@ namespace ClassicUO
             Plugin.OnClosing();
 
             UO.Unload();
+            WorldRenderers.Dispose();
 
             base.UnloadContent();
         }
@@ -385,6 +386,7 @@ namespace ClassicUO
                 Profiler.ExitContext(Profiler.ProfilerContext.OUT_OF_CONTEXT);
             }
 
+            PassTimes.Scope times = PassTimes.Measure(FramePass.Update);
             Time.Ticks = (uint)gameTime.TotalGameTime.TotalMilliseconds;
             Time.Delta = (float)gameTime.ElapsedGameTime.TotalSeconds;
 
@@ -396,7 +398,10 @@ namespace ClassicUO
             NetClient.Socket.Statistics.TotalPacketsReceived += (uint)packetsCount;
             NetClient.Socket.Flush();
 
-            Plugin.Tick();
+            using (PassTimes.Measure(FramePass.Plugins))
+            {
+                Plugin.Tick();
+            }
 
             if (Scene != null && Scene.IsLoaded && !Scene.IsDestroyed)
             {
@@ -406,6 +411,7 @@ namespace ClassicUO
             }
 
             UIManager.Update();
+            times.Dispose();
 
             _totalElapsed += gameTime.ElapsedGameTime.TotalMilliseconds;
             _currentFpsTime += gameTime.ElapsedGameTime.TotalMilliseconds;
@@ -463,6 +469,9 @@ namespace ClassicUO
 
         protected override void Draw(GameTime gameTime)
         {
+            PassTimes.NextFrame();
+            using PassTimes.Scope times = PassTimes.Measure(FramePass.Other);
+
             _renderTargets.EnsureSizes(
                 GraphicsDevice,
                 new Rectangle(0, 0, GraphicManager.PreferredBackBufferWidth, GraphicManager.PreferredBackBufferHeight),
@@ -481,6 +490,7 @@ namespace ClassicUO
             Profiler.EnterContext(Profiler.ProfilerContext.RENDER_FRAME);
 
             _totalFrames++;
+            GraphicsCards.Drawn();
 
             GraphicsDevice.Clear(Color.Black);
 
@@ -507,6 +517,7 @@ namespace ClassicUO
             SelectedObject.HealthbarObject = null;
             SelectedObject.SelectedContainer = null;
 
+            PassTimes.Scope ui = PassTimes.Measure(FramePass.Interface);
             _uoSpriteBatch.Begin();
             if (Scene != null && Scene.IsLoaded && !Scene.IsDestroyed)
             {
@@ -519,15 +530,22 @@ namespace ClassicUO
             _uoSpriteBatch.Begin();
             UO.GameCursor?.Draw(_uoSpriteBatch);
             _uoSpriteBatch.End();
+            ui.Dispose();
 
             _uoSpriteBatch.GraphicsDevice.SetRenderTarget(null);
 
-            _renderTargets.Draw(_uoSpriteBatch);
+            using (PassTimes.Measure(FramePass.Screen))
+            {
+                _renderTargets.Draw(_uoSpriteBatch);
+            }
 
             Profiler.ExitContext(Profiler.ProfilerContext.RENDER_FRAME);
             Profiler.EnterContext(Profiler.ProfilerContext.OUT_OF_CONTEXT);
 
-            Plugin.ProcessDrawCmdList(GraphicsDevice);
+            using (PassTimes.Measure(FramePass.Plugins))
+            {
+                Plugin.ProcessDrawCmdList(GraphicsDevice);
+            }
 
             base.Draw(gameTime);
         }
@@ -551,6 +569,12 @@ namespace ClassicUO
         public int ScaleWithDpi(int value, float previousDpi = 1)
         {
             return (int)Math.Round((value / previousDpi) * DpiScale);
+        }
+
+        protected override void EndDraw()
+        {
+            using PassTimes.Scope times = PassTimes.Measure(FramePass.Present);
+            base.EndDraw();
         }
 
         protected override bool BeginDraw()

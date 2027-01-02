@@ -88,6 +88,9 @@ namespace ClassicUO.Game.Particles.Data
         /// <summary>Seconds to fade in when the effect starts.</summary>
         public float FadeIn { get; set; }
 
+        /// <summary>The light of an open flame: it dances, and its shadows are soft. Unset: a steady lamp's.</summary>
+        public FlameFile Flame { get; set; }
+
         /// <summary>Indoors, a second wider and dimmer pool; unset uses the config's interiorScale and interiorIntensity.</summary>
         public InteriorLightFile Interior { get; set; }
 
@@ -151,6 +154,9 @@ namespace ClassicUO.Game.Particles.Data
         /// <summary>Random acceleration in tiles per second squared.</summary>
         public float Turbulence { get; set; }
 
+        /// <summary>How far it swings to either side as it falls, in tiles (44 pixels), as a leaf does.</summary>
+        public float Flutter { get; set; }
+
         public float[] Size { get; set; } = { 1f };
         public float[][] SizeOverLife { get; set; }
 
@@ -162,6 +168,12 @@ namespace ClassicUO.Game.Particles.Data
 
         /// <summary>Degrees.</summary>
         public float[] Rotation { get; set; }
+
+        /// <summary>When true, the rotation counts from the way the particle flies on screen as it starts.</summary>
+        public bool Along { get; set; }
+
+        /// <summary>Multiplies the colour. Where the game has a colour of its own (see hits.json) that takes its place.</summary>
+        public string Tint { get; set; }
 
         /// <summary>Degrees per second.</summary>
         public float[] Spin { get; set; }
@@ -260,11 +272,29 @@ namespace ClassicUO.Game.Particles.Data
         /// <summary>"bounce" (then rest), "die", or "stick" (rest on first contact).</summary>
         public string OnGround { get; set; } = "bounce";
 
+        /// <summary>How easily whoever walks by stirs what lies on the ground: 0 not at all, 1 a leaf.</summary>
+        public float Stirs { get; set; }
+
         /// <summary>Particles slower than this (z/s) stop bouncing and rest.</summary>
         public float RestSpeed { get; set; } = 6f;
 
         /// <summary>Bounce off walls and other blocking statics.</summary>
         public bool Walls { get; set; } = true;
+    }
+
+    internal sealed class FlameFile
+    {
+        /// <summary>How wide the flame is taken to be, in tiles: the wider, the softer the edges of shadows. Up to 2.</summary>
+        public float Softness { get; set; } = 1f;
+
+        /// <summary>How far it sways, in tiles, and the edges of shadows with it. Up to 0.15.</summary>
+        public float Sway { get; set; } = 0.05f;
+
+        /// <summary>How much the rim of its light wavers, as a share of the radius; the middle stays steady. Up to 0.5.</summary>
+        public float Rim { get; set; } = 0.1f;
+
+        /// <summary>How fast it does both.</summary>
+        public float Speed { get; set; } = 3f;
     }
 
     internal sealed class InteriorLightFile
@@ -493,6 +523,28 @@ namespace ClassicUO.Game.Particles.Data
         }
     }
 
+    /// <summary>hits.json: what creatures give off when they are struck.</summary>
+    internal sealed class HitsFile
+    {
+        /// <summary>For every body that is in none of the lists.</summary>
+        public HitFile Default { get; set; }
+
+        public List<HitFile> Hits { get; set; }
+    }
+
+    internal sealed class HitFile
+    {
+        public string Name { get; set; }
+
+        /// <summary>The body numbers, as in the client's Body.def.</summary>
+        public int[] Bodies { get; set; }
+
+        public string Effect { get; set; }
+
+        /// <summary>A colour for the effect, "own" for the creature's, or none for the effect's.</summary>
+        public string Color { get; set; }
+    }
+
     [JsonSourceGenerationOptions(
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = System.Text.Json.JsonCommentHandling.Skip,
@@ -503,6 +555,7 @@ namespace ClassicUO.Game.Particles.Data
     [JsonSerializable(typeof(ParticleConfigFile))]
     [JsonSerializable(typeof(ParticleEffectFile))]
     [JsonSerializable(typeof(ParticleBindingsFile))]
+    [JsonSerializable(typeof(HitsFile))]
     [JsonSerializable(typeof(EditorCommandFile))]
     [JsonSerializable(typeof(EditorStatusFile))]
     internal sealed partial class ParticleJsonContext : JsonSerializerContext

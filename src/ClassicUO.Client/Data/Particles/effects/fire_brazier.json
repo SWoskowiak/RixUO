@@ -1,12 +1,13 @@
 {
-  "description": "Lit braziers (on stands, tall, bowls and the dragon brazier): your small forge's smoke lines, embers that pop off now and then, a few sparks and the coals' glow, with a warm light that replaces the classic one. The bindings lift the anchor onto the coals.",
+  "description": "Lit braziers (on stands, tall, bowls and the dragon brazier): your small forge's smoke lines, embers that pop off now and then, a few sparks and the coals' glow, with a warm light that replaces the classic one, dancing at its rim like the torches'. The bindings lift the anchor onto the coals.",
   "duration": -1,
   "light": {
     "radius": 3.2,
     "color": "#ff9a40",
     "intensity": 1,
-    "flicker": 0.08,
-    "flickerSpeed": 3,
+    "flicker": 0.04,
+    "flickerSpeed": 1,
+    "flame": { "softness": 1, "sway": 0.03, "rim": 0.1, "speed": 2 },
     "fadeIn": 0.5,
     "fadeOut": 0.5,
     "z": 0

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Text;
 using ClassicUO.Assets;
@@ -68,12 +69,23 @@ namespace ClassicUO.Game.Materials
         private readonly List<(TileMaterial Material, Phrase Phrase)> _materialWords = new List<(TileMaterial, Phrase)>();
         private readonly List<(TileMaterial Material, Phrase Phrase)> _objectWords = new List<(TileMaterial, Phrase)>();
         private readonly List<(float Light, Phrase Phrase)> _openWalls = new List<(float, Phrase)>();
-        private readonly List<(float Tiles, bool Lit, Phrase Phrase)> _warm = new List<(float, bool, Phrase)>();
+        private readonly List<(float Tiles, bool Lit, bool Above, Phrase Phrase)> _warm = new List<(float, bool, bool, Phrase)>();
         private readonly List<Phrase> _paving = new List<Phrase>();
         private readonly List<Phrase> _trees = new List<Phrase>();
+        private readonly List<Phrase> _littleSnow = new List<Phrase>();
+        private readonly List<Phrase> _streetLamps = new List<Phrase>();
+        private readonly List<Phrase> _stairs = new List<Phrase>();
+        private readonly List<Phrase> _noSnow = new List<Phrase>();
+        private readonly HashSet<ushort> _noSnowGraphics;
+        private readonly HashSet<ushort> _looksLeft, _looksRight;
+        private readonly List<Phrase> _statues = new List<Phrase>();
+        private readonly List<Phrase> _stoneFurniture = new List<Phrase>();
         private readonly List<Phrase> _mountains = new List<Phrase>();
         private readonly HashSet<ushort> _mountainEdges;
         private readonly HashSet<ushort> _faces;
+        private readonly HashSet<ushort> _dirtRoads;
+        private readonly HashSet<ushort> _cobbles;
+        private readonly HashSet<ushort> _planks;
         private readonly HashSet<ushort> _openings;
         private readonly float[] _light = (float[])_defaultLight.Clone();
         private readonly WetLook[] _wet = (WetLook[])_defaultWet.Clone();
@@ -127,37 +139,71 @@ namespace ClassicUO.Game.Materials
                 {
                     if (Phrase.TryParse(w, out Phrase p))
                     {
-                        _warm.Add((Math.Clamp(rule.Tiles, 0f, 12f), rule.Lit, p));
+                        _warm.Add((Math.Clamp(rule.Tiles, 0f, 12f), rule.Lit, rule.Above, p));
                     }
                 }
             }
 
             AddPhrases(settings.PavingWords, _paving);
             AddPhrases(settings.TreeWords, _trees);
+            AddPhrases(settings.LittleSnowWords, _littleSnow);
+            AddPhrases(settings.StreetLampWords, _streetLamps);
+            AddPhrases(settings.StairWords, _stairs);
+            AddPhrases(settings.NoSnowWords, _noSnow);
+            _noSnowGraphics = Graphics(settings.NoSnowGraphics);
+            AddPhrases(settings.StoneFurnitureWords, _stoneFurniture);
+
+            StatueRule statues = settings.Statues ?? new StatueRule();
+            AddPhrases(statues.Words, _statues);
+            _looksLeft = Graphics(statues.LookLeft);
+            _looksRight = Graphics(statues.LookRight);
 
             MountainRule mountains = settings.Mountains ?? new MountainRule();
             AddPhrases(mountains.Words, _mountains);
             _mountainEdges = Graphics(mountains.Edges);
             _openings = Graphics(mountains.Openings);
-            MountainFoot = Math.Clamp(mountains.FootTiles, 0, 8);
-            MountainSteep = Math.Clamp(mountains.Steep, 0f, 90f);
+            MountainFoot = Math.Clamp(mountains.Foot, 0f, 12f);
+            MountainClimb = Math.Clamp(mountains.Climb, 0f, 1f);
+            MountainBare = Math.Clamp(mountains.Bare, 0f, 255f);
+            MountainWhite = Math.Clamp(mountains.White, MountainBare, 255f);
+            MountainSmooth = Math.Clamp(mountains.Smooth, 0f, 2f);
 
             HillRule hills = settings.Hills ?? new HillRule();
             _faces = Graphics(hills.Faces);
             HillSteep = Math.Clamp(hills.Steep, 0f, 90f);
+
+            RoadRule roads = settings.Roads ?? new RoadRule();
+            _dirtRoads = Graphics(roads.Dirt);
+            _cobbles = Graphics(roads.Cobbles);
+            _planks = Graphics(roads.Planks);
         }
 
         public int FoliageMinHeight { get; }
 
-        /// <summary>How many tiles in from other land, and from which angle on (degrees), only a little snow lies on a mountain.</summary>
-        public int MountainFoot { get; }
-        public float MountainSteep { get; }
+        /// <summary>How many tiles in from where its rock starts a mountain is bare of snow, however high.</summary>
+        public float MountainFoot { get; }
+
+        /// <summary>How far up the slope where a mountain begins the snow on the ground beside it reaches, 0..1.</summary>
+        public float MountainClimb { get; }
+
+        /// <summary>How high over its foot (z) a mountain stays bare of snow, and from where on it is white.</summary>
+        public float MountainBare { get; }
+        public float MountainWhite { get; }
+
+        /// <summary>How far (tiles) snow rounds off its peaks (<see cref="SnowRounding"/>).</summary>
+        public float MountainSmooth { get; }
 
         /// <summary>From which angle on (degrees) the face of a hill is bare of snow.</summary>
         public float HillSteep { get; }
 
         /// <summary>Whether land is drawn as the face of a bank or dune.</summary>
         public bool IsFace(ushort graphic) => _faces.Contains(graphic);
+
+        /// <summary>Whether land is a road, or its edge; <paramref name="cobbled"/>: of cobbles, not dirt.</summary>
+        public bool IsRoad(ushort graphic, out bool cobbled) => (cobbled = _cobbles.Contains(graphic)) || _dirtRoads.Contains(graphic);
+
+        /// <summary>Whether a static is the wooden deck of a bridge or a dock.</summary>
+        public bool IsPlank(ushort graphic) => _planks.Contains(graphic);
 
         private static HashSet<ushort> Graphics(List<string> ranges) =>
             new HashSet<ushort>(new ShapeEntry { Graphics = ranges ?? new List<string>() }.EnumerateGraphics());
@@ -174,6 +220,29 @@ namespace ClassicUO.Game.Materials
 
         /// <summary>Whether a thing of <paramref name="material"/> named <paramref name="name"/> is a tree or a piece of one.</summary>
         public bool IsTree(string name, TileMaterial material) => material == TileMaterial.Foliage && AnyMatches(_trees, name);
+
+        /// <summary>Whether only a little snow lies on a thing named <paramref name="name"/>, however much falls.</summary>
+        public bool KeepsLittleSnow(string name) => AnyMatches(_littleSnow, name);
+
+        /// <summary>Whether a thing of metal named <paramref name="name"/> is a street lamp, with snow on top.</summary>
+        public bool IsStreetLamp(string name) => AnyMatches(_streetLamps, name);
+
+        /// <summary>Whether a thing named <paramref name="name"/> is a piece of stairs one walks up.</summary>
+        public bool IsStair(string name, TileFlag flags) => (flags & TileFlag.Bridge) != 0 && AnyMatches(_stairs, name);
+
+        /// <summary>Whether no snow lies on the static <paramref name="graphic"/>, named <paramref name="name"/>.</summary>
+        public bool KeepsNoSnow(ushort graphic, string name) => _noSnowGraphics.Contains(graphic) || AnyMatches(_noSnow, name);
+
+        /// <summary>Whether a stone thing named <paramref name="name"/> is only dusted with snow, as furniture is.</summary>
+        public bool IsStoneFurniture(string name) => AnyMatches(_stoneFurniture, name);
+
+        /// <summary>Whether a static is a statue; <paramref name="looks"/>: which way on screen, 1 right, -1 left, 0 neither.</summary>
+        public bool IsStatue(ushort graphic, string name, out int looks)
+        {
+            looks = _looksLeft.Contains(graphic) ? -1 : _looksRight.Contains(graphic) ? 1 : 0;
+
+            return looks != 0 || AnyMatches(_statues, name);
+        }
 
         // With less than this share of its art green, a piece of a tree has no green leaves. The client's
         // bare trunks have 3% at most, trees drawn in one piece with their leaves 50% and more.
@@ -204,22 +273,24 @@ namespace ClassicUO.Game.Materials
         /// <summary>
         /// How many tiles around a thing named <paramref name="name"/> no snow stays; 0 for most.
         /// <paramref name="fire"/>: it is one of the things with a fire, lit or not, that none lies on.
+        /// <paramref name="above"/>: it melts only over it.
         /// </summary>
-        public float Warmth(string name, TileFlag flags, out bool fire)
+        public float Warmth(string name, TileFlag flags, out bool fire, out bool above)
         {
             string[] words = Words(name);
 
-            foreach ((float tiles, bool lit, Phrase p) in _warm)
+            foreach ((float tiles, bool lit, bool over, Phrase p) in _warm)
             {
                 if (p.Matches(words))
                 {
                     fire = true;
+                    above = over;
 
                     return lit && (flags & TileFlag.LightSource) == 0 ? 0f : tiles;
                 }
             }
 
-            fire = false;
+            fire = above = false;
 
             return 0f;
         }
@@ -230,8 +301,24 @@ namespace ClassicUO.Game.Materials
         /// <summary>Light passing through a wall piece, door or tree made of <paramref name="material"/>, 0..1.</summary>
         public float Light(TileMaterial material) => _light[(int)material];
 
+        // Thousands of graphics share a few names (all land, 42), and there are hundreds of words to try each with.
+        private readonly ConcurrentDictionary<string, (TileMaterial Material, MaterialSource Source)> _byName = new ConcurrentDictionary<string, (TileMaterial, MaterialSource)>();
+
         /// <summary>The material named by <paramref name="name"/>, by material words then object words.</summary>
         public TileMaterial ByName(string name, out MaterialSource source)
+        {
+            if (!_byName.TryGetValue(name ?? "", out (TileMaterial Material, MaterialSource Source) known))
+            {
+                known.Material = FindByName(name, out known.Source);
+                _byName[name ?? ""] = known;
+            }
+
+            source = known.Source;
+
+            return known.Material;
+        }
+
+        private TileMaterial FindByName(string name, out MaterialSource source)
         {
             string[] words = Words(name);
 

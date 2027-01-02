@@ -103,7 +103,7 @@ namespace ClassicUO.Game.UI.Controls
                         texture,
                         new Vector2(x, y),
                         sourceRectangle,
-                        ShaderHueTranslator.GetHueVector(0),
+                        ShaderHueTranslator.GetHueVector(0, false, Alpha),
                         layerDepth
                      );
 
@@ -115,7 +115,7 @@ namespace ClassicUO.Game.UI.Controls
             (
                 (batcher) =>
                 {
-                    _text.Draw(batcher, x + sourceRectangle.Width + 2, y, layerDepth);
+                    _text.Draw(batcher, x + sourceRectangle.Width + 2, y, layerDepth, Alpha);
 
                     return true;
                 }

@@ -1,0 +1,43 @@
+{
+  "description": "The water a fountain throws up from the nozzle in its top bowl, over the game's own few drops: a thin jet that breaks up and falls back in all round. Small and pale like the art's. No light, and it makes no sound.",
+  "duration": -1,
+  "emitters": [
+    {
+      "name": "jet",
+      "texture": "px1",
+      "blend": "alpha",
+      "fade": "dither",
+      "rate": 60,
+      "life": [0.42, 0.55],
+      "spawn": { "radius": [0, 0.02], "z": [0, 0.5] },
+      "velocity": { "speed": [0, 0.05], "up": [18, 20] },
+      "gravity": 30,
+      "color": [
+        { "t": 0, "c": "#8fc4d2ff" },
+        { "t": 1, "c": "#e4f2f6ff" }
+      ],
+      "colorSteps": 3,
+      "alphaOverLife": [[0, 0.9], [0.8, 0.8], [1, 0.2]],
+      "depthBias": 0.05
+    },
+    {
+      "name": "drops",
+      "texture": "px1",
+      "blend": "alpha",
+      "fade": "dither",
+      "rate": 55,
+      "life": [1.12, 1.3],
+      "spawn": { "radius": [0, 0.02], "z": [0, 0.5] },
+      "velocity": { "speed": [0.1, 0.33], "up": [17, 19.5] },
+      "gravity": 30,
+      "color": [
+        { "t": 0, "c": "#b9dbe4ff" },
+        { "t": 0.5, "c": "#f4fafcff" },
+        { "t": 1, "c": "#9fcdd8ff" }
+      ],
+      "colorSteps": 4,
+      "alphaOverLife": [[0, 0], [0.2, 0.9], [0.9, 0.9], [1, 0]],
+      "depthBias": 0.05
+    }
+  ]
+}

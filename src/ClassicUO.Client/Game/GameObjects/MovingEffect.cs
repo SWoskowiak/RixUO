@@ -66,6 +66,7 @@ namespace ClassicUO.Game.GameObjects
             }
 
             Launch();
+            World.Blows.Flies(this, graphic, source, target);
         }
 
         public readonly bool FixedDir;

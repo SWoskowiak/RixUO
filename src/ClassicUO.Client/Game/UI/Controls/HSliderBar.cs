@@ -137,7 +137,7 @@ namespace ClassicUO.Game.UI.Controls
         public override bool AddToRenderLists(RenderLists renderLists, int x, int y, ref float layerDepthRef)
         {
             float layerDepth = layerDepthRef;
-            Vector3 hueVector = ShaderHueTranslator.GetHueVector(0);
+            Vector3 hueVector = ShaderHueTranslator.GetHueVector(0, false, Alpha);
 
             renderLists.AddGumpWithAtlas
             (
@@ -205,11 +205,11 @@ namespace ClassicUO.Game.UI.Controls
                     {
                         if (_drawUp)
                         {
-                            _text.Draw(batcher, x, y - _text.Height, layerDepth);
+                            _text.Draw(batcher, x, y - _text.Height, layerDepth, Alpha);
                         }
                         else
                         {
-                            _text.Draw(batcher, x + BarWidth + 2, y + (Height >> 1) - (_text.Height >> 1), layerDepth);
+                            _text.Draw(batcher, x + BarWidth + 2, y + (Height >> 1) - (_text.Height >> 1), layerDepth, Alpha);
                         }
                         return true;
                     }

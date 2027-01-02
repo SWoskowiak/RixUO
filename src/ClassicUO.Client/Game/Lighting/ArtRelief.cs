@@ -42,6 +42,15 @@ namespace ClassicUO.Game.Lighting
                 return true;
             }
 
+            StairShape stairs = StairShape.Of((ushort)graphic);
+
+            if (stairs.Height > 0)
+            {
+                FromNormals(stairs.Normals(pixels, width, height), width * height, slopes);
+
+                return true;
+            }
+
             if ((data.Flags & SURFACES) == 0)
             {
                 kind = ReliefKind.Round;

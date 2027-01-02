@@ -11,6 +11,12 @@ namespace ClassicUO.Game.Materials
         public bool IsLand;
         public sbyte Z;
 
+        /// <summary>For land that is drawn: its lowest corner, plus <see cref="LAND_LOW"/>; 0 for other pieces and for holes in it.</summary>
+        public short LandLow;
+
+        /// <summary>Added to <see cref="LandLow"/>, which is never 0 then.</summary>
+        public const short LAND_LOW = 1000;
+
         /// <summary>Height in z (tiledata), 0 for land.</summary>
         public byte Height;
 
@@ -74,7 +80,7 @@ namespace ClassicUO.Game.Materials
     {
         public const int GRID = 128; // power of two
         private const int MASK = GRID - 1;
-        private const int MAX_SURFACES = 6;
+        private const int MAX_SURFACES = 8;
         private const uint TTL_MS = 500;
 
         /// <summary>Light value meaning nothing is in the way.</summary>
@@ -97,6 +103,9 @@ namespace ClassicUO.Game.Materials
         private readonly byte[] _east = new byte[GRID * GRID];
         private readonly byte[] _south = new byte[GRID * GRID];
         private readonly byte[] _centre = new byte[GRID * GRID];
+
+        // For FillTextures: how many tiles off the nearest is that stops light.
+        private byte[] _away = Array.Empty<byte>();
 
         // The z each front edge stops light over. The two together, with posts that stop none, are
         // where a light on the tile hangs on a wall (LightOrigin).
@@ -156,6 +165,9 @@ namespace ClassicUO.Game.Materials
         // House floors (flat surfaces, not land or roofs) per tile: a light on one keeps to its
         // storey (see HouseFloorUnder).
         public const int MAX_FLOORS = 4;
+
+        /// <summary>The most <see cref="Covers"/> there are.</summary>
+        public const int MAX_COVERS = MAX_FLOORS + MAX_SURFACES + 2;
         public const int FLOOR_HEIGHT = 2;
 
         // A light lights nothing this far or more below the house floor it stands on: a storey, by
@@ -165,6 +177,13 @@ namespace ClassicUO.Game.Materials
         // Surfaces no further apart than this (z) are a foundation's blocks and the floor on them.
         private const int FOUNDATION_STEP = 7;
         private readonly byte[] _floorCount = new byte[GRID * GRID];
+
+        // The land where it is the ceiling of a cellar, NO_CEILING where it is none.
+        private readonly sbyte[] _landCeiling = new sbyte[GRID * GRID];
+        private const sbyte NO_CEILING = sbyte.MaxValue;
+
+        // How far (z) under the land something has to lie for a cellar.
+        private const int CELLAR = 10;
         private readonly sbyte[] _floors = new sbyte[GRID * GRID * MAX_FLOORS];
         private int _version = int.MinValue;
 
@@ -225,7 +244,7 @@ namespace ClassicUO.Game.Materials
             return opening != 0;
         }
 
-        /// <summary>The heights of the house floors and roofs over tile (x, y), into <paramref name="into"/>; how many.</summary>
+        /// <summary>The heights of the house floors and roofs over tile (x, y), and of the land over a cellar, into <paramref name="into"/>; how many.</summary>
         public int Covers(int x, int y, Span<int> into)
         {
             int c = Lookup(x, y);
@@ -246,7 +265,85 @@ namespace ClassicUO.Game.Materials
                 }
             }
 
+            if (n < into.Length && _landCeiling[c] != NO_CEILING)
+            {
+                into[n++] = _landCeiling[c];
+            }
+
+            if (n < into.Length && MissingRoof(x, y, out int z))
+            {
+                into[n++] = z;
+            }
+
             return n;
+        }
+
+        // The widest hole in a roof that is taken for a mistake of the map, and how far over a floor (z) roofs begin.
+        private const int ROOF_GAP = 2, UNDER_ROOF = 10;
+
+        /// <summary>
+        /// Whether the roof of a house has a small hole over tile (x, y), as some on the map do: a built floor under it, and roof
+        /// on all four sides with no more than <see cref="ROOF_GAP"/> tiles without between them. <paramref name="z"/>: how
+        /// high the lowest of those is. Neither snow nor the light of the sky comes in there.
+        /// </summary>
+        private bool MissingRoof(int x, int y, out int z)
+        {
+            z = int.MaxValue;
+            int c = Lookup(x, y);
+
+            int from = int.MaxValue;
+
+            // The land itself is the floor of many a house. Grass or earth is a yard's.
+            for (int i = 0, n = _surfaceCount[c]; i < n; i++)
+            {
+                int s = c * MAX_SURFACES + i;
+
+                if (!_surfaceRoof[s] && _surfaceMaterial[s] is (TileMaterial.Wood or TileMaterial.Stone or TileMaterial.Cloth))
+                {
+                    from = Math.Min(from, _surfaceBase[s] + UNDER_ROOF);
+                }
+            }
+
+            return from != int.MaxValue && !RoofFrom(x, y, from, ref z) && Between(1, 0, ref z) && Between(0, 1, ref z);
+
+            bool Between(int dx, int dy, ref int low)
+            {
+                int apart = 0;
+
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    int far = 1;
+
+                    while (far <= ROOF_GAP && !RoofFrom(x + dx * side * far, y + dy * side * far, from, ref low))
+                    {
+                        far++;
+                    }
+
+                    apart += far;
+                }
+
+                return apart <= ROOF_GAP + 1;
+            }
+        }
+
+        /// <summary>Whether tile (x, y) has a roof at z <paramref name="from"/> or higher; <paramref name="low"/> goes down to the lowest.</summary>
+        private bool RoofFrom(int x, int y, int from, ref int low)
+        {
+            int c = Lookup(x, y);
+            bool any = false;
+
+            for (int i = 0, n = _surfaceCount[c]; i < n; i++)
+            {
+                int s = c * MAX_SURFACES + i;
+
+                if (_surfaceRoof[s] && _surfaceBase[s] >= from)
+                {
+                    low = Math.Min(low, _surfaceBase[s]);
+                    any = true;
+                }
+            }
+
+            return any;
         }
 
         /// <summary>What blocks tile (x, y) as a whole: light through it (255 = open) and the z it spans.</summary>
@@ -295,7 +392,7 @@ namespace ClassicUO.Game.Materials
                 }
             }
 
-            return false;
+            return MissingRoof(x, y, out int missing) && missing >= z + 10 && missing <= z + 60;
         }
 
         /// <summary>
@@ -434,18 +531,18 @@ namespace ClassicUO.Game.Materials
                     tMaxY += tDeltaY;
                 }
 
-                if (cx != ex || cy != ey)
                 {
                     float h = z0 + (z1 - z0) * t;
                     int c = Lookup(cx, cy);
 
-                    if (h >= _centreMin[c] && h <= _centreMax[c] && Below(z1, _centreMax[c]))
+                    if (_centre[c] != OPEN && h >= _centreMin[c] && h <= _centreMax[c] && Below(z1, _centreMax[c]))
                     {
-                        light *= _centre[c] / 255f;
+                        float through = 1f - (1f - _centre[c] / 255f) * TreeCover(cx + 0.5f - ax, cy + 0.5f - ay, dx, dy);
+                        light *= through;
 
-                        if (_centre[c] != OPEN)
+                        if (through < 0.99f)
                         {
-                            crossings?.Add(new Crossing(cx, cy, "tile", h, _centreMin[c], _centreMax[c], _centre[c]));
+                            crossings?.Add(new Crossing(cx, cy, "tile", h, _centreMin[c], _centreMax[c], (byte)(through * 255f)));
                         }
                     }
                 }
@@ -457,6 +554,25 @@ namespace ClassicUO.Game.Materials
             }
 
             return light;
+        }
+
+        /// <summary>
+        /// How much of a tree's shade falls where a walk ends that goes (dx, dy) from its start past the tree, whose tile's middle is at
+        /// (treeX, treeY) from there (Occlusion.fxh TreeCover): round and soft, and starting behind its trunk.
+        /// </summary>
+        private static float TreeCover(float treeX, float treeY, float dx, float dy)
+        {
+            float far = MathF.Max(MathF.Sqrt(dx * dx + dy * dy), 0.0001f), along = (treeX * dx + treeY * dy) / far, near = Math.Clamp(along, 0f, far) / far;
+            float offX = treeX - dx * near, offY = treeY - dy * near;
+
+            return (1f - Smooth(0.08f, 0.5f, MathF.Sqrt(offX * offX + offY * offY))) * Smooth(0f, 0.7f, far - along);
+        }
+
+        private static float Smooth(float from, float to, float value)
+        {
+            float t = Math.Clamp((value - from) / (to - from), 0f, 1f);
+
+            return t * t * (3f - 2f * t);
         }
 
         /// <summary>
@@ -571,6 +687,11 @@ namespace ClassicUO.Game.Materials
             // An edge or tile cut down to nothing spans no z (its least is over its most).
             byte Most(sbyte z) => (byte)(Math.Min((int)z, cut) + 128);
 
+            if (_away.Length != size * size)
+            {
+                _away = new byte[size * size];
+            }
+
             for (int j = 0; j < size; j++)
             {
                 int y = originY + j;
@@ -590,6 +711,7 @@ namespace ClassicUO.Game.Materials
                         centres[o] = 255;
                         centres[o + 1] = 0;
                         openings[o] = openings[o + 1] = openings[o + 2] = openings[o + 3] = 0;
+                        _away[o >> 2] = 255;
 
                         continue;
                     }
@@ -609,7 +731,33 @@ namespace ClassicUO.Game.Materials
                     openings[o + 1] = _eastOpening[c];
                     openings[o + 2] = (byte)(_southSill[c] + 128);
                     openings[o + 3] = _southOpening[c];
+
+                    // What is cut away altogether stops nothing.
+                    if (heights[o] > heights[o + 1])
+                    {
+                        lights[o] = OPEN;
+                    }
+
+                    if (heights[o + 2] > heights[o + 3])
+                    {
+                        lights[o + 1] = OPEN;
+                    }
+
+                    if (centres[o] > centres[o + 1])
+                    {
+                        lights[o + 2] = OPEN;
+                    }
+
+                    _away[o >> 2] = (lights[o] & lights[o + 1] & lights[o + 2]) == OPEN ? (byte)255 : (byte)0;
                 }
+            }
+
+            // How far off the nearest is that stops any light: the walk through them passes over all in between at once.
+            Nearest.Fill(_away, size);
+
+            for (int i = 0; i < _away.Length; i++)
+            {
+                lights[i * 4 + 3] = _away[i];
             }
         }
 
@@ -649,6 +797,13 @@ namespace ClassicUO.Game.Materials
             return under;
         }
 
+        /// <summary>
+        /// The ceiling of a light under a floor or roof at <paramref name="cover"/> (float.MaxValue for none) that is not drawn,
+        /// with the player under it too: what is seen of its own storey, whose walls it lights to their tops, but not what is
+        /// higher outside, like the tops of trees. <paramref name="floor"/> is what it stands on.
+        /// </summary>
+        public static float HiddenCeiling(float cover, float floor) => cover == float.MaxValue ? cover : MathF.Floor(Math.Max(cover, floor + STOREY)) + ClassicUO.Renderer.WorldAnchor.HIDDEN;
+
         /// <summary>The height of the lowest house floor over z on tile (x, y), or float.MaxValue for none.</summary>
         public float HouseFloorOver(int x, int y, float z)
         {
@@ -662,6 +817,31 @@ namespace ClassicUO.Game.Materials
                 if (f > z)
                 {
                     over = Math.Min(over, f);
+                }
+            }
+
+            return over;
+        }
+
+        /// <summary>The height of the land on tile (x, y) where it is the ceiling of a cellar z lies in, or float.MaxValue for none.</summary>
+        public float LandOver(int x, int y, float z)
+        {
+            sbyte land = _landCeiling[Lookup(x, y)];
+
+            return land != NO_CEILING && land > z ? land : float.MaxValue;
+        }
+
+        /// <summary>The height of the lowest roof piece over z on tile (x, y), or float.MaxValue for none.</summary>
+        public float RoofOver(int x, int y, float z)
+        {
+            int c = Lookup(x, y);
+            float over = float.MaxValue;
+
+            for (int s = c * MAX_SURFACES, end = s + _surfaceCount[c]; s < end; s++)
+            {
+                if (_surfaceRoof[s] && _surfaceBase[s] > z)
+                {
+                    over = Math.Min(over, _surfaceBase[s]);
                 }
             }
 
@@ -717,6 +897,7 @@ namespace ClassicUO.Game.Materials
             // Only a floor near the land is the ground floor, with a foundation under it. One a
             // storey up (the slate over an archway) has open space under it, which its walls leave open.
             bool groundFloor = lowestFloor != int.MaxValue && !RaisedOffLand(lowestFloor);
+            int land = int.MaxValue, lowest = int.MaxValue;
 
             foreach (TilePiece p in _pieces)
             {
@@ -773,9 +954,19 @@ namespace ClassicUO.Game.Materials
                     centreMax = Math.Max(centreMax, top);
                 }
 
-                if ((p.IsSurface || p.IsRoof) && surfaces < MAX_SURFACES)
+                if (p.LandLow != 0)
                 {
-                    int s = cell * MAX_SURFACES + surfaces++;
+                    land = p.LandLow - TilePiece.LAND_LOW;
+                }
+                else if (!p.IsLand)
+                {
+                    lowest = Math.Min(lowest, p.Z);
+                }
+
+                // A roof always counts, over however many blocks are stacked under it: without it the sky would be open there.
+                if (p.IsRoof || p.IsSurface && surfaces < MAX_SURFACES)
+                {
+                    int s = cell * MAX_SURFACES + (surfaces < MAX_SURFACES ? surfaces++ : MAX_SURFACES - 1);
                     _surfaceBase[s] = p.Z;
                     _surfaceTop[s] = (sbyte)top;
                     _surfaceMaterial[s] = p.Material;
@@ -789,6 +980,7 @@ namespace ClassicUO.Game.Materials
             }
 
             _floorCount[cell] = (byte)floors;
+            _landCeiling[cell] = land != int.MaxValue && lowest <= land - CELLAR ? (sbyte)land : NO_CEILING;
 
             _east[cell] = ToByte(east);
             _south[cell] = ToByte(south);
@@ -952,6 +1144,10 @@ namespace ClassicUO.Game.Materials
         /// the light over the top.
         /// </summary>
         private static bool Below(float z, int top) => z < top - TOP_TOLERANCE;
+
+        /// <summary>Whether something on an edge of tile (x, y), like a shut door, is in line with a wall or another door beside it.</summary>
+        public bool IsInLine(int x, int y, sbyte z, byte height, WallEdge edge) =>
+            LinedUp(x, y, new TilePiece { Z = z, Height = height, Edge = edge });
 
         private bool LinedUp(int x, int y, in TilePiece door) => WallLines.LinedUp(_source, _neighbours, x, y, door);
 

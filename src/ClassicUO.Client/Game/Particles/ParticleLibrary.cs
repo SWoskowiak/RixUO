@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using ClassicUO.Utility.Logging;
 using Microsoft.Xna.Framework;
@@ -167,6 +168,9 @@ namespace ClassicUO.Game.Particles
         /// <summary>Bindings that keep an effect on ground items (fields, moongates).</summary>
         public IReadOnlyList<BindingDefinition> ItemBindings => _itemBindings;
 
+        /// <summary>What each body gives off when it is struck (hits.json).</summary>
+        public HitTable Hits { get; private set; } = HitTable.None;
+
         public BindingDefinition FindBinding(int particle, ushort graphic, BindingEffectType type, Func<int, bool> heard = null)
         {
             return BindingMatcher.Find(_bindings, particle, graphic, type, heard);
@@ -181,6 +185,7 @@ namespace ClassicUO.Game.Particles
             public ParticleConfig Config;
             public readonly List<EffectDefinition> Effects = new List<EffectDefinition>();
             public List<BindingDefinition> Bindings = new List<BindingDefinition>();
+            public HitTable Hits = HitTable.None;
             public readonly Dictionary<string, ParticleImage> Images = new Dictionary<string, ParticleImage>(StringComparer.OrdinalIgnoreCase);
             public readonly List<string> Errors = new List<string>();
             public bool Retry;
@@ -272,6 +277,7 @@ namespace ClassicUO.Game.Particles
                 }
 
                 result.Bindings = ParticleCompiler.CompileBindings(ReadText(Path.Combine(dir, "bindings.json"), result), result.Errors);
+                result.Hits = ParticleCompiler.CompileHits(ReadText(Path.Combine(dir, "hits.json"), result), result.Errors);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -361,6 +367,15 @@ namespace ClassicUO.Game.Particles
                 }
             }
 
+            foreach (HitDefinition hit in result.Hits.ByBody.Values.Append(result.Hits.Default).Distinct())
+            {
+                if (hit != null && !_effects.ContainsKey(hit.Effect))
+                {
+                    errors.Add($"hits.json: effect '{hit.Effect}' not found");
+                }
+            }
+
+            Hits = result.Hits;
             _bindings = result.Bindings;
             _buffBindings = result.Bindings.FindAll(b => b.IsBuff).ToArray();
             _soundBindings = result.Bindings.FindAll(b => b.IsSoundOnly).ToArray();
@@ -592,6 +607,27 @@ namespace ClassicUO.Game.Particles
                 "0000000" + "0066600" + "0333330" +
                 "0099900" + "0600060" + "3000003" +
                 "0000000" + "0066600" + "0333330"));
+            // Leaf: 6 frames of 5x4, how it lies and turns in the air; the digits are how light it is.
+            yield return new("leaf", FromShade(30,
+                "00099" + "99000" + "00000" + "00000" + "00900" + "00900" +
+                "08790" + "09780" + "09990" + "00000" + "09700" + "00790" +
+                "87800" + "00878" + "67779" + "99886" + "08800" + "00880" +
+                "60000" + "00006" + "08880" + "00000" + "06000" + "00060"));
+            // Chunk: 4 frames of 5x5, broken bits of something hard; the digits are how light it is.
+            yield return new("chunk", FromShade(20,
+                "00980" + "00000" + "09900" + "00000" +
+                "09875" + "09980" + "98800" + "00980" +
+                "98765" + "98776" + "08750" + "09865" +
+                "08654" + "07654" + "00754" + "00754" +
+                "00540" + "00000" + "00040" + "00000"));
+            // Gust: 4 frames of 14x6, a line of wind that runs to the right, curls up and is gone.
+            yield return new("gust", FromAlpha(56,
+                "00000000000000" + "00000000000000" + "00000000066000" + "00000000003000" +
+                "00000000000000" + "00000000077000" + "00000000600600" + "00000000000300" +
+                "00000000000000" + "00000000000700" + "00000000060060" + "00000000000030" +
+                "36799900000000" + "03679999999900" + "00003677999600" + "00000000036300" +
+                "00000000000000" + "00000000000000" + "00000000000000" + "00000000000000" +
+                "00036790000000" + "00000036799000" + "00000000036760" + "00000000000000"));
             yield return new("soft8", Radial(8, 0, 1.5f));
             yield return new("soft16", Radial(16, 0, 1.5f));
             yield return new("light", Radial(128, lightBands, 2f));
@@ -619,6 +655,20 @@ namespace ClassicUO.Game.Particles
             }
 
             return new ParticleImage(n, n, px);
+        }
+
+        /// <summary>Grey image from rows of digits, 0 (clear) and 1 (dark) to 9 (white), <paramref name="width"/> per row.</summary>
+        private static ParticleImage FromShade(int width, string digits)
+        {
+            byte[] px = new byte[digits.Length * 4];
+
+            for (int i = 0; i < digits.Length; i++)
+            {
+                px[i * 4 + 0] = px[i * 4 + 1] = px[i * 4 + 2] = (byte)((digits[i] - '0') * 255 / 9);
+                px[i * 4 + 3] = digits[i] == '0' ? (byte)0 : (byte)255;
+            }
+
+            return new ParticleImage(width, digits.Length / width, px);
         }
 
         /// <summary>White image from rows of alpha digits, 0 (clear) to 9 (opaque), <paramref name="width"/> per row.</summary>

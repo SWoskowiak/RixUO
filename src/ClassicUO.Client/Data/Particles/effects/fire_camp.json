@@ -1,12 +1,13 @@
 {
-  "description": "Campfires and fire pits: your small forge's smoke lines rising off the flames, embers that pop off now and then, sparks dancing over the fire and the glow of its bed, with a warm light that replaces the classic one.",
+  "description": "Campfires and fire pits: your small forge's smoke lines rising off the flames, embers that pop off now and then, sparks dancing over the fire and the glow of its bed, with a warm light that replaces the classic one, dancing at its rim like the torches'.",
   "duration": -1,
   "light": {
     "radius": 4.2,
     "color": "#ff9a40",
     "intensity": 1,
-    "flicker": 0.1,
-    "flickerSpeed": 3,
+    "flicker": 0.04,
+    "flickerSpeed": 1,
+    "flame": { "softness": 1, "sway": 0.03, "rim": 0.1, "speed": 2 },
     "fadeIn": 0.5,
     "fadeOut": 0.5,
     "z": 3

@@ -5,7 +5,7 @@ using ClassicUO.Configuration;
 
 namespace ClassicUO.Game.Particles
 {
-    /// <summary>What an effect is for, by its name; the Video options turn each kind on and off.</summary>
+    /// <summary>What an effect is for, by its name; the RixUO Graphics options turn each kind on and off.</summary>
     [Flags]
     internal enum EffectKind : byte
     {
@@ -21,7 +21,10 @@ namespace ClassicUO.Game.Particles
         Combat = 4,
 
         /// <summary>weather_*: goes by the weather options, not by these.</summary>
-        Weather = 8
+        Weather = 8,
+
+        /// <summary>leaf_*: what falls from trees.</summary>
+        Leaves = 16
     }
 
     internal static class EffectKinds
@@ -38,6 +41,7 @@ namespace ClassicUO.Game.Particles
             return Is("spell_") ? EffectKind.Spell
                 : Is("arrow_") || Is("combat_") ? EffectKind.Combat
                 : Is("weather_") ? EffectKind.Weather
+                : Is("leaf_") ? EffectKind.Leaves
                 : EffectKind.Static;
         }
 
@@ -49,14 +53,15 @@ namespace ClassicUO.Game.Particles
                 return EffectKind.None;
             }
 
-            if (!profile.ParticleEffects)
+            if (!profile.ParticleEffectsOn)
             {
-                return EffectKind.Static | EffectKind.Spell | EffectKind.Combat;
+                return EffectKind.Static | EffectKind.Spell | EffectKind.Combat | EffectKind.Leaves;
             }
 
             return (profile.ParticleStatics ? 0 : EffectKind.Static)
                 | (profile.ParticleSpells ? 0 : EffectKind.Spell)
-                | (profile.ParticleCombat ? 0 : EffectKind.Combat);
+                | (profile.ParticleCombat ? 0 : EffectKind.Combat)
+                | (profile.ParticleLeaves ? 0 : EffectKind.Leaves);
         }
     }
 }

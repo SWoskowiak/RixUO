@@ -10,16 +10,20 @@ namespace ClassicUO.Game.UI.Gumps
         internal const int MaxRows = 19;
         private readonly Func<char, int> _width;
         private readonly string[][] _received;
-        private readonly string[][] _sent;
+        private readonly SentCopies[] _sent;
+        private readonly Func<uint> _now;
+        private bool _keepRows;
         private bool _changed;
         private bool _edited;
         private bool _refreshing;
 
-        public BookPages(int count, Func<char, int> width)
+        /// <param name="now">The time in milliseconds.</param>
+        public BookPages(int count, Func<char, int> width, Func<uint> now = null)
         {
             _width = width;
+            _now = now ?? (() => 0);
             _received = new string[count][];
-            _sent = new string[count][];
+            _sent = new SentCopies[count];
             // A writable book can arrive as just a header, with no page packets at all.
             Document = new BookDocument(count * Lines, width);
         }
@@ -52,7 +56,7 @@ namespace ClassicUO.Game.UI.Gumps
                     _received[page] = rows;
                     return;
                 }
-                if (!Equal(_sent[page], rows))
+                if (_sent[page]?.Has(rows, _now()) != true)
                 {
                     Conflict = true;
                 }
@@ -78,13 +82,18 @@ namespace ClassicUO.Game.UI.Gumps
             return true;
         }
 
-        public void Refresh()
+        /// <param name="keepRows">
+        /// For books that cannot be written in: rows that are too wide stay as the server has them where their words can
+        /// move closer together. Otherwise they are wrapped.
+        /// </param>
+        public void Refresh(bool keepRows = false)
         {
-            if (!_changed)
+            if (!_changed && (_edited || keepRows == _keepRows))
             {
                 return;
             }
             _changed = false;
+            _keepRows = keepRows;
             Lines = 8;
             foreach (var page in _received)
             {
@@ -103,21 +112,53 @@ namespace ClassicUO.Game.UI.Gumps
                 }
             }
 
+            bool wrapped = false, squeezable = true;
+            foreach (var page in _received)
+            {
+                foreach (string row in page ?? Array.Empty<string>())
+                {
+                    if (IsWide(row))
+                    {
+                        wrapped = true;
+                        squeezable &= BookText.Space(row, _width, BookDocument.Room) > 0;
+                    }
+                }
+            }
+            if (wrapped && keepRows && squeezable)
+            {
+                Document = null;
+                return;
+            }
+
             var text = new StringBuilder();
-            int previous = 0;
+            int previous = 0, free = 0;
             for (int p = 0; p < Count; p++)
             {
                 string[] rows = Original(p);
+                // What wrapped rows add uses up the empty rows below them first, then pushes the next page down.
+                int down = Math.Max(0, free - p * Lines);
                 for (int i = 0; i < rows.Length; i++)
                 {
                     if (rows[i].Length == 0)
                     {
                         continue;
                     }
-                    int index = p * Lines + i;
+                    int index = p * Lines + i + down;
                     text.Append('\n', index - previous);
                     text.Append(rows[i]);
                     previous = index;
+                    if (IsWide(rows[i]))
+                    {
+                        var row = new BookDocument(Count * Lines, _width);
+                        if (!row.Load(rows[i]))
+                        {
+                            Document = null;
+                            return;
+                        }
+                        previous += row.Rows.Count - 1;
+                        down += row.Rows.Count - 1;
+                    }
+                    free = previous + 1;
                 }
             }
 
@@ -127,8 +168,8 @@ namespace ClassicUO.Game.UI.Gumps
                 Document = null;
                 return;
             }
-            // A wider server font or an embedded break must never silently repaginate a book.
-            for (int p = 0; p < Count; p++)
+            // An embedded break must never silently repaginate a book.
+            for (int p = 0; p < Count && !wrapped; p++)
             {
                 if (Known(p) && !Equal(_received[p], Page(doc, p)))
                 {
@@ -143,6 +184,8 @@ namespace ClassicUO.Game.UI.Gumps
             }
             Document = doc;
         }
+
+        private bool IsWide(string row) => row.Length > BookDocument.MaxLineLength || BookText.Width(row, _width) > BookDocument.Width;
 
         private string[] Page(BookDocument doc, int page)
         {
@@ -187,13 +230,13 @@ namespace ClassicUO.Game.UI.Gumps
                     continue;
                 }
                 var rows = Page(Document, p);
-                if (!Equal(rows, _sent[p] ?? Original(p)))
+                if (!Equal(rows, _sent[p]?.Last ?? Original(p)))
                 {
                     if (!send(p + 1, rows))
                     {
                         return;
                     }
-                    _sent[p] = rows;
+                    (_sent[p] ??= new SentCopies()).Add(rows, _now());
                 }
             }
             Dirty = false;

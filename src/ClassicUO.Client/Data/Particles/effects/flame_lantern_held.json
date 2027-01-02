@@ -1,12 +1,13 @@
 {
-  "description": "A lit lantern in a character's hand: a slightly yellow light in place of the classic one, with a subtle flicker. No halo: the flame is behind glass. The held binding lifts the anchor to the chest.",
+  "description": "A lit lantern in a character's hand: a golden yellow light, as the lamp posts', in place of the classic one, steady in the middle and dancing at its rim like the torches'. No halo: the flame is behind glass. The held binding lifts the anchor to the chest.",
   "duration": -1,
   "light": {
     "radius": 4,
-    "color": "#ffe6a0",
+    "color": "#ffda62",
     "intensity": 0.9,
-    "flicker": 0.1,
-    "flickerSpeed": 3,
+    "flicker": 0.04,
+    "flickerSpeed": 1,
+    "flame": { "softness": 1, "sway": 0.03, "rim": 0.1, "speed": 2 },
     "fadeIn": 0.2,
     "fadeOut": 0.3,
     "z": 0

@@ -233,6 +233,9 @@ namespace ClassicUO.Game.Particles
         public CurveLut IntensityOverLife = CurveLut.One;
         public float Flicker;
         public float FlickerSpeed;
+
+        /// <summary>A flame's light (<see cref="Data.FlameFile"/>): how wide it is, 0 for none.</summary>
+        public float FlameWidth, FlameSway, FlameRim, FlameSpeed;
         public float FadeOut;
         public float FadeIn;
         public float Z;
@@ -295,12 +298,21 @@ namespace ClassicUO.Game.Particles
         public float Drag;
         public float Turbulence;
 
+        /// <summary>How far it swings to either side as it falls, in tiles: a leaf. Its frames are then its turns in the air.</summary>
+        public float Flutter;
+
         public FloatRange Size;
         public CurveLut SizeOverLife = CurveLut.One;
 
         /// <summary>Share of the texture out of the ground, its bottom edge fixed; null always shows all of it.</summary>
         public CurveLut RiseOverLife;
         public FloatRange RotationRadians;
+
+        /// <summary>The rotation counts from the way it flies as it starts.</summary>
+        public bool Along;
+
+        /// <summary>Multiplies its colour, unless the game gives it another; null for neither.</summary>
+        public Color? Tint;
         public FloatRange SpinRadians;
         public GradientLut Color = GradientLut.White;
         public CurveLut AlphaOverLife = CurveLut.One;
@@ -312,6 +324,9 @@ namespace ClassicUO.Game.Particles
         public GroundMode OnGround;
         public float RestSpeed;
         public bool CollideWalls;
+
+        /// <summary>How easily whoever walks by stirs it where it lies; 0 for not at all.</summary>
+        public float Stirs;
 
         public ParticleLightDefinition Light;
         public float DepthBias;
@@ -325,6 +340,9 @@ namespace ClassicUO.Game.Particles
 
         /// <summary>Atlas frames; filled in when the atlas is built.</summary>
         public AtlasRegion[] Regions = Array.Empty<AtlasRegion>();
+
+        /// <summary>What the effect it belongs to is for.</summary>
+        public EffectKind Kind;
 
         /// <summary>Global slot this emitter occupies; assigned by the library.</summary>
         public int Slot;

@@ -14,8 +14,8 @@ namespace ClassicUO.Game.Lighting
     /// cells a tile wide and <see cref="LEVEL_HEIGHT"/> z tall; each takes the brightest of its
     /// neighbours' light, a little dimmed, through whatever walls, floors and roofs lie between.
     ///
-    /// The tiles are read on the game's thread, a few each frame; the spreading runs on another
-    /// and is eased from one result to the next.
+    /// The tiles are read on the game's thread, a few each frame; all else runs on another, and is
+    /// eased from one result to the next.
     /// </summary>
     internal sealed class LightVolume
     {
@@ -37,24 +37,30 @@ namespace ClassicUO.Game.Lighting
         // it is read 3 z up, which must fall in the cell over the boundary.
         private const int FLOOR_UP = 7;
 
+        // New tiles read in one frame, a row's worth, and rows read again in one at most.
+        private const int NEW_TILES = SIZE;
+        private const float MOST_ROWS = 4f;
+
+        // What is kept of a tile: for its east and then its south edge the light through it and the z it spans, then how many
+        // covers it has (TileGrid.Covers) and their z. It does not depend on where the cells begin.
+        private const int EDGES = 6, READ = EDGES + 1 + TileGrid.MAX_COVERS;
+
         private readonly TileGrid _tiles;
         private readonly Func<uint> _clock;
 
         // The tiles as last read, each at its world position modulo SIZE.
         private readonly int[] _tileX = new int[SIZE * SIZE];
         private readonly int[] _tileY = new int[SIZE * SIZE];
-        private readonly byte[] _east = new byte[CELLS];
-        private readonly byte[] _south = new byte[CELLS];
-        private readonly byte[] _floors = new byte[SIZE * SIZE]; // bit k: cell k is closed below
-        private readonly byte[] _open = new byte[SIZE * SIZE];   // the lowest cell under the open sky
+        private readonly byte[] _read = new byte[SIZE * SIZE * READ];
+        private readonly List<(int x, int y)> _touched = new List<(int x, int y)>();
 
         private int _base = int.MinValue;
         private int _originX = int.MinValue, _originY = int.MinValue;
         private int _row;
         private float _rowsDue;
         private uint _lastRead, _lastRun;
-        private int _version;
-        private bool _changed = true, _settled, _forgotten = true;
+        private int _next; // of the tiles around, those before this one are known
+        private bool _changed = true, _settled;
         private int _sourcesHash;
 
         private Job _job;
@@ -73,7 +79,12 @@ namespace ClassicUO.Game.Lighting
         {
             public int OriginX, OriginY, Base;
             public float Carry;
+            public readonly byte[] Read = new byte[SIZE * SIZE * READ];
+
+            /// <summary>The light through the edges of each cell.</summary>
             public readonly byte[] East = new byte[CELLS], South = new byte[CELLS];
+
+            /// <summary>For each tile a bit for each cell that is closed below, and the lowest cell under the open sky.</summary>
             public readonly byte[] Floors = new byte[SIZE * SIZE], Open = new byte[SIZE * SIZE];
             public readonly List<Source> Sources = new List<Source>();
             public readonly Vector4[] Light = new Vector4[CELLS], Eased = new Vector4[CELLS];
@@ -115,7 +126,7 @@ namespace ClassicUO.Game.Lighting
 
             int hash = Hash(sources, carry);
             uint now = _clock();
-            bool due = _task == null && (_shown == null || now - _lastRun >= STEP_MS);
+            bool due = _task == null && _next == SIZE * SIZE && (_shown == null || now - _lastRun >= STEP_MS);
 
             if (due && (_changed || !_settled || hash != _sourcesHash || _shown == null || _shown.OriginX != x - SIZE / 2 || _shown.OriginY != y - SIZE / 2))
             {
@@ -140,7 +151,7 @@ namespace ClassicUO.Game.Lighting
             if (_tileX[t] == x && _tileY[t] == y)
             {
                 _tileX[t] = int.MinValue;
-                _forgotten = true;
+                _touched.Add((x, y));
             }
         }
 
@@ -174,33 +185,52 @@ namespace ClassicUO.Game.Lighting
             if (bottom != _base)
             {
                 _base = bottom;
-                Array.Fill(_tileX, int.MinValue);
-                _forgotten = true;
+                _changed = true;
             }
 
             int originX = x - SIZE / 2, originY = y - SIZE / 2;
-            bool moved = originX != _originX || originY != _originY || _forgotten;
-            _forgotten = false;
-            _originX = originX;
-            _originY = originY;
+            int left = NEW_TILES;
 
-            // New tiles at once, the others in turn.
-            for (int j = 0; moved && j < SIZE; j++)
+            if (originX != _originX || originY != _originY)
             {
-                for (int i = 0; i < SIZE; i++)
+                // All at once where you arrive, or when they came faster than they are read.
+                if (_next != SIZE * SIZE || Math.Abs((long)originX - _originX) > 1 || Math.Abs((long)originY - _originY) > 1)
                 {
-                    int tx = originX + i, ty = originY + j;
-                    int t = Index(tx, ty);
+                    left = int.MaxValue;
+                }
 
-                    if (_tileX[t] != tx || _tileY[t] != ty)
-                    {
-                        ReadTile(t, tx, ty);
-                    }
+                (_originX, _originY, _next) = (originX, originY, 0);
+            }
+
+            foreach ((int tx, int ty) in _touched)
+            {
+                if (tx >= originX && ty >= originY && tx < originX + SIZE && ty < originY + SIZE)
+                {
+                    ReadTile(Index(tx, ty), tx, ty);
                 }
             }
 
-            _rowsDue = Math.Min(SIZE, _rowsDue + (now - _lastRead) * SIZE / REFRESH_MS);
+            _touched.Clear();
+
+            // New tiles first, the others in turn.
+            for (; _next < SIZE * SIZE && left > 0; _next++)
+            {
+                int tx = originX + _next % SIZE, ty = originY + _next / SIZE, t = Index(tx, ty);
+
+                if (_tileX[t] != tx || _tileY[t] != ty)
+                {
+                    ReadTile(t, tx, ty);
+                    left--;
+                }
+            }
+
+            _rowsDue = Math.Min(MOST_ROWS, _rowsDue + (now - _lastRead) * SIZE / REFRESH_MS);
             _lastRead = now;
+
+            if (left < NEW_TILES)
+            {
+                return;
+            }
 
             for (; _rowsDue >= 1f; _rowsDue -= 1f)
             {
@@ -225,34 +255,59 @@ namespace ClassicUO.Game.Lighting
             _tiles.EastEdge(x, y, out byte east, out int eastMin, out int eastMax);
             _tiles.SouthEdge(x, y, out byte south, out int southMin, out int southMax);
 
-            Span<int> covers = stackalloc int[TileGrid.MAX_FLOORS + 6];
+            Span<int> covers = stackalloc int[TileGrid.MAX_COVERS];
             int n = _tiles.Covers(x, y, covers);
-            int floors = 0, open = 0;
+            Span<byte> read = stackalloc byte[READ];
+            read.Clear();
+            (read[0], read[1], read[2]) = (east, (byte)eastMin, (byte)eastMax);
+            (read[3], read[4], read[5]) = (south, (byte)southMin, (byte)southMax);
+            read[EDGES] = (byte)n;
 
             for (int i = 0; i < n; i++)
             {
-                int level = CellOver(covers[i], _base);
-                open = Math.Max(open, Math.Min(level, LEVELS));
+                read[EDGES + 1 + i] = (byte)covers[i];
+            }
 
-                if (level > 0 && level < LEVELS)
+            Span<byte> had = _read.AsSpan(t * READ, READ);
+
+            if (!read.SequenceEqual(had))
+            {
+                read.CopyTo(had);
+                _changed = true;
+            }
+        }
+
+        /// <summary>Works out what closes the cells of <paramref name="job"/> from the tiles read.</summary>
+        private static void Close(Job job)
+        {
+            const int LAYER = SIZE * SIZE;
+
+            for (int o = 0; o < LAYER; o++)
+            {
+                ReadOnlySpan<byte> read = job.Read.AsSpan(o * READ, READ);
+                int floors = 0, open = 0;
+
+                for (int i = 0; i < read[EDGES]; i++)
                 {
-                    floors |= 1 << level;
+                    int level = CellOver((sbyte)read[EDGES + 1 + i], job.Base);
+                    open = Math.Max(open, Math.Min(level, LEVELS));
+
+                    if (level > 0 && level < LEVELS)
+                    {
+                        floors |= 1 << level;
+                    }
+                }
+
+                job.Floors[o] = (byte)floors;
+                job.Open[o] = (byte)open;
+
+                for (int k = 0; k < LEVELS; k++)
+                {
+                    int z = job.Base + k * LEVEL_HEIGHT;
+                    job.East[k * LAYER + o] = Link(read[0], (sbyte)read[1], (sbyte)read[2], z);
+                    job.South[k * LAYER + o] = Link(read[3], (sbyte)read[4], (sbyte)read[5], z);
                 }
             }
-
-            for (int k = 0; k < LEVELS; k++)
-            {
-                byte e = Link(east, eastMin, eastMax, _base + k * LEVEL_HEIGHT);
-                byte s = Link(south, southMin, southMax, _base + k * LEVEL_HEIGHT);
-                int c = t * LEVELS + k;
-                _changed |= _east[c] != e || _south[c] != s;
-                _east[c] = e;
-                _south[c] = s;
-            }
-
-            _changed |= _floors[t] != floors || _open[t] != open;
-            _floors[t] = (byte)floors;
-            _open[t] = (byte)open;
         }
 
         /// <summary>The cell whose bottom a floor or roof at <paramref name="z"/> is, cells starting at <paramref name="bottom"/>.</summary>
@@ -263,13 +318,41 @@ namespace ClassicUO.Game.Lighting
             return d < 0 ? 0 : d / LEVEL_HEIGHT;
         }
 
+        // The player has to be this far (z) from the level the cells were laid by to lay them anew, where nothing else tells.
+        private const int KEPT = 15;
+
+        /// <summary>
+        /// The height the cells line up with for a player at <paramref name="z"/>, or null to leave them as they are, at
+        /// <paramref name="level"/> (null for none yet). A <paramref name="house"/>'s floor underfoot is that height itself. On
+        /// the <paramref name="land"/> it is a multiple of <see cref="LEVEL_HEIGHT"/>, the same wherever one came from. On
+        /// anything else, a flight of stairs above all, the cells only move by whole ones: laid by each step they would cut
+        /// all the houses around at other heights with every step.
+        /// </summary>
+        internal static int? LevelFor(int z, bool house, bool land, int? level)
+        {
+            if (house)
+            {
+                return z;
+            }
+
+            if (level == null || land && level.Value % LEVEL_HEIGHT != 0)
+            {
+                return Whole(z);
+            }
+
+            return Math.Abs(z - level.Value) < KEPT ? null : level.Value + Whole(z - level.Value);
+        }
+
+        private static int Whole(int z) => (int)MathF.Round(z / (float)LEVEL_HEIGHT) * LEVEL_HEIGHT;
+
         /// <summary>
         /// Light through an edge for the cell from <paramref name="z"/> up: a wall lets
         /// <paramref name="light"/> (255 all) through over the heights it spans and all of it elsewhere.
+        /// What is under its foot in the cell it begins in is the ground it stands on, not a gap.
         /// </summary>
         internal static byte Link(byte light, int min, int max, int z)
         {
-            int covered = Math.Min(max, z + LEVEL_HEIGHT) - Math.Max(min, z);
+            int covered = max > z && min < z + LEVEL_HEIGHT ? Math.Min(max - z, LEVEL_HEIGHT) : 0;
 
             if (light == TileGrid.OPEN || covered <= 0)
             {
@@ -293,22 +376,14 @@ namespace ClassicUO.Game.Lighting
             job.Sources.Clear();
             job.Sources.AddRange(sources);
 
+            // Each row in two parts: from where the first tile is kept on, and round from the start.
+            int split = Mod(originX), first = (SIZE - split) * READ;
+
             for (int j = 0; j < SIZE; j++)
             {
-                for (int i = 0; i < SIZE; i++)
-                {
-                    int t = Index(originX + i, originY + j);
-                    int o = j * SIZE + i;
-                    job.Floors[o] = _floors[t];
-                    job.Open[o] = _open[t];
-
-                    for (int k = 0; k < LEVELS; k++)
-                    {
-                        int c = k * SIZE * SIZE + o;
-                        job.East[c] = _east[t * LEVELS + k];
-                        job.South[c] = _south[t * LEVELS + k];
-                    }
-                }
+                int row = Mod(originY + j) * SIZE * READ, into = j * SIZE * READ;
+                Array.Copy(_read, row + split * READ, job.Read, into, first);
+                Array.Copy(_read, row, job.Read, into + first, split * READ);
             }
         }
 
@@ -316,6 +391,7 @@ namespace ClassicUO.Game.Lighting
         internal static void Spread(Job job, Job before)
         {
             const int LAYER = SIZE * SIZE;
+            Close(job);
             Vector4[] light = job.Light;
             byte[] east = job.East, south = job.South;
 

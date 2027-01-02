@@ -3,7 +3,7 @@
 
 import type { BindingFile, EffectFile, EmitterFile } from '../types';
 
-export const BUILTIN_TEXTURES = ['px1', 'px2', 'px3', 'px4', 'plus3', 'plus5', 'diamond5', 'streak6', 'streak10', 'ripple', 'soft8', 'soft16', 'light'] as const;
+export const BUILTIN_TEXTURES = ['px1', 'px2', 'px3', 'px4', 'plus3', 'plus5', 'diamond5', 'streak6', 'streak10', 'ripple', 'leaf', 'chunk', 'gust', 'soft8', 'soft16', 'light'] as const;
 
 export const LIGHT_DEFAULTS = {
   radius: 3,
@@ -44,8 +44,10 @@ export const EMITTER_DEFAULTS = {
   gravity: 0,
   drag: 0,
   turbulence: 0,
+  flutter: 0,
   size: [1],
   rotation: [0],
+  along: false,
   spin: [0],
   colorSteps: 0,
   brightness: 1,
@@ -57,7 +59,10 @@ export const EMITTER_DEFAULTS = {
 /** Effect ids the game shows for weather (see ParticleWeather.cs). */
 export const WEATHER_EFFECTS = ['weather_rain_light', 'weather_rain_heavy', 'weather_snow_light', 'weather_snow_heavy'] as const;
 
-export const COLLISION_DEFAULTS = { bounce: 0.3, friction: 0.4, onGround: 'bounce', restSpeed: 6, walls: true };
+export const COLLISION_DEFAULTS = { bounce: 0.3, friction: 0.4, onGround: 'bounce', restSpeed: 6, walls: true, stirs: 0 };
+/** What a light's "flame" leaves out. */
+export const FLAME_DEFAULTS = { softness: 1, sway: 0.05, rim: 0.1, speed: 3 };
+
 /** A light's pool indoors when it sets no "interior" of its own (config.json's defaults). */
 export const INTERIOR_DEFAULTS = { scale: 2, intensity: 0.35 };
 

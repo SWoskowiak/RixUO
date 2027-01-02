@@ -111,12 +111,17 @@ namespace ClassicUO.Game.UI.Gumps
         // combat & spells
         private ClickableColorBox _innocentColorPickerBox, _friendColorPickerBox, _crimialColorPickerBox, _canAttackColorPickerBox, _enemyColorPickerBox, _murdererColorPickerBox, _neutralColorPickerBox, _beneficColorPickerBox, _harmfulColorPickerBox;
         private HSliderBar _lightBar;
+        private Combobox _graphicsCard; // null where there is only one
+        private int _graphicsCardBefore;
         private Combobox _lightingSystem, _timeOfDaySource, _weatherSystem, _weatherSource;
         private HSliderBar _timeOfDaySlider, _daytimeSlider, _nighttimeSlider, _snowLightSlider, _snowHeavySlider;
         private Label _timeOfDayLabel, _daytimeLabel, _nighttimeLabel, _snowLightLabel, _snowHeavyLabel;
-        private Checkbox _particleEffects, _particleStatics, _particleSpells, _particleCombat;
-        private SettingsSection[] _videoSections;
-        private DataBox _videoBox;
+        private Checkbox _particleEffects, _particleStatics, _particleSpells, _particleCombat, _particleLeaves, _plantsRustle, _treesSway;
+        private Checkbox _staticsCache;
+        private Checkbox _rixuoGraphics;
+        private SettingsSection[] _videoSections, _rixuoSections;
+        private DataBox _videoBox, _rixuoBox;
+        private Control[] _classicLighting;
         private Checkbox _buffBarTime, _uiButtonsSingleClick, _queryBeforAttackCheckbox, _queryBeforeBeneficialCheckbox, _spellColoringCheckbox, _spellFormatCheckbox, _enableFastSpellsAssign;
         private Checkbox _newTargetSystem, _showDPSCheckbox;
 
@@ -152,7 +157,7 @@ namespace ClassicUO.Game.UI.Gumps
         private NiceButton _setAsNewDefault;
 
         // video
-        private Checkbox _use_old_status_gump, _statusGumpBarMutuallyExclusive, _windowBorderless, _enableDeathScreen, _enableBlackWhiteEffect, _altLights, _enableLight, _enableShadows, _enableShadowsStatics, _wetSurfaces, _snowSettles, _auraMouse, _runMouseInSeparateThread, _useColoredLights, _darkNights, _partyAura, _hideChatGradient, _animatedWaterEffect;
+        private Checkbox _use_old_status_gump, _statusGumpBarMutuallyExclusive, _windowBorderless, _enableDeathScreen, _enableBlackWhiteEffect, _altLights, _enableLight, _enableShadows, _enableShadowsStatics, _wetSurfaces, _movingWater, _snowSettles, _auraMouse, _runMouseInSeparateThread, _useColoredLights, _darkNights, _partyAura, _hideChatGradient, _animatedWaterEffect;
         private Combobox _lightLevelType;
         private Checkbox _use_smooth_boat_movement;
         private HSliderBar _terrainShadowLevel;
@@ -219,6 +224,19 @@ namespace ClassicUO.Game.UI.Gumps
                     ButtonAction.SwitchPage,
                     ResGumps.Video
                 ) { ButtonParameter = 3 }
+            );
+
+            Add
+            (
+                new NiceButton
+                (
+                    10,
+                    10 + 30 * i++,
+                    140,
+                    25,
+                    ButtonAction.SwitchPage,
+                    "RixUO Graphics"
+                ) { ButtonParameter = 13 }
             );
 
             Add
@@ -420,6 +438,7 @@ namespace ClassicUO.Game.UI.Gumps
             BuildGeneral();
             BuildSounds();
             BuildVideo();
+            BuildRixUOGraphics();
             BuildCommands();
             BuildFonts();
             BuildSpeech();
@@ -1587,6 +1606,30 @@ namespace ClassicUO.Game.UI.Gumps
             int startY = 5;
 
 
+            IReadOnlyList<string> cards = GraphicsCards.Names;
+
+            if (cards.Count > 1)
+            {
+                string[] choices = new string[cards.Count + 1];
+                choices[0] = $"Automatic ({cards[0]})";
+                _graphicsCardBefore = 0;
+
+                for (int i = 0; i < cards.Count; i++)
+                {
+                    choices[i + 1] = cards[i];
+
+                    if (cards[i] == Settings.GlobalSettings.GraphicsCard)
+                    {
+                        _graphicsCardBefore = i + 1;
+                    }
+                }
+
+                Label cardLabel = AddLabel(rightArea, "Graphics card (changes when RixUO is restarted)", startX, startY);
+                startY += cardLabel.Height + 2;
+                _graphicsCard = AddCombobox(rightArea, choices, _graphicsCardBefore, startX, startY, 330);
+                startY += _graphicsCard.Height + 15;
+            }
+
             Label text = AddLabel(rightArea, ResGumps.FPS, startX, startY);
             startX += text.Bounds.Right + 5;
 
@@ -1601,7 +1644,7 @@ namespace ClassicUO.Game.UI.Gumps
                 250
             );
 
-            startY += text.Bounds.Bottom + 5;
+            startY += text.Height + 10;
 
             _reduceFPSWhenInactive = AddCheckBox
             (
@@ -1802,15 +1845,21 @@ namespace ClassicUO.Game.UI.Gumps
 
             _videoBox = box;
 
-            SettingsSection lighting = AddSettingsSection(box, "Lighting");
-            lighting.Y = section2.Bounds.Bottom + 40;
-            BuildLighting(lighting);
+            SettingsSection section3 = AddSettingsSection(box, "Lights");
+            section3.Y = section2.Bounds.Bottom + 40;
 
-            SettingsSection weather = AddSettingsSection(box, "Weather");
-            BuildWeather(weather);
+            Label lightType, terrainLevel;
 
-            SettingsSection particles = AddSettingsSection(box, "Particle FX");
-            BuildParticles(particles);
+            section3.When(() => _currentProfile.DynamicLighting);
+            section3.Add(AddLabel(null, "RixUO Graphics takes the place of the options greyed out.", startX, startY));
+            section3.When(null);
+            section3.Add(_altLights = AddCheckBox(null, ResGumps.AlternativeLights, _currentProfile.UseAlternativeLights, startX, startY));
+            section3.Add(_enableLight = AddCheckBox(null, ResGumps.LightLevel, _currentProfile.UseCustomLightLevel, startX, startY));
+            section3.AddRight(_lightBar = AddHSlider(null, 0, 0x1E, 0x1E - _currentProfile.LightLevel, startX, startY, 250));
+            section3.Add(lightType = AddLabel(null, ResGumps.LightLevelType, startX, startY));
+            section3.AddRight(_lightLevelType = AddCombobox(null, new[] { ResGumps.LightLevelTypeAbsolute, ResGumps.LightLevelTypeMinimum }, _currentProfile.LightLevelType, startX, startY, 150));
+            section3.Add(_darkNights = AddCheckBox(null, ResGumps.DarkNights, _currentProfile.UseDarkNights, startX, startY));
+            section3.Add(_useColoredLights = AddCheckBox(null, ResGumps.UseColoredLights, _currentProfile.UseColoredLights, startX, startY));
 
             SettingsSection section4 = AddSettingsSection(box, "Misc");
 
@@ -1875,17 +1924,57 @@ namespace ClassicUO.Game.UI.Gumps
             );
 
 
-            _videoSections = new[] { lighting, weather, particles, section4 };
+            SettingsSection section5 = AddSettingsSection(box, "Shadows");
+            section5.Add(_enableShadows = AddCheckBox(null, ResGumps.Shadows, _currentProfile.ShadowsEnabled, startX, startY));
+            section5.PushIndent();
+            section5.Add(_enableShadowsStatics = AddCheckBox(null, ResGumps.ShadowStatics, _currentProfile.ShadowsStatics, startX, startY));
+            section5.PopIndent();
+            section5.Add(terrainLevel = AddLabel(null, ResGumps.TerrainShadowsLevel, startX, startY));
+            section5.AddRight(_terrainShadowLevel = AddHSlider(null, Constants.MIN_TERRAIN_SHADOWS_LEVEL, Constants.MAX_TERRAIN_SHADOWS_LEVEL, _currentProfile.TerrainShadowsLevel, startX, startY, 200));
+
+            _classicLighting = new Control[] { _altLights, _enableLight, _lightBar, lightType, _lightLevelType, _darkNights, _useColoredLights, _enableShadowsStatics, terrainLevel, _terrainShadowLevel };
+            _videoSections = new[] { section3, section4, section5 };
+
+            Add(rightArea, PAGE);
+        }
+
+        /// <summary>All that RixUO draws in its own way, under one switch. The options apply at once, to be seen while choosing.</summary>
+        private void BuildRixUOGraphics()
+        {
+            const int PAGE = 13;
+
+            ScrollArea rightArea = new ScrollArea(190, 20, WIDTH - 210, 420, true);
+            _rixuoBox = new DataBox(5, 5, rightArea.Width - 15, 1) { WantUpdateSize = true };
+            rightArea.Add(_rixuoBox);
+
+            SettingsSection all = AddSettingsSection(_rixuoBox, "RixUO Graphics");
+            all.Add(_rixuoGraphics = AddCheckBox(null, "Enable RixUO Graphics", _currentProfile.RixUOGraphics, 0, 0));
+            all.Add(AddLabel(null, "Turns everything below on or off. What you picked is kept.", 0, 0));
+            _rixuoGraphics.ValueChanged += (s, e) => ApplyRixUOGraphics();
+
+            SettingsSection lighting = AddSettingsSection(_rixuoBox, "Lighting");
+            BuildLighting(lighting);
+
+            SettingsSection weather = AddSettingsSection(_rixuoBox, "Weather");
+            BuildWeather(weather);
+
+            SettingsSection particles = AddSettingsSection(_rixuoBox, "Particle FX");
+            BuildParticles(particles);
+
+            SettingsSection statics = AddSettingsSection(_rixuoBox, "Statics Cache");
+            BuildStaticsCache(statics);
+
+            _rixuoSections = new[] { all, lighting, weather, particles, statics };
             LayOutVideo();
 
             Add(rightArea, PAGE);
         }
 
-        /// <summary>Which lighting draws the world, with the options of the one picked. The new ones apply at once, to be seen while choosing.</summary>
+        /// <summary>Which lighting draws the world, and the options of RixUO's; ClassicUO's are on the Video page.</summary>
         private void BuildLighting(SettingsSection section)
         {
             section.Add(AddLabel(null, "Lighting system", 0, 0));
-            section.AddRight(_lightingSystem = AddCombobox(null, new[] { "RixUO Dynamic Lighting", "ClassicUO" }, _currentProfile.DynamicLighting ? 0 : 1, 0, 0, 200));
+            section.AddRight(_lightingSystem = AddCombobox(null, new[] { "RixUO Dynamic Lighting", "ClassicUO" }, _currentProfile.LightingSystem == 1 ? 1 : 0, 0, 0, 200));
 
             bool Dynamic() => _lightingSystem.SelectedIndex == 0;
 
@@ -1905,31 +1994,12 @@ namespace ClassicUO.Game.UI.Gumps
             (_daytimeSlider, _daytimeLabel) = AddIllumination(section, "Daytime illumination", _currentProfile.DaytimeIllumination);
             (_nighttimeSlider, _nighttimeLabel) = AddIllumination(section, "Nighttime illumination", _currentProfile.NighttimeIllumination);
 
-            section.When(() => !Dynamic());
-            section.Add(_altLights = AddCheckBox(null, ResGumps.AlternativeLights, _currentProfile.UseAlternativeLights, 0, 0));
-            section.Add(_enableLight = AddCheckBox(null, ResGumps.LightLevel, _currentProfile.UseCustomLightLevel, 0, 0));
-            section.AddRight(_lightBar = AddHSlider(null, 0, 0x1E, 0x1E - _currentProfile.LightLevel, 0, 0, 250));
-            section.Add(AddLabel(null, ResGumps.LightLevelType, 0, 0));
-            section.AddRight(_lightLevelType = AddCombobox(null, new[] { ResGumps.LightLevelTypeAbsolute, ResGumps.LightLevelTypeMinimum }, _currentProfile.LightLevelType, 0, 0, 150));
-            section.Add(_darkNights = AddCheckBox(null, ResGumps.DarkNights, _currentProfile.UseDarkNights, 0, 0));
-            section.Add(_useColoredLights = AddCheckBox(null, ResGumps.UseColoredLights, _currentProfile.UseColoredLights, 0, 0));
-
-            section.When(null);
-            section.Add(_enableShadows = AddCheckBox(null, ResGumps.Shadows, _currentProfile.ShadowsEnabled, 0, 0));
-
-            section.When(Dynamic);
             section.Add(_wetSurfaces = AddCheckBox(null, "Wet surfaces in rain", _currentProfile.WetSurfaces, 0, 0));
+            section.Add(_movingWater = AddCheckBox(null, "Moving water", _currentProfile.MovingWater, 0, 0));
             section.Add(_snowSettles = AddCheckBox(null, "Snow settles on surfaces", _currentProfile.SnowSettles, 0, 0));
             section.When(() => Dynamic() && _snowSettles.IsChecked);
             (_snowLightSlider, _snowLightLabel) = AddStrength(section, "Light snow buildup", 0, 100, _currentProfile.SnowLightBuildup, FormatPercent);
             (_snowHeavySlider, _snowHeavyLabel) = AddStrength(section, "Heavy snow buildup", 0, 100, _currentProfile.SnowHeavyBuildup, FormatPercent);
-
-            section.When(() => !Dynamic());
-            section.PushIndent();
-            section.Add(_enableShadowsStatics = AddCheckBox(null, ResGumps.ShadowStatics, _currentProfile.ShadowsStatics, 0, 0));
-            section.PopIndent();
-            section.Add(AddLabel(null, ResGumps.TerrainShadowsLevel, 0, 0));
-            section.AddRight(_terrainShadowLevel = AddHSlider(null, Constants.MIN_TERRAIN_SHADOWS_LEVEL, Constants.MAX_TERRAIN_SHADOWS_LEVEL, _currentProfile.TerrainShadowsLevel, 0, 0, 200));
 
             section.When(null);
             section.PopIndent();
@@ -1939,6 +2009,8 @@ namespace ClassicUO.Game.UI.Gumps
             _timeOfDaySlider.ValueChanged += (s, e) => ApplyLighting();
             _daytimeSlider.ValueChanged += (s, e) => ApplyLighting();
             _nighttimeSlider.ValueChanged += (s, e) => ApplyLighting();
+            _wetSurfaces.ValueChanged += (s, e) => ApplyLighting();
+            _movingWater.ValueChanged += (s, e) => ApplyLighting();
             _snowSettles.ValueChanged += (s, e) => ApplyLighting();
 
             // Heavy snow never leaves less than light: one takes the other along.
@@ -1992,13 +2064,34 @@ namespace ClassicUO.Game.UI.Gumps
             section.Add(_particleStatics = AddCheckBox(null, "Static effect particles (forges, torches, moongates)", _currentProfile.ParticleStatics, 0, 0));
             section.Add(_particleSpells = AddCheckBox(null, "Spell effect particles", _currentProfile.ParticleSpells, 0, 0));
             section.Add(_particleCombat = AddCheckBox(null, "Physical Combat FX (arrows/melee)", _currentProfile.ParticleCombat, 0, 0));
+            section.Add(_particleLeaves = AddCheckBox(null, "Falling leaves", _currentProfile.ParticleLeaves, 0, 0));
             section.When(null);
             section.PopIndent();
+            section.Add(_plantsRustle = AddCheckBox(null, "Plants rustle when walked through", _currentProfile.PlantsRustle, 0, 0));
+            section.Add(_treesSway = AddCheckBox(null, "Trees sway in the wind", _currentProfile.TreesSway, 0, 0));
 
-            foreach (Checkbox box in new[] { _particleEffects, _particleStatics, _particleSpells, _particleCombat })
+            foreach (Checkbox box in new[] { _particleEffects, _particleStatics, _particleSpells, _particleCombat, _particleLeaves, _plantsRustle, _treesSway })
             {
                 box.ValueChanged += (s, e) => ApplyParticles();
             }
+        }
+
+        private void BuildStaticsCache(SettingsSection section)
+        {
+            section.Add(_staticsCache = AddCheckBox(null, "Keep showing houses, doors and lights seen before", _currentProfile.StaticsCache, 0, 0));
+            _staticsCache.ValueChanged += (s, e) => _currentProfile.StaticsCache = _staticsCache.IsChecked;
+
+            NiceButton clear = new NiceButton(0, 0, 130, 30, ButtonAction.Activate, "Clear cache") { ButtonParameter = -1, IsSelected = true };
+            Label cleared = AddLabel(null, string.Empty, 0, 0);
+
+            clear.MouseUp += (s, e) =>
+            {
+                World.StaticsCache.Clear();
+                cleared.Text = "Cleared for this shard.";
+            };
+
+            section.Add(clear);
+            section.AddRight(cleared);
         }
 
         private static HSliderBar AddPlainSlider(int min, int max, int value) => new HSliderBar(0, 0, 250, min, max, value, HSliderBarStyle.MetalWidgetRecessedBar);
@@ -2026,25 +2119,63 @@ namespace ClassicUO.Game.UI.Gumps
         private static int IlluminationStep(float strength) => (int)MathF.Round(strength * 10f);
         private static string FormatIllumination(int step) => (step / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
 
-        /// <summary>Shows the rows that go with the options picked, and moves what is below them.</summary>
+        /// <summary>
+        /// Shows the rows that go with the options picked on the Video and RixUO Graphics pages, moves
+        /// what is below them, and greys out what does not count now.
+        /// </summary>
         private void LayOutVideo()
         {
-            if (_videoSections == null)
+            LayOut(_videoSections, _videoBox);
+            LayOut(_rixuoSections, _rixuoBox);
+
+            foreach (Control c in _classicLighting)
+            {
+                Grey(c, _currentProfile.DynamicLighting);
+            }
+
+            Grey(_animatedWaterEffect, _currentProfile.MovingWaterOn);
+
+            for (int i = 1; i < _rixuoSections.Length; i++)
+            {
+                _rixuoSections[i].Grey(!_currentProfile.RixUOGraphics);
+            }
+        }
+
+        private static void LayOut(SettingsSection[] sections, DataBox box)
+        {
+            for (int i = 0; i < sections.Length; i++)
+            {
+                sections[i].LayOut();
+
+                if (i > 0)
+                {
+                    sections[i].Y = sections[i - 1].Bounds.Bottom + 40;
+                }
+            }
+
+            box.WantUpdateSize = true;
+        }
+
+        /// <summary>Dims an option and takes the mouse off it, or gives both back.</summary>
+        private static void Grey(Control control, bool grey)
+        {
+            if (control.IsEnabled != grey)
             {
                 return;
             }
 
-            for (int i = 0; i < _videoSections.Length; i++)
+            control.IsEnabled = !grey;
+            Dim(control, grey ? 0.35f : 1f / 0.35f);
+        }
+
+        private static void Dim(Control control, float by)
+        {
+            control.Alpha *= by;
+
+            foreach (Control child in control.Children)
             {
-                _videoSections[i].LayOut();
-
-                if (i > 0)
-                {
-                    _videoSections[i].Y = _videoSections[i - 1].Bounds.Bottom + 40;
-                }
+                Dim(child, by);
             }
-
-            _videoBox.WantUpdateSize = true;
         }
 
 
@@ -3645,6 +3776,13 @@ namespace ClassicUO.Game.UI.Gumps
             Add(rightArea, PAGE);
         }
 
+        /// <summary>Turns all RixUO graphics on or off immediately.</summary>
+        private void ApplyRixUOGraphics()
+        {
+            _currentProfile.RixUOGraphics = _rixuoGraphics.IsChecked;
+            ApplyLighting();
+        }
+
         /// <summary>
         /// Applies the lighting system and its hour and strength immediately (not on Apply) so the
         /// sliders can be dragged while watching the world, lights and particles change.
@@ -3656,6 +3794,8 @@ namespace ClassicUO.Game.UI.Gumps
             _currentProfile.TimeOfDay = TimeOfDayLight.HoursFromStep(_timeOfDaySlider.Value);
             _currentProfile.DaytimeIllumination = _daytimeSlider.Value / 10f;
             _currentProfile.NighttimeIllumination = _nighttimeSlider.Value / 10f;
+            _currentProfile.WetSurfaces = _wetSurfaces.IsChecked;
+            _currentProfile.MovingWater = _movingWater.IsChecked;
             _currentProfile.SnowSettles = _snowSettles.IsChecked;
             _currentProfile.SnowLightBuildup = _snowLightSlider.Value;
             _currentProfile.SnowHeavyBuildup = _snowHeavySlider.Value;
@@ -3685,6 +3825,9 @@ namespace ClassicUO.Game.UI.Gumps
             _currentProfile.ParticleStatics = _particleStatics.IsChecked;
             _currentProfile.ParticleSpells = _particleSpells.IsChecked;
             _currentProfile.ParticleCombat = _particleCombat.IsChecked;
+            _currentProfile.ParticleLeaves = _particleLeaves.IsChecked;
+            _currentProfile.PlantsRustle = _plantsRustle.IsChecked;
+            _currentProfile.TreesSway = _treesSway.IsChecked;
             LayOutVideo();
         }
 
@@ -3829,6 +3972,11 @@ namespace ClassicUO.Game.UI.Gumps
                     break;
 
                 case 3: // video
+                    if (_graphicsCard != null)
+                    {
+                        _graphicsCard.SelectedIndex = 0;
+                    }
+
                     _windowBorderless.IsChecked = false;
                     _zoomCheckbox.IsChecked = false;
                     _restorezoomCheckbox.IsChecked = false;
@@ -3847,31 +3995,41 @@ namespace ClassicUO.Game.UI.Gumps
                     _enableLight.IsChecked = false;
                     _lightLevelType.SelectedIndex = 0;
                     _altLights.IsChecked = false;
-                    _lightingSystem.SelectedIndex = 0;
-                    _timeOfDaySource.SelectedIndex = 0;
-                    _timeOfDaySlider.Value = TimeOfDayLight.StepFromHours(12f);
-                    _daytimeSlider.Value = IlluminationStep(1f);
-                    _nighttimeSlider.Value = IlluminationStep(1f);
-                    _weatherSystem.SelectedIndex = 0;
-                    _weatherSource.SelectedIndex = 0;
-                    _particleEffects.IsChecked = true;
-                    _particleStatics.IsChecked = true;
-                    _particleSpells.IsChecked = true;
-                    _particleCombat.IsChecked = true;
                     _useColoredLights.IsChecked = false;
                     _darkNights.IsChecked = false;
                     _enableShadows.IsChecked = true;
                     _enableShadowsStatics.IsChecked = true;
-                    _wetSurfaces.IsChecked = true;
-                    _snowSettles.IsChecked = true;
-                    _snowHeavySlider.Value = 100;
-                    _snowLightSlider.Value = 50;
                     _terrainShadowLevel.Value = Constants.DEFAULT_TERRAIN_SHADOWS_LEVEL;
                     _runMouseInSeparateThread.IsChecked = true;
                     _auraMouse.IsChecked = true;
                     _partyAura.IsChecked = true;
                     _animatedWaterEffect.IsChecked = false;
                     _partyAuraColorPickerBox.Hue = 0x0044;
+
+                    break;
+
+                case 13: // RixUO graphics
+                    _rixuoGraphics.IsChecked = true;
+                    _lightingSystem.SelectedIndex = 0;
+                    _timeOfDaySource.SelectedIndex = 0;
+                    _timeOfDaySlider.Value = TimeOfDayLight.StepFromHours(12f);
+                    _daytimeSlider.Value = IlluminationStep(1f);
+                    _nighttimeSlider.Value = IlluminationStep(1f);
+                    _wetSurfaces.IsChecked = true;
+                    _movingWater.IsChecked = true;
+                    _snowSettles.IsChecked = true;
+                    _snowHeavySlider.Value = 100;
+                    _snowLightSlider.Value = 50;
+                    _weatherSystem.SelectedIndex = 0;
+                    _weatherSource.SelectedIndex = 0;
+                    _particleEffects.IsChecked = true;
+                    _particleStatics.IsChecked = true;
+                    _particleSpells.IsChecked = true;
+                    _particleCombat.IsChecked = true;
+                    _particleLeaves.IsChecked = true;
+                    _plantsRustle.IsChecked = true;
+                    _treesSway.IsChecked = true;
+                    _staticsCache.IsChecked = true;
 
                     break;
 
@@ -3990,6 +4148,15 @@ namespace ClassicUO.Game.UI.Gumps
             WorldViewportGump vp = UIManager.GetGump<WorldViewportGump>();
 
             // general
+            if (_graphicsCard != null && _graphicsCard.SelectedIndex != _graphicsCardBefore)
+            {
+                _graphicsCardBefore = _graphicsCard.SelectedIndex;
+                Settings.GlobalSettings.GraphicsCard = _graphicsCardBefore > 0 ? GraphicsCards.Names[_graphicsCardBefore - 1] : string.Empty;
+                Settings.GlobalSettings.GraphicsCardState = GraphicsCards.NEW;
+                Settings.GlobalSettings.Save();
+                GameActions.Print(World, "The graphics card changes when RixUO is restarted.");
+            }
+
             if (Settings.GlobalSettings.FPS != _sliderFPS.Value)
             {
                 Client.Game.SetRefreshRate(_sliderFPS.Value);
@@ -4297,8 +4464,6 @@ namespace ClassicUO.Game.UI.Gumps
             _currentProfile.UseDarkNights = _darkNights.IsChecked;
             _currentProfile.ShadowsEnabled = _enableShadows.IsChecked;
             _currentProfile.ShadowsStatics = _enableShadowsStatics.IsChecked;
-            _currentProfile.WetSurfaces = _wetSurfaces.IsChecked;
-            _currentProfile.SnowSettles = _snowSettles.IsChecked;
             _currentProfile.TerrainShadowsLevel = _terrainShadowLevel.Value;
             _currentProfile.AuraUnderFeetType = _auraType.SelectedIndex;
 
@@ -4904,6 +5069,18 @@ namespace ClassicUO.Game.UI.Gumps
                 Height = _top + y;
                 _databox.WantUpdateSize = true;
                 WantUpdateSize = true;
+            }
+
+            /// <summary>Greys out all its options, or gives them back.</summary>
+            public void Grey(bool grey)
+            {
+                foreach (Row row in _rows)
+                {
+                    foreach ((Control c, int _) in row.Controls)
+                    {
+                        OptionsGump.Grey(c, grey);
+                    }
+                }
             }
 
             public void PushIndent()

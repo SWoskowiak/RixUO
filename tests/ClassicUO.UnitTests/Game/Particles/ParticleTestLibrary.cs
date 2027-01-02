@@ -21,6 +21,7 @@ namespace ClassicUO.UnitTests.Game.Particles
         public EmitterDefinition[] Slots => _slotArray;
         public AtlasRegion LightRegion { get; } = new AtlasRegion { X = 0, Y = 0, Width = 128, Height = 128 };
         public List<string> Errors { get; } = new();
+        public HitTable Hits { get; set; } = HitTable.None;
 
         public IReadOnlyList<BindingDefinition> BuffBindings => _bindings.FindAll(b => b.IsBuff);
 

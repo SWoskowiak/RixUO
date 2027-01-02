@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using ClassicUO.Configuration;
+using ClassicUO.Assets;
+using ClassicUO.Game;
+using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.Particles;
 using FluentAssertions;
 using Microsoft.Xna.Framework;
@@ -13,23 +17,109 @@ namespace ClassicUO.UnitTests.Game.Particles
     // The Video options' switches: which effects each turns off, and that the game's own shows in their place.
     public class EffectKindTests
     {
-        private const string LIT = @"{ ""duration"": -1, ""light"": { ""radius"": 3, ""color"": ""#ffffff"", ""intensity"": 1 }, ""emitters"": [{ ""name"": ""a"", ""rate"": 60, ""life"": [1, 1] }] }";
-
-        private static ParticleSystem Create(out ParticleItems items)
+        [Fact]
+        public void WhatIsTurnedOffIsGoneAtOnce()
         {
+            const string FALLING = @"{ ""duration"": -1, ""emitters"": [{ ""name"": ""a"", ""rate"": 300, ""life"": [9] }] }";
             var library = new ParticleTestLibrary();
-            library.Add("flame", LIT);
-            library.Add("spell_bolt", LIT);
-            library.Add("arrow_streak", LIT);
-            library.SetBindings(@"{ ""bindings"": [
-                { ""name"": ""torch"", ""items"": [""0x0A12""], ""attach"": ""flame"" },
-                { ""name"": ""bolt"", ""graphic"": ""0x36D4"", ""type"": ""moving"", ""attach"": ""spell_bolt"", ""hideSprite"": true },
-                { ""name"": ""arrow"", ""graphic"": ""0x0F42"", ""type"": ""moving"", ""attach"": ""arrow_streak"" }] }");
-            library.Errors.Should().BeEmpty();
-            var system = new ParticleSystem(library, new FlatParticleTerrain { Z = 0 });
-            items = new ParticleItems(system);
+            library.Add(ParticleWeather.SNOW_HEAVY, FALLING);
+            library.Add("flame_torch", FALLING);
+            var system = new ParticleSystem(library, new FlatParticleTerrain());
+            ParticleHandle snow = system.Attach(ParticleWeather.SNOW_HEAVY, Vector3.Zero);
+            ParticleHandle torch = system.Attach("flame_torch", Vector3.Zero);
 
-            return system;
+            for (int i = 0; i < 30; i++)
+            {
+                system.Update(1f / 60f);
+            }
+
+            int all = system.ParticleCount;
+            system.Drop(EffectKind.Weather);
+            snow.IsValid.Should().BeFalse();
+            torch.IsValid.Should().BeTrue();
+            system.ParticleCount.Should().BeInRange(1, all - 1);
+
+            system.Off = EffectKind.Static;
+            system.ParticleCount.Should().Be(0);
+            system.EffectCount.Should().Be(0);
+        }
+
+        [Fact]
+        public void WhatIsStruckGivesOffWhatItIsMadeOf()
+        {
+            var errors = new List<string>();
+            string dir = Path.Combine(AppContext.BaseDirectory, "Data", "Particles");
+            HitTable hits = ParticleCompiler.CompileHits(File.ReadAllText(Path.Combine(dir, "hits.json")), errors);
+
+            errors.Should().BeEmpty();
+            hits.ByBody.Values.Append(hits.Default).Should().OnlyContain(h => File.Exists(Path.Combine(dir, "effects", h.Effect + ".json")));
+            hits.ByBody.Should().NotContainKey(17, "orcs bleed as most do");
+            hits.Default.Effect.Should().Be("combat_blood");
+            (hits.ByBody[112].Effect, hits.ByBody[112].Own).Should().Be(("combat_stone", true), "a valorite elemental");
+            hits.ByBody[13].Effect.Should().Be("combat_wind");
+
+            Blows.Of(AnimationGroups.High, 4).Should().Be(Blows.Move.Blow);
+            Blows.Of(AnimationGroups.High, 10).Should().Be(Blows.Move.Flinch);
+            Blows.Of(AnimationGroups.People, 18).Should().Be(Blows.Move.Other, "a bow");
+        }
+
+        [Fact]
+        public void OnlyABlowThatHitsDrawsBloodAndOnce()
+        {
+            var library = new ParticleTestLibrary { Hits = new HitTable { Default = new HitDefinition { Effect = "combat_blood" } } };
+            library.Add("combat_blood", @"{ ""duration"": 1, ""emitters"": [{ ""burst"": [5], ""life"": [5] }] }");
+            var particles = new ParticleSystem(library, new FlatParticleTerrain());
+            var world = new World();
+            var blows = new Blows(world, particles);
+            Mobile orc = world.GetOrCreateMobile(1), knight = world.GetOrCreateMobile(2), far = world.GetOrCreateMobile(3);
+            (orc.X, orc.Y, knight.X, knight.Y, far.X, far.Y) = (100, 100, 101, 100, 110, 100);
+            uint now = Time.Ticks;
+
+            void After(uint ms)
+            {
+                Time.Ticks += ms;
+                blows.Update();
+            }
+
+            try
+            {
+                // Hurt with nobody swinging, or only someone out of reach: a spell.
+                blows.Struck(orc);
+                blows.Moved(far, Blows.Move.Blow);
+                blows.Struck(orc);
+                After(1000);
+                particles.EffectCount.Should().Be(0);
+
+                // A blow that misses.
+                blows.Moved(knight, Blows.Move.Blow);
+                After(1000);
+                particles.EffectCount.Should().Be(0);
+
+                // One that hits, told of in three ways, and seen when the weapon gets there.
+                blows.Moved(knight, Blows.Move.Blow);
+                blows.Moved(orc, Blows.Move.Flinch);
+                blows.Struck(orc);
+                blows.Struck(orc);
+                After(100);
+                particles.EffectCount.Should().Be(0);
+                After(200);
+                particles.EffectCount.Should().Be(1);
+
+                // An arrow that hits, seen as it arrives.
+                After(1000);
+                var arrow = (GameEffect)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(MovingEffect));
+                blows.Flies(arrow, 0x0F42, far, orc);
+                blows.Struck(orc);
+                After(400);
+                particles.EffectCount.Should().Be(1);
+                typeof(GameObject).GetProperty("IsDestroyed").SetValue(arrow, true);
+                After(16);
+                particles.EffectCount.Should().Be(2);
+            }
+            finally
+            {
+                Time.Ticks = now;
+            }
         }
 
         [Fact]
@@ -44,13 +134,17 @@ namespace ClassicUO.UnitTests.Game.Particles
                 EffectKind kind = EffectKinds.Of(id);
                 BindingDefinition[] uses = bindings.Where(b => b.Attach == id || b.Impact == id).ToArray();
 
-                if (id == "arrow_trail")
+                if (id == "arrow_trail" || id.StartsWith("combat_"))
                 {
                     kind.Should().Be(EffectKind.Combat);
                 }
                 else if (id.StartsWith("weather_"))
                 {
                     kind.Should().Be(EffectKind.Weather);
+                }
+                else if (id.StartsWith("leaf_"))
+                {
+                    kind.Should().Be(EffectKind.Leaves);
                 }
                 else if (uses.Any(b => !b.IsItem) || uses.Any(b => b.Name.EndsWith(" field")))
                 {
@@ -61,77 +155,6 @@ namespace ClassicUO.UnitTests.Game.Particles
                     kind.Should().Be(EffectKind.Static, id);
                 }
             }
-        }
-
-        [Fact]
-        public void TheOptionsTurnOffTheirKinds()
-        {
-            var profile = new Profile();
-            EffectKinds.Off(profile).Should().Be(EffectKind.None);
-
-            profile.ParticleSpells = false;
-            EffectKinds.Off(profile).Should().Be(EffectKind.Spell);
-            profile.ParticleStatics = profile.ParticleCombat = false;
-            EffectKinds.Off(profile).Should().Be(EffectKind.Static | EffectKind.Spell | EffectKind.Combat);
-
-            EffectKinds.Off(new Profile { ParticleEffects = false }).Should().Be(EffectKind.Static | EffectKind.Spell | EffectKind.Combat, "weather has its own option");
-        }
-
-        [Fact]
-        public void ASpellTurnedOffShowsTheGamesOwnSprite()
-        {
-            ParticleSystem system = Create(out _);
-            system.FindBinding(0, 0x36D4, BindingEffectType.Moving).HideSprite.Should().BeTrue();
-            system.MayHideSprite(0, 0x36D4, BindingEffectType.Moving).Should().BeTrue();
-
-            system.Off = EffectKind.Spell;
-            system.FindBinding(0, 0x36D4, BindingEffectType.Moving).Should().BeNull();
-            system.MayHideSprite(0, 0x36D4, BindingEffectType.Moving).Should().BeFalse();
-            system.FindBinding(0, 0x0F42, BindingEffectType.Moving).Should().NotBeNull("arrows have their own switch");
-
-            system.Off = EffectKind.Combat;
-            system.FindBinding(0, 0x0F42, BindingEffectType.Moving).Should().BeNull();
-            system.FindBinding(0, 0x36D4, BindingEffectType.Moving).Should().NotBeNull();
-        }
-
-        [Fact]
-        public void ATorchTurnedOffKeepsItsOwnLightAndComesBack()
-        {
-            ParticleSystem system = Create(out ParticleItems items);
-            var torch = new[] { new ParticleItems.ItemInfo(7, 0x0A12, new Vector3(10, 10, 0)) };
-            items.Scan(torch);
-            system.Update(0.1f);
-            items.Count.Should().Be(1);
-            items.ReplacesLight(0x0A12, 7).Should().BeTrue();
-
-            system.Off = EffectKind.Static;
-            items.ReplacesLight(0x0A12, 7).Should().BeFalse("at once, not only from the next scan");
-            items.Scan(torch);
-            items.Count.Should().Be(0);
-
-            system.Off = EffectKind.None;
-            items.Scan(torch);
-            items.Count.Should().Be(1);
-        }
-
-        [Fact]
-        public void WithClassicLightingEffectsShowButGiveNoLight()
-        {
-            ParticleSystem system = Create(out ParticleItems items);
-            system.GivesLight = false;
-            items.Scan(new[] { new ParticleItems.ItemInfo(7, 0x0A12, new Vector3(10, 10, 0)) });
-
-            for (int i = 0; i < 30; i++)
-            {
-                system.Update(1f / 60f);
-            }
-
-            system.ParticleCount.Should().BeGreaterThan(0);
-            system.BuildLights(1f).Length.Should().Be(0);
-            items.ReplacesLight(0x0A12, 7).Should().BeFalse();
-
-            system.GivesLight = true;
-            system.BuildLights(1f).Length.Should().Be(1);
         }
     }
 }

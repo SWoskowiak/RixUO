@@ -33,8 +33,16 @@ namespace ClassicUO.Renderer.Arts
         /// <summary>How each static graphic is shaped, for its relief; null for all from their art (set before any is loaded).</summary>
         public Lighting.SpriteRelief.Source ReliefOf { get; set; }
 
+        /// <summary>Goes up when the art is loaded anew.</summary>
+        public int Version { get; private set; }
+
+        /// <summary>Adds a part cut out of a static's art, as large as that; it leans to the light as the whole does.</summary>
+        public Texture2D AddPart(ushort graphic, ReadOnlySpan<uint> pixels, ReadOnlySpan<uint> whole, int width, int height, out Rectangle uv) =>
+            _atlas.AddSprite(pixels, width, height, out uv, graphic, ReliefOf, reliefOf: whole);
+
         public void Reload()
         {
+            Version++;
             _artLoader.LoadOurs();
             Array.Clear(_spriteInfos);
             Array.Clear(_realArtBounds);

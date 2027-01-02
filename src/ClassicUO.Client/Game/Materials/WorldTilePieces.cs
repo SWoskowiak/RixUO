@@ -11,6 +11,13 @@ namespace ClassicUO.Game.Materials
     /// <summary>The land, statics, house parts and items on the ground of the loaded map, as tile pieces.</summary>
     internal sealed class WorldTilePieces : ITilePieceSource
     {
+        /// <summary>Whether a wall is a chimney: it stands in a hole of the roof, with no piece of that under it, and closes it.</summary>
+        public static bool IsChimney(in StaticTiles data) =>
+            data.IsWall && data.Name != null && data.Name.StartsWith("chimney", System.StringComparison.OrdinalIgnoreCase);
+
+        // Land that is not drawn: over the stairs down to a cellar.
+        private const ushort HOLE = 2;
+
         private readonly World _world;
         private readonly MaterialLibrary _library;
         private int _mapIndex = -1;
@@ -62,6 +69,7 @@ namespace ClassicUO.Game.Materials
                         {
                             IsLand = true,
                             Z = land.IsStretched ? land.AverageZ : land.Z,
+                            LandLow = land.Graphic == HOLE ? (short)0 : (short)(TilePiece.LAND_LOW + (land.IsStretched ? land.MinZ : land.Z)),
                             Material = _library.Land(land.Graphic),
                             IsSurface = true
                         });
@@ -163,7 +171,7 @@ namespace ClassicUO.Game.Materials
                 Head = m.Head,
                 // Floors, and flat things lying on them (rugs) that a foot lands on first.
                 IsSurface = data.IsSurface || (data.IsBackground && data.Height <= 2 && !data.IsRoof),
-                IsRoof = data.IsRoof,
+                IsRoof = data.IsRoof || IsChimney(in data),
                 // Part of the map or a house, flat: a storey's floor (TileGrid.HouseFloorUnder). Not
                 // furniture: a flat-topped stand a candle sits on is no storey.
                 IsFloor = !isItem && data.IsSurface && !data.IsRoof && height <= TileGrid.FLOOR_HEIGHT,

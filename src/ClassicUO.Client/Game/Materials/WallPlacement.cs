@@ -126,6 +126,45 @@ namespace ClassicUO.Game.Materials
             return rows >= TILE_WIDTH && narrow > rows * 0.7f && Math.Abs(foot - left - right) <= POST_LEAN * 2;
         }
 
+        // A piece on the back half of its tile: how high its foot is over the bottom of its art, and how far to a side, in pixels.
+        private const int BACK_FOOT = 11, BACK_SLACK = 2;
+
+        /// <summary>
+        /// Which way a low wall piece runs that stands on the back half of its tile, its front through the tile's middle: battlements,
+        /// drawn so on the sides of a wall seen from inside. Its edge as if it stood in front; None for all other pieces.
+        /// </summary>
+        public static WallEdge BackEdge(ReadOnlySpan<bool> opaque, int width, int height, int tileHeight)
+        {
+            if (width < 40 || width > 48 || height < TILE_WIDTH || opaque.Length < width * height || tileHeight <= 0 || height > tileHeight * 4 + TILE_WIDTH + 6)
+            {
+                return WallEdge.None;
+            }
+
+            int left = -1, right = -1, x0 = (width - TILE_WIDTH) / 2;
+
+            // The lowest pixel of each half of the art.
+            for (int y = height - 1; y >= 0 && (left < 0 || right < 0); y--)
+            {
+                int l = Middle(opaque.Slice(y * width, width), 0, x0 + 22), r = Middle(opaque.Slice(y * width, width), x0 + 22, width);
+                left = left < 0 && l >= 0 ? y * width + l : left;
+                right = right < 0 && r >= 0 ? y * width + r : right;
+            }
+
+            bool south = IsFoot(right, x0 + 22 + BACK_FOOT), east = IsFoot(left, x0 + 22 - BACK_FOOT);
+
+            return south && east ? WallEdge.Corner : south && left / width < right / width ? WallEdge.South : east && right / width < left / width ? WallEdge.East : WallEdge.None;
+
+            bool IsFoot(int at, int x) => at >= 0 && Math.Abs(at % width - x) <= BACK_SLACK && Math.Abs(height - 1 - at / width - BACK_FOOT) <= BACK_SLACK;
+        }
+
+        // The middle of what is opaque of a row, -1 for nothing.
+        private static int Middle(ReadOnlySpan<bool> row, int from, int to)
+        {
+            int low = row.Slice(from, to - from).IndexOf(true), high = row.Slice(from, to - from).LastIndexOf(true);
+
+            return low < 0 ? -1 : from + (low + high) / 2;
+        }
+
         /// <summary>The usual opening of a window over its foot, in z: that of the art's window walls.</summary>
         public const int SILL = 4, HEAD = 14;
 

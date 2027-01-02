@@ -43,7 +43,8 @@ namespace ClassicUO.Renderer
             out Rectangle pr,
             uint graphic = 0,
             SpriteRelief.Source shape = null,
-            ReliefKind kind = ReliefKind.Surface
+            ReliefKind kind = ReliefKind.Surface,
+            ReadOnlySpan<uint> reliefOf = default // the art its relief is that of; its own if empty
         )
         {
             var index = _textureList.Count - 1;
@@ -69,7 +70,7 @@ namespace ClassicUO.Renderer
 
             if (texture.Tag is Texture2D relief)
             {
-                WriteRelief(relief, pr, pixels, width, height, graphic, shape, kind);
+                WriteRelief(relief, pr, reliefOf.IsEmpty ? pixels : reliefOf, width, height, graphic, shape, kind);
             }
 
             return texture;

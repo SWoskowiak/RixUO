@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using ClassicUO.Game.Water;
 
 namespace ClassicUO.Game.Biomes
 {
@@ -18,10 +19,14 @@ namespace ClassicUO.Game.Biomes
 
         private const char NO_BIOME = '.';
         private const double SMALLEST_CHANCE = 0.01; // smaller ones would take the rolls ages to work out
+
+        // The letters for waters, in the order of PaintedWater.
+        private const string WATERS = ".PLCO01234567";
         private static readonly string[] KindNames = { "rainLight", "rainHeavy", "storm", "snowLight", "snowHeavy" };
 
-        private readonly int _cell, _width, _height;
+        private readonly int _cell, _width, _height, _waterCell, _waterWidth, _waterHeight;
         private readonly int[] _areaOf;
+        private readonly PaintedWater[] _waters;
         private readonly List<AreaWeather> _areas = new List<AreaWeather>();
         private readonly DateTime _start;
         private readonly double _rollMinutes;
@@ -55,6 +60,36 @@ namespace ClassicUO.Game.Biomes
             _height = map.Height;
             _areaOf = new int[_width * _height];
             Array.Fill(_areaOf, NO_AREA);
+
+            if (map.Waters != null)
+            {
+                _waterCell = map.WaterCell == 0 ? _cell : map.WaterCell;
+
+                if (_waterCell < 1 || _cell % _waterCell != 0)
+                {
+                    throw new InvalidDataException($"\"waterCell\" must go into the map's \"cell\", {_cell}, a whole number of times");
+                }
+
+                _waterWidth = _width * (_cell / _waterCell);
+                _waterHeight = _height * (_cell / _waterCell);
+
+                if (map.Waters.Count != _waterHeight || map.Waters.Any(r => r == null || r.Length > _waterWidth || r.Any(c => !WATERS.Contains(c))))
+                {
+                    throw new InvalidDataException($"\"waters\" must have {_waterHeight} rows of up to {_waterWidth} characters, each one of \"{WATERS}\"");
+                }
+
+                _waters = new PaintedWater[_waterWidth * _waterHeight];
+
+                for (int y = 0; y < _waterHeight; y++)
+                {
+                    for (int x = 0; x < map.Waters[y].Length; x++)
+                    {
+                        _waters[y * _waterWidth + x] = (PaintedWater)WATERS.IndexOf(map.Waters[y][x]);
+                    }
+                }
+
+                HasWaters = Array.Exists(_waters, w => w != PaintedWater.None);
+            }
 
             var biomes = new Dictionary<char, (BiomeRules rules, double[] weights)>();
 
@@ -108,6 +143,15 @@ namespace ClassicUO.Game.Biomes
         }
 
         public int AreaCount => _areas.Count;
+
+        /// <summary>Whether any water is painted.</summary>
+        public bool HasWaters { get; }
+
+        /// <summary>What the water of a tile was painted as.</summary>
+        public PaintedWater WaterAt(int x, int y) =>
+            _waters == null || x < 0 || y < 0 || x / _waterCell >= _waterWidth || y / _waterCell >= _waterHeight
+                ? PaintedWater.None
+                : _waters[y / _waterCell * _waterWidth + x / _waterCell];
 
         /// <summary>Side of a square, in tiles.</summary>
         public int Cell => _cell;

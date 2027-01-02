@@ -38,7 +38,7 @@ namespace ClassicUO
 
             Step("lighting, material and sound data", () =>
             {
-                foreach (string folder in new[] { "Lighting", "Materials", "Sounds" })
+                foreach (string folder in new[] { "Lighting", "Materials", "Sounds", "Trees" })
                 {
                     if (Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Data", folder)).Length == 0)
                     {

@@ -117,6 +117,9 @@ namespace ClassicUO.Renderer.Lighting
         /// </summary>
         public Vector2 PixelOrigin;
 
+        /// <summary>How far round the crystals of snow have turned that glitter by lamps, 0..1.</summary>
+        public float Twinkle;
+
         /// <summary>Pixels of the targets for one of the art: over 1 zoomed in.</summary>
         public float Scale;
 
@@ -130,20 +133,97 @@ namespace ClassicUO.Renderer.Lighting
         public Texture2D Shares;
         public Vector2 ShareOffset;
         public int Area;
+
+        /// <summary>
+        /// Roads the snow is walked thin on (Game.Materials.RoadMap): how far in from the edge of one each tile is, whether of
+        /// cobbles or planks, and its height; and what to add to a position to get to it, in tiles. Null for none.
+        /// </summary>
+        public Texture2D Roads;
+
+        /// <summary>How the land around truly lies (Game.Materials.LandMap), for where snow ends at banks. It begins where <see cref="Roads"/> does.</summary>
+        public Texture2D Lands;
+
+        /// <summary>How high up its mountain rock is (Game.Materials.RockMap), or null for no mountain around. It begins where <see cref="Roads"/> does.</summary>
+        public Texture2D Rocks;
+
+        /// <summary>Where planks meet the ground beside them (Game.Materials.JointMap), or null for nowhere around. It begins where <see cref="Roads"/> does.</summary>
+        public Texture2D Joints;
+
+        /// <summary>How far up the slope where a mountain begins the snow beside it reaches, 0..1.</summary>
+        public float RockClimb;
+        public Vector2 RoadOffset;
+
+        /// <summary>The steps before doors that are kept clear of snow (Game.Materials.DoorMap), and what to add to a position to get to it, in tiles. Null for none.</summary>
+        public Texture2D Doors;
+
+        /// <summary>Whether there may be a swamp around, into whose edge snow thins out: looking for that takes time.</summary>
+        public bool MaySwamp;
+        public Vector2 DoorOffset;
+    }
+
+    /// <summary>What moves the water in the world (shaders/Water.fxh, Swamp.fxh), all positions relative to <see cref="GridCentre"/>.</summary>
+    public struct WaterLight
+    {
+        /// <summary>
+        /// Where the shores are (Game.Water.ShoreMap) and what kind of water is where and which way it flows, all <see cref="ShoreTiles"/> tiles wide, and
+        /// what to add to a position to get to them; and a patch of waves as it is now (Game.Water.WaveField) and one of the bands on rivers (Game.Water.RiverBands).
+        /// </summary>
+        public Texture2D Shore, Kinds, Flows, Waves, Bands;
+        public float ShoreTiles;
+        public Vector2 ShoreOffset, GridCentre;
+
+        /// <summary>As those of <see cref="SkyLight"/>.</summary>
+        public Vector2 PixelOrigin;
+        public float Scale;
+
+        /// <summary>In seconds, from 0 to Game.Water.WaterView.LOOP.</summary>
+        public float Time;
+
+        /// <summary>0..1: how far a storm drives the sea, and how thick mist lies over swamps.</summary>
+        public float Storm, Mist;
+
+        /// <summary>
+        /// For swamps: rings on the water (x, y, seconds since, how strong), <see cref="WorldLightRenderer.RINGS"/> of them; the ways people
+        /// waded (x, y, seconds since, 1: on to the next), <see cref="WorldLightRenderer.PATHS"/>; and where they are (x, y, z, 1), <see cref="WorldLightRenderer.WADERS"/>.
+        /// </summary>
+        public bool HasSwamp, HasPaths;
+
+        /// <summary>Whether there are fountains in view (Fountain.fxh). They need no shores: without any, <see cref="Shore"/> is null.</summary>
+        public bool HasFountains;
+        public Vector4[] Rings, Paths, Waders;
     }
 
     /// <summary>
     /// Draws the light that comes from no lamp (sky, sun, light spread around rooms), the sun's
     /// shadow map, and the world joined with its light (shaders/WorldLight.fx).
     /// </summary>
+    /// <summary>What <see cref="WorldLightRenderer.DrawMirror"/> needs: the weather and the view as the world's wet was drawn with.</summary>
+    public struct MirrorLight
+    {
+        public SkyLight Sky;
+
+        /// <summary>How much water stands on stone in each area of the weather, 0..1.</summary>
+        public Vector4 Pools;
+
+        /// <summary>In seconds.</summary>
+        public float Time;
+    }
+
+    /// <summary>What stands over the top of the picture, for <see cref="WorldLightRenderer.DrawMirror"/>: as the world's own targets, and the light map.</summary>
+    public readonly record struct OverTop(Texture2D World, Texture2D Info, Texture2D Normals, Texture2D Light);
+
     public sealed class WorldLightRenderer : IDisposable
     {
         public const int SUN_MAP_SIZE = 2048;
 
         private readonly GraphicsDevice _device;
         private readonly Effect _effect;
-        private readonly EffectTechnique _sky, _composite, _caster, _wet, _snow;
-        private Texture2D _wetTable;
+        private readonly EffectTechnique _sky, _caster, _wet, _snow, _snowRocks, _mirror;
+
+        // By whether anything is wet (1) and there is water (2).
+        private readonly EffectTechnique[] _composites;
+        private Texture2D _wetTable, _swampTable, _noise;
+        private readonly Vector4[] _swampLists = new Vector4[LIST * 3];
         private readonly QuadVertex[] _quad =
         {
             new QuadVertex(-1f, 1f, 0f, 0f), new QuadVertex(1f, 1f, 1f, 0f), new QuadVertex(-1f, -1f, 0f, 1f), new QuadVertex(1f, -1f, 1f, 1f)
@@ -162,10 +242,12 @@ namespace ClassicUO.Renderer.Lighting
             _device = device;
             _effect = new Effect(device, Resources.GetWorldLightShader().ToArray());
             _sky = _effect.Techniques["SkyTechnique"];
-            _composite = _effect.Techniques["CompositeTechnique"];
+            _composites = new[] { _effect.Techniques["CompositeTechnique"], _effect.Techniques["CompositeWetTechnique"], _effect.Techniques["CompositeWaterTechnique"], _effect.Techniques["CompositeWetWaterTechnique"] };
             _caster = _effect.Techniques["CasterTechnique"];
             _wet = _effect.Techniques["WetTechnique"];
+            _mirror = _effect.Techniques["MirrorTechnique"];
             _snow = _effect.Techniques["SnowTechnique"];
+            _snowRocks = _effect.Techniques["SnowRocksTechnique"];
         }
 
         public bool IsAvailable => !_failed;
@@ -203,12 +285,13 @@ namespace ClassicUO.Renderer.Lighting
             _device.SamplerStates[slot] = SamplerState.PointClamp;
         }
 
-        private void SetView(in SunView v)
+        // centre: the world tile positions are relative to.
+        private void SetView(in SunView v, Vector2 centre)
         {
             Set("SunRight", v.Right);
             Set("SunUp", v.Up);
             Set("SunToward", v.Toward);
-            Set("SunCentre", v.Centre);
+            Set("SunCentre", v.Centre + new Vector3(v.Origin - centre, 0f));
             Set("SunExtent", v.Extent);
             Set("SunRange", v.Range);
         }
@@ -233,6 +316,21 @@ namespace ClassicUO.Renderer.Lighting
         // The map of weather's sampler (WorldLight.fx ShareSampler).
         private const int SHARES = 11;
 
+        // The map of roads' sampler (WorldLight.fx RoadSampler).
+        private const int ROADS = 12;
+
+        // The map of the land's (LandSampler).
+        private const int LANDS = 13;
+
+        // The map of mountains (RockSampler).
+        private const int ROCKS = 14;
+
+        // The map of where planks meet the ground (JointSampler).
+        private const int JOINTS = 9;
+
+        // And of the doors kept clear of snow.
+        private const int DOORS = 15;
+
         private void SetShares(in SkyLight s)
         {
             Set("GridCentre", s.GridCentre);
@@ -242,6 +340,48 @@ namespace ClassicUO.Renderer.Lighting
             Bind(SHARES, s.Shares);
             _device.SamplerStates[SHARES] = SamplerState.LinearClamp;
         }
+
+        // The sampler of the table of noise, which nothing but the sky's light has another use for, and its size (WorldLight.fx Noise).
+        private const int NOISE = 6, NOISE_SIZE = 512;
+
+        private void BindNoise()
+        {
+            if (_noise == null)
+            {
+                _noise = new Texture2D(_device, NOISE_SIZE, NOISE_SIZE, false, SurfaceFormat.Color);
+                _noise.SetData(NoiseTable());
+            }
+
+            Bind(NOISE, _noise);
+        }
+
+        /// <summary>For each place the shader's Hash of it, of the one to its right, the one below, and the one below that to the right.</summary>
+        internal static Color[] NoiseTable()
+        {
+            var hashes = new byte[NOISE_SIZE * NOISE_SIZE];
+
+            for (int y = 0; y < NOISE_SIZE; y++)
+            {
+                for (int x = 0; x < NOISE_SIZE; x++)
+                {
+                    float px = Fraction(x * 0.1031f), py = Fraction(y * 0.1031f), pz = px;
+                    float more = px * (py + 33.33f) + py * (pz + 33.33f) + pz * (px + 33.33f);
+                    hashes[y * NOISE_SIZE + x] = (byte)(Fraction((px + py + 2f * more) * (pz + more)) * 255f + 0.5f);
+                }
+            }
+
+            var table = new Color[NOISE_SIZE * NOISE_SIZE];
+
+            for (int i = 0; i < table.Length; i++)
+            {
+                int row = i / NOISE_SIZE * NOISE_SIZE, right = row + (i + 1) % NOISE_SIZE;
+                table[i] = new Color(hashes[i], hashes[right], hashes[(i + NOISE_SIZE) % table.Length], hashes[(right + NOISE_SIZE) % table.Length]);
+            }
+
+            return table;
+        }
+
+        private static float Fraction(float of) => of - MathF.Floor(of);
 
         private void Unbind(int first, int last)
         {
@@ -275,12 +415,20 @@ namespace ClassicUO.Renderer.Lighting
             }
 
             _wetTable ??= new Texture2D(_device, MATERIALS, AREAS, false, SurfaceFormat.Color);
+
+            // What shines in a way of its own, in alpha: all of it what grows, none stone, half all else (WorldLight.fx KindOf, GroundMade).
+            for (int i = 0; i < MATERIALS * AREAS; i++)
+            {
+                table[i].A = (i % MATERIALS) switch { 1 or 15 => 0, 5 or 11 => 255, _ => 128 };
+            }
+
             _wetTable.SetData(table, 0, MATERIALS * AREAS);
             SetVolume(s);
             SetShares(s);
             Set("PixelOrigin", new Vector2(Within(s.PixelOrigin.X), Within(s.PixelOrigin.Y)));
             Set("WetTexel", new Vector2(s.Scale / s.WorldInfo.Width, s.Scale / s.WorldInfo.Height));
             Bind(8, _wetTable);
+            BindNoise();
             bool drawn = DrawQuad(_wet);
             Unbind(3, 8);
             Unbind(SHARES, SHARES);
@@ -309,15 +457,44 @@ namespace ClassicUO.Renderer.Lighting
             SetVolume(s);
             SetShares(s);
             Set("ArtOrigin", s.PixelOrigin);
+            Set("PixelOrigin", new Vector2(Within(s.PixelOrigin.X), Within(s.PixelOrigin.Y)));
+            Set("Twinkle", s.Twinkle);
             Set("WetTexel", new Vector2(s.Scale / s.WorldInfo.Width, s.Scale / s.WorldInfo.Height));
             _effect.Parameters["SnowDepths"]?.SetValue(depth);
-            Set("WarmPlaces", Array.Exists(warm, w => w.W > 0f) ? 1f : 0f);
+            int places = 0;
+
+            for (int i = 0; i < warm.Length; i++)
+            {
+                places = warm[i].W != 0f ? i + 1 : places;
+            }
+
+            Set("WarmPlaces", places);
+            Set("UseBogs", s.MaySwamp ? 1f : 0f);
             _effect.Parameters["Warm"]?.SetValue(warm);
+            Set("UseRoads", s.Roads != null ? 1f : 0f);
+            Set("RoadOffset", s.RoadOffset);
+            Bind(ROADS, s.Roads);
+            Set("UseLands", s.Lands != null ? 1f : 0f);
+            Bind(LANDS, s.Lands);
+            _device.SamplerStates[LANDS] = SamplerState.LinearClamp;
+            Set("RockClimb", s.RockClimb);
+            Bind(ROCKS, s.Rocks);
+            _device.SamplerStates[ROCKS] = SamplerState.LinearClamp;
+            _device.SamplerStates[ROADS] = SamplerState.LinearClamp;
+            Set("UseJoints", s.Joints != null ? 1f : 0f);
+            Bind(JOINTS, s.Joints);
+            _device.SamplerStates[JOINTS] = SamplerState.LinearClamp;
+            Set("UseDoors", s.Doors != null ? 1f : 0f);
+            Set("DoorOffset", s.DoorOffset);
+            Bind(DOORS, s.Doors);
+            _device.SamplerStates[DOORS] = SamplerState.LinearClamp;
             Bind(0, world);
-            bool drawn = DrawQuad(_snow);
+            BindNoise();
+            bool drawn = DrawQuad(s.Rocks != null ? _snowRocks : _snow);
             _device.Textures[0] = null;
             Unbind(3, 7);
-            Unbind(SHARES, SHARES);
+            _device.Textures[JOINTS] = null;
+            Unbind(SHARES, DOORS);
 
             return drawn;
         }
@@ -338,7 +515,7 @@ namespace ClassicUO.Renderer.Lighting
             Set("UseSunMap", s.SunMap != null ? 1f : 0f);
             Set("SunTexel", 1f / SUN_MAP_SIZE);
             Set("SunSoftness", s.SunSoftness);
-            SetView(s.View);
+            SetView(s.View, s.GridCentre);
 
             SetVolume(s);
             Set("IndoorSky", s.IndoorSky);
@@ -354,8 +531,62 @@ namespace ClassicUO.Renderer.Lighting
             return drawn;
         }
 
+        /// <summary>How much <see cref="WaterLight"/> has room for (Swamp.fxh).</summary>
+        public const int RINGS = 24, PATHS = 64, WADERS = 12;
+
+        // The places in each of a swamp's lists, and the sampler of these (Swamp.fxh).
+        private const int LIST = 64, SWAMP = 5;
+
+        // The samplers of the bands on rivers, of the maps of kinds of water, of rivers, of shores and of waves (Water.fxh).
+        private const int BANDS = 11, KINDS = 12, FLOWS = 13, SHORES = 14, WAVES = 15;
+
+        private void SetWater(in WaterLight w, Texture2D world)
+        {
+            Set("GridCentre", w.GridCentre);
+            Set("WetTexel", new Vector2(w.Scale / world.Width, w.Scale / world.Height));
+            Set("WaterOrigin", w.PixelOrigin);
+            Set("WaterTime", w.Time);
+            Set("UseFountains", w.HasFountains ? 1f : 0f);
+            Set("UseSea", w.Shore != null ? 1f : 0f);
+
+            if (w.Shore == null)
+            {
+                return;
+            }
+
+            Set("WaterStorm", w.Storm);
+            Set("ShoreTiles", w.ShoreTiles);
+            Set("ShoreOffset", w.ShoreOffset);
+
+            if (w.HasSwamp)
+            {
+                Set("Mist", w.Mist);
+                Set("UsePaths", w.HasPaths ? 1f : 0f);
+                w.Paths.AsSpan(0, PATHS).CopyTo(_swampLists);
+                w.Rings.AsSpan(0, RINGS).CopyTo(_swampLists.AsSpan(LIST));
+                w.Waders.AsSpan(0, WADERS).CopyTo(_swampLists.AsSpan(LIST * 2));
+                _swampTable ??= new Texture2D(_device, LIST, 3, false, SurfaceFormat.Vector4);
+                _swampTable.SetData(_swampLists);
+                Bind(SWAMP, _swampTable);
+            }
+
+            Bind(KINDS, w.Kinds);
+            _device.SamplerStates[KINDS] = SamplerState.LinearClamp;
+            Bind(BANDS, w.Bands);
+            _device.SamplerStates[BANDS] = SamplerState.LinearWrap;
+            Bind(FLOWS, w.Flows);
+            _device.SamplerStates[FLOWS] = SamplerState.LinearClamp;
+            Bind(SHORES, w.Shore);
+            _device.SamplerStates[SHORES] = SamplerState.LinearClamp;
+            Bind(WAVES, w.Waves);
+            _device.SamplerStates[WAVES] = SamplerState.LinearWrap;
+        }
+
+        // The sampler of what is in the air (AirSampler).
+        private const int AIR = 4;
+
         /// <summary>Draws the world times its light into the bound target (see RenderTargets.ComposeLit).</summary>
-        internal bool Compose(Texture2D world, Texture2D light, bool highRange, bool addWorld, Texture2D wet, bool gleam, Texture2D snow, Texture2D info, Texture2D normals)
+        internal bool Compose(Texture2D world, Texture2D light, bool highRange, bool addWorld, Texture2D wet, bool gleam, Texture2D snow, Texture2D info, Texture2D normals, in WaterLight? water, Texture2D air = null)
         {
             if (_failed)
             {
@@ -367,17 +598,68 @@ namespace ClassicUO.Renderer.Lighting
             Set("UseWet", wet != null ? 1f : 0f);
             Set("UseGleam", gleam ? 1f : 0f);
             Set("UseSnow", snow != null ? 1f : 0f);
+            Set("UseAir", air != null ? 1f : 0f);
 
+            if (water != null)
+            {
+                SetWater(water.Value, world);
+            }
+
+            bool surfaces = wet != null || water != null;
             Bind(0, world);
             Bind(3, light);
-            Bind(7, wet != null ? normals : null);
+            Bind(7, surfaces ? normals : null);
             Bind(8, wet);
-            Bind(9, wet != null ? info : null);
+            Bind(9, surfaces ? info : null);
             Bind(10, snow);
-            bool drawn = DrawQuad(_composite);
+            Bind(AIR, air);
+
+            if (surfaces)
+            {
+                BindNoise();
+            }
+
+            bool drawn = DrawQuad(_composites[(wet != null ? 1 : 0) + (water != null ? 2 : 0)]);
             _device.Textures[0] = null;
-            _device.Textures[3] = null;
-            Unbind(7, 10);
+            Unbind(3, AIR);
+            Unbind(NOISE, 10);
+            _device.Textures[SWAMP] = null;
+            Unbind(BANDS, FLOWS);
+            Unbind(SHORES, WAVES);
+
+            return drawn;
+        }
+
+        /// <summary>
+        /// Draws the finished picture <paramref name="lit"/> into the bound target, with what stands on stone ground mirrored in the water
+        /// heavy rain leaves on that. <paramref name="wet"/>: as <see cref="DrawWet"/> made it.
+        /// </summary>
+        internal bool DrawMirror(Texture2D lit, Texture2D wet, Texture2D info, Texture2D normals, in MirrorLight m, in OverTop? over = null)
+        {
+            if (_failed)
+            {
+                return false;
+            }
+
+            SetShares(m.Sky);
+            _effect.Parameters["Pools"]?.SetValue(m.Pools);
+            Set("Ripple", new Vector2(Within(m.Time * 1.7f), Within(-m.Time * 2.3f)));
+            Set("PixelOrigin", new Vector2(Within(m.Sky.PixelOrigin.X), Within(m.Sky.PixelOrigin.Y)));
+            Set("WetTexel", new Vector2(m.Sky.Scale / lit.Width, m.Sky.Scale / lit.Height));
+            Bind(0, lit);
+            Bind(7, normals);
+            Bind(8, wet);
+            Bind(9, info);
+            BindNoise();
+            Set("OverScale", over is { } o ? lit.Height / (float)o.World.Height : 1e6f);
+            Bind(12, over?.World);
+            Bind(13, over?.Info);
+            Bind(14, over?.Normals);
+            Bind(15, over?.Light);
+            bool drawn = DrawQuad(_mirror);
+            _device.Textures[0] = null;
+            Unbind(NOISE, 9);
+            Unbind(SHARES, 15);
 
             return drawn;
         }
@@ -449,7 +731,7 @@ namespace ClassicUO.Renderer.Lighting
 
             if (_casterQuads != 0)
             {
-                SetView(view);
+                SetView(view, view.Origin);
                 Set("CasterOrigin", view.Origin);
                 _device.BlendState = BlendState.Opaque;
                 _device.DepthStencilState = DepthStencilState.Default;
@@ -484,6 +766,8 @@ namespace ClassicUO.Renderer.Lighting
             _effect?.Dispose();
             _sunMap?.Dispose();
             _wetTable?.Dispose();
+            _swampTable?.Dispose();
+            _noise?.Dispose();
             _casters?.Dispose();
             _casterIndices?.Dispose();
         }

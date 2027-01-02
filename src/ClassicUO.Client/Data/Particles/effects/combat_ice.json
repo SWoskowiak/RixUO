@@ -1,0 +1,37 @@
+{
+  "description": "Shards of ice, and a glitter.",
+  "duration": 0.3,
+  "emitters": [
+    {
+      "name": "shards",
+      "texture": "chunk",
+      "frames": 4,
+      "frameMode": "random",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [9, 13],
+      "life": [1.2, 2],
+      "spawn": { "radius": [0, 0.15], "z": [-2, 3] },
+      "velocity": { "speed": [0.5, 2], "up": [6, 32], "inherit": 0.8 },
+      "gravity": 120,
+      "size": [0.8, 1.6],
+      "tint": "#b8e0f4",
+      "alphaOverLife": [[0, 1], [0.75, 1], [1, 0]],
+      "collision": { "bounce": 0.4, "friction": 0.3 },
+      "depthBias": 0.6
+    },
+    {
+      "name": "glitter",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [18, 26],
+      "life": [0.25, 0.7],
+      "spawn": { "radius": [0, 0.2], "z": [-3, 4] },
+      "velocity": { "speed": [0.4, 2], "up": [0, 26], "inherit": 0.7 },
+      "gravity": 50,
+      "color": [{ "t": 0, "c": "#ffffff" }, { "t": 0.5, "c": "#a0e0ff" }, { "t": 1, "c": "#4080c000" }],
+      "depthBias": 0.6
+    }
+  ]
+}

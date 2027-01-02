@@ -14,9 +14,21 @@ float PixelSnap;
 
 sampler AtlasSampler : register(s0);
 
+#define LAMP_MAPS
 #include "Occlusion.fxh"
 
+#define VOLUME_SLOT s11
+#define LINK_SLOT s12
+#include "Volume.fxh"
+
+// Added up in an instance's flags (ParticleInstance).
 #define FLAG_DITHER 1.0
+#define FLAG_WEATHER 2.0
+
+// The least share of the sky that is seen from out of doors (LightVolume: one step in it is 0.82), and by the outer wall of a
+// house, under its eaves.
+#define OUTDOORS 0.9
+#define OUTDOORS_WALL 0.75
 
 struct VS_INPUT
 {
@@ -65,7 +77,7 @@ PS_INPUT VertexShaderFunction(VS_INPUT IN)
 	OUT.TexCoord = (IN.UV.xy + IN.Corner * IN.UV.zw) / AtlasSize;
 	OUT.Color = IN.Color;
 	OUT.ArtPixel = local;
-	OUT.Flags = float2(IN.SizeFlags.z, IN.SizeFlags.w);
+	OUT.Flags = float2(IN.SizeFlags.z - FLAG_WEATHER * step(FLAG_WEATHER, IN.SizeFlags.z), IN.SizeFlags.w);
 
 	return OUT;
 }
@@ -134,6 +146,60 @@ PS_EMISSIVE_OUTPUT EmissivePixelShader(PS_INPUT IN)
 	return OUT;
 }
 
+// What is in the air, with rooms in view whose roofs are cut away: what falls from the sky is left out over them, as it is
+// over the black around a cellar.
+struct PS_AIR_INPUT
+{
+	float4 Position : POSITION0;
+	float2 TexCoord : TEXCOORD0;
+	float4 Color    : TEXCOORD1;
+	float2 ArtPixel : TEXCOORD2;
+	float3 Flags    : TEXCOORD3;   // dither, brightness, whether it is weather
+	float2 Screen   : TEXCOORD4;   // where it is on screen, in texture units
+};
+
+PS_AIR_INPUT AirVertexShader(VS_INPUT IN)
+{
+	PS_INPUT o = VertexShaderFunction(IN);
+	PS_AIR_INPUT OUT;
+	OUT.Position = o.Position;
+	OUT.TexCoord = o.TexCoord;
+	OUT.Color = o.Color;
+	OUT.ArtPixel = o.ArtPixel;
+	OUT.Flags = float3(o.Flags, step(FLAG_WEATHER, IN.SizeFlags.z));
+	OUT.Screen = float2(o.Position.x * 0.5 + 0.5, 0.5 - o.Position.y * 0.5);
+
+	return OUT;
+}
+
+PS_EMISSIVE_OUTPUT AirPixelShader(PS_AIR_INPUT IN)
+{
+	float seen = 1.0;
+
+	[branch]
+	if (IN.Flags.z > 0.5)
+	{
+		float4 info = tex2Dlod(WorldInfoSampler, float4(IN.Screen, 0.0, 0.0));
+		float4 surface = tex2Dlod(WorldNormalSampler, float4(IN.Screen, 0.0, 0.0));
+		float3 normal = DecodeNormal(surface);
+		float open = SpreadOn(info.xyz, normal, float2(normal.x + normal.y, normal.y - normal.x) * 0.7071, IsCutTop(surface)).a;
+		seen = info.a > 0.5 && (IsRoof(surface) || open > (IsWallFace(surface) ? OUTDOORS_WALL : OUTDOORS)) ? 1.0 : 0.0;
+	}
+
+	PS_INPUT p;
+	p.Position = float4(0.0, 0.0, 0.0, 0.0);
+	p.TexCoord = IN.TexCoord;
+	p.Color = IN.Color;
+	p.ArtPixel = IN.ArtPixel;
+	p.Flags = IN.Flags.xy;
+
+	PS_EMISSIVE_OUTPUT OUT;
+	OUT.World = float4(0.0, 0.0, 0.0, 0.0);
+	OUT.Emissive = Shade(p) * seen;
+
+	return OUT;
+}
+
 // Effect lights stopped by walls: each light instance also carries its world position.
 struct VS_LIGHT_INPUT
 {
@@ -143,6 +209,9 @@ struct VS_LIGHT_INPUT
 	float4 SizeFlags : TEXCOORD2;
 	float4 Color     : COLOR0;
 	float4 World     : TEXCOORD3;   // light x, y, z in tiles; w its ceiling (Occlusion.fxh Ceiling)
+	float2 Core      : TEXCOORD5;   // of a light drawn with its smaller, brighter pool in it (0 without): how much smaller that is, and its strength
+	float4 Flame     : TEXCOORD4;   // of a flame (0 for other lights) xyz: how its rim wavers, to one side and all round; w: how wide it is, in tiles
+	float4 Map       : TEXCOORD6;   // LampMap
 };
 
 struct PS_LIGHT_INPUT
@@ -154,6 +223,7 @@ struct PS_LIGHT_INPUT
 	float2 Flags     : TEXCOORD3;
 	float4 World     : TEXCOORD4;
 	float3 PixelPos  : TEXCOORD5;
+	float4 Flame     : TEXCOORD6;
 };
 
 PS_LIGHT_INPUT LightVertexShader(VS_LIGHT_INPUT IN)
@@ -174,6 +244,7 @@ PS_LIGHT_INPUT LightVertexShader(VS_LIGHT_INPUT IN)
 	OUT.Flags = o.Flags;
 	OUT.World = IN.World;
 	OUT.PixelPos = o.Position.xyz;
+	OUT.Flame = IN.Flame;
 
 	return OUT;
 }
@@ -188,6 +259,7 @@ float4 LightPixelShader(PS_LIGHT_INPUT IN) : COLOR0
 	p.Flags = IN.Flags;
 
 	// Occlusion before Shade: fxc fails to compile them the other way round (Shade discards).
+	FlameWidth = IN.Flame.w;
 	float lit = Occlusion(IN.World, IN.PixelPos);
 
 	return Shade(p) * lit;
@@ -196,6 +268,11 @@ float4 LightPixelShader(PS_LIGHT_INPUT IN) : COLOR0
 // The same lights read by true distance and by how surfaces face them (WorldShading.fxh). The quad
 // is taller than the sprite: what stands behind a light rises further on screen than it is away.
 #define WORLD_LIGHT_TALL 1.45
+
+// From how far out on a flame's light, as a share of the way, it wavers: the middle is steady. And how much deeper its
+// colour gets out to its rim.
+#define FLAME_STEADY 0.3
+#define FLAME_DEEPENS 0.7
 
 struct PS_WORLD_LIGHT_INPUT
 {
@@ -206,6 +283,9 @@ struct PS_WORLD_LIGHT_INPUT
 	float2 Flags    : TEXCOORD3;
 	float4 World    : TEXCOORD4;
 	float3 PixelPos : TEXCOORD5;
+	float4 Flame    : TEXCOORD6;
+	float2 Core     : TEXCOORD7;
+	float4 Map      : TEXCOORD8;
 };
 
 PS_WORLD_LIGHT_INPUT WorldLightVertexShader(VS_LIGHT_INPUT IN)
@@ -222,30 +302,121 @@ PS_WORLD_LIGHT_INPUT WorldLightVertexShader(VS_LIGHT_INPUT IN)
 	OUT.Flags = float2(IN.SizeFlags.z, IN.SizeFlags.w);
 	OUT.World = IN.World;
 	OUT.PixelPos = OUT.Position.xyz;
+	OUT.Flame = IN.Flame;
+	OUT.Core = IN.Core;
+	OUT.Map = IN.Map;
 
 	return OUT;
+}
+
+// What is dimmer than this is not seen: less than half a step of a colour.
+#define LIGHT_LEAST 0.0015
+
+// The light of one pool, this far out on its sprite (in its pixels).
+float4 Pool(PS_WORLD_LIGHT_INPUT IN, float2 offset, float strength)
+{
+	float3 colour = IN.Color.rgb;
+
+	[branch]
+	if (IN.Flame.w > 0.0)
+	{
+		float2 out2 = offset / IN.Middle.zw;
+		float far = length(out2);
+		offset *= 1.0 + (dot(out2 / max(far, 0.001), IN.Flame.xy) + IN.Flame.z) * smoothstep(FLAME_STEADY, 1.0, far);
+		colour = pow(max(colour, 0.001), 1.0 + FLAME_DEEPENS * saturate(far));
+	}
+
+	float inside = all(abs(offset) < IN.Middle.zw - 0.5) ? 1.0 : 0.0;
+	float4 light = tex2Dlod(AtlasSampler, float4((IN.Middle.xy + offset * inside) / AtlasSize, 0.0, 0.0)) * inside;
+	light.a *= IN.Color.a;
+
+	return float4(light.rgb * colour * strength * light.a, light.a);
 }
 
 float4 WorldLightPixelShader(PS_WORLD_LIGHT_INPUT IN) : COLOR0
 {
 	float facing, gleam;
 	float2 offset = LightOffset(IN.World, IN.PixelPos, facing, gleam) * IN.Scale;
-	float inside = all(abs(offset) < IN.Middle.zw - 0.5) ? 1.0 : 0.0;
-	float lit = facing * inside;
+	FlameWidth = IN.Flame.w;
+	LampMap = IN.Map;
 
-	if (lit > 0.0)
+	float4 light = Pool(IN, offset, IN.Flags.y);
+
+	[branch]
+	if (IN.Core.x > 0.0)
 	{
-		lit *= Occlusion(IN.World, IN.PixelPos);
+		light += Pool(IN, offset * IN.Core.x, IN.Core.y);
 	}
 
-	PS_INPUT p;
-	p.Position = float4(0.0, 0.0, 0.0, 0.0);
-	p.TexCoord = (IN.Middle.xy + offset * inside) / AtlasSize;
-	p.Color = IN.Color;
-	p.ArtPixel = float2(0.0, 0.0);
-	p.Flags = float2(0.0, IN.Flags.y);
+	light *= facing;
 
-	return WithGleam(Shade(p) * lit, gleam);
+	// Only where some of it falls does it matter what stands in between.
+	[branch]
+	if (max(light.r, max(light.g, light.b)) > LIGHT_LEAST)
+	{
+		light *= Occlusion(IN.World, IN.PixelPos);
+	}
+	else
+	{
+		light = 0.0;
+	}
+
+	return WithGleam(light, gleam);
+}
+
+// A lamp's square of the page of maps (LampMapSampler): all it lights is looked at once, in LAMP_LOOKS layers that are added up, LAMP_A_LEVEL
+// for each channel: from five places of a cell at three heights, and from wherever the flame may sway to.
+float4 LampAt;      // where it is, over GridCentre, and how wide its flame is
+float4 LampCells;   // the place of the first cell's corner over GridCentre (xy), tiles a cell, and the height the lowest channel starts at
+float LampSways;    // tiles, to any side
+
+#define LAMP_A_LEVEL 15.0   // LampMaps.A_LEVEL
+
+struct LAMP_QUAD
+{
+	float4 Position : POSITION0;
+	float3 Cell     : TEXCOORD0;   // z: the layer
+};
+
+LAMP_QUAD LampMapVertexShader(float3 corner : POSITION0)
+{
+	LAMP_QUAD OUT;
+	OUT.Position = float4(corner.x * 2.0 - 1.0, 1.0 - corner.y * 2.0, 0.0, 1.0);
+	OUT.Cell = float3(corner.xy * LAMP_CELLS, corner.z);
+
+	return OUT;
+}
+
+// What counts as all or nothing of its light: nobody sees the rest.
+#define LAMP_ALL 0.996
+#define LAMP_NONE 0.004
+
+float4 LampMapPixelShader(LAMP_QUAD IN) : COLOR0
+{
+	float layer = floor(IN.Cell.z + 0.5);
+	float level = floor(layer / LAMP_A_LEVEL), look = layer - level * LAMP_A_LEVEL;
+	float high = floor(look / 5.0), place = look - high * 5.0;
+	float2 side = place > 3.5 ? 0.0 : float2(frac(place * 0.5) > 0.25 ? 1.0 : -1.0, place > 1.5 ? 1.0 : -1.0);
+	FlameWidth = LampAt.w;
+
+	// Each corner is seen from both where the flame sways toward it and where it sways away.
+	float3 from = float3(LampAt.xy + (abs(high - 1.0) > 0.5 ? side : -side) * LampSways, LampAt.z);
+	float3 to = float3(LampCells.xy + (floor(IN.Cell.xy) + 0.5 + side * 0.48) * LampCells.z, LampCells.w + (level + 0.5 + (high - 1.0) * 0.48) * LAMP_LEVEL);
+	float lit = Transmission(from, to);
+
+	// Only where it is all in every layer do they make 1, only where it is nothing in all of them 0.
+	lit = lit > LAMP_ALL ? 1.0 : lit < LAMP_NONE ? 0.0 : 0.5;
+
+	return lit / LAMP_A_LEVEL * (abs(level - float4(0.0, 1.0, 2.0, 3.0)) < 0.5 ? 1.0 : 0.0);
+}
+
+technique LampMapTechnique
+{
+	pass p0
+	{
+		VertexShader = compile vs_3_0 LampMapVertexShader();
+		PixelShader = compile ps_3_0 LampMapPixelShader();
+	}
 }
 
 technique ParticleTechnique
@@ -263,6 +434,15 @@ technique EmissiveTechnique
 	{
 		VertexShader = compile vs_3_0 VertexShaderFunction();
 		PixelShader = compile ps_3_0 EmissivePixelShader();
+	}
+}
+
+technique AirTechnique
+{
+	pass p0
+	{
+		VertexShader = compile vs_3_0 AirVertexShader();
+		PixelShader = compile ps_3_0 AirPixelShader();
 	}
 }
 

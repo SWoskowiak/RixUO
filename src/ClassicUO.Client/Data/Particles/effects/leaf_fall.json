@@ -1,0 +1,22 @@
+{
+  "description": "A leaf that comes loose from a tree, sways down and lies on the ground until whoever walks by stirs it. The game picks the tree, the place in its leaves and the colour (Game/Particles/LeafFall.cs); what is here is how it falls, how long it lies and how easily it is stirred.",
+  "duration": 1,
+  "emitters": [
+    {
+      "name": "leaf",
+      "texture": "leaf",
+      "frames": 6,
+      "blend": "alpha",
+      "burst": [1],
+      "life": [90, 150],
+      "spawn": { "radius": [0, 1], "z": [25, 35] },
+      "velocity": { "speed": [0, 0.3] },
+      "gravity": 14,
+      "drag": 1.6,
+      "flutter": 0.35,
+      "size": [1.2, 1.7],
+      "alphaOverLife": [[0, 1], [0.97, 1], [1, 0]],
+      "collision": { "onGround": "stick", "stirs": 1 }
+    }
+  ]
+}

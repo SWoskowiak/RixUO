@@ -32,6 +32,15 @@ namespace ClassicUO.Game.Biomes
 
         /// <summary>One character per square: a biome's key, or "." for no weather.</summary>
         public List<string> Rows { get; set; }
+
+        /// <summary>Tiles along one side of a square of <see cref="Waters"/>, which can be smaller than the map's. 0 or left out: as large.</summary>
+        public int WaterCell { get; set; }
+
+        /// <summary>
+        /// What the water in each square is, where that is not left to its size: "P" a pond, "L" a lake, "C" a coast, "O" the
+        /// ocean, "0" to "7" a river that flows north, northeast and so on clockwise, "." for none of them. The end of a row can be missing, for none there, and so can the whole of it.
+        /// </summary>
+        public List<string> Waters { get; set; }
     }
 
     internal sealed class BiomeRules

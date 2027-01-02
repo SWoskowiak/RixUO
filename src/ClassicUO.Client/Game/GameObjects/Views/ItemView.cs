@@ -418,6 +418,11 @@ namespace ClassicUO.Game.GameObjects
 
         public override bool CheckMouseSelection()
         {
+            if (IsRemembered)
+            {
+                return false;
+            }
+
             if (!IsCorpse)
             {
                 if (

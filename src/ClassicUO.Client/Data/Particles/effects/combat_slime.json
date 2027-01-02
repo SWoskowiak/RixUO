@@ -1,0 +1,38 @@
+{
+  "description": "Slime, or the sap of a plant: thick gobs that hardly fly and stay where they land a while.",
+  "duration": 0.3,
+  "emitters": [
+    {
+      "name": "gobs",
+      "texture": "px3",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [8, 12],
+      "life": [1.6, 2.8],
+      "spawn": { "radius": [0, 0.15], "z": [-2, 1] },
+      "velocity": { "speed": [0.3, 1.3], "up": [6, 24], "inherit": 0.6 },
+      "gravity": 100,
+      "size": [0.6, 1.3],
+      "tint": "#6fa83a",
+      "color": [{ "t": 0, "c": "#ffffff" }, { "t": 1, "c": "#a0a0a0" }],
+      "alphaOverLife": [[0, 1], [0.75, 1], [1, 0]],
+      "collision": { "onGround": "stick" },
+      "depthBias": 0.6
+    },
+    {
+      "name": "drops",
+      "texture": "px2",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [10, 15],
+      "life": [0.5, 0.9],
+      "spawn": { "radius": [0, 0.1] },
+      "velocity": { "speed": [0.2, 1.6], "up": [4, 28], "inherit": 0.8 },
+      "gravity": 100,
+      "size": [0.5, 1],
+      "tint": "#8cc850",
+      "collision": { "onGround": "stick" },
+      "depthBias": 0.6
+    }
+  ]
+}

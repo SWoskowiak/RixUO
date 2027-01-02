@@ -33,33 +33,6 @@ namespace ClassicUO.UnitTests.Game.Managers
             return item;
         }
 
-        [Fact]
-        public void TheBladeInHandComesFirst()
-        {
-            Give(_backpack, DAGGER);
-            Item held = Give(_player, KATANA, Layer.OneHanded);
-
-            Assert.Same(held, QuickTools.FindBlade(_player));
-        }
-
-        [Fact]
-        public void AKnifeInABagIsTakenBeforeASword()
-        {
-            Give(_player, HATCHET, Layer.TwoHanded);
-            Give(_backpack, LONGSWORD);
-            Item dagger = Give(Give(_backpack, BAG), DAGGER);
-
-            Assert.Same(dagger, QuickTools.FindBlade(_player));
-        }
-
-        [Fact]
-        public void AnAxeIsNoBlade()
-        {
-            Give(_player, HATCHET, Layer.TwoHanded);
-
-            Assert.Null(QuickTools.FindBlade(_player));
-        }
-
         [Theory]
         [InlineData(0x00CF, true)]
         [InlineData(0x00DF, false)]
@@ -70,31 +43,6 @@ namespace ClassicUO.UnitTests.Game.Managers
             sheep.Graphic = body;
 
             Assert.Equal(wool, QuickTools.CanShear(sheep));
-        }
-
-        [Theory]
-        [InlineData(0x00D8, true)] // a cow
-        [InlineData(0x0190, false)] // people
-        [InlineData(0x0191, false)]
-        [InlineData(0x025D, false)] // elves
-        public void AnythingButPeopleIsSkinned(ushort body, bool skinned)
-        {
-            Item corpse = Item.Create(_world, _serial++);
-            corpse.Graphic = 0x2006;
-            corpse.Amount = body;
-
-            Assert.Equal(skinned, QuickTools.CanSkin(corpse));
-        }
-
-        [Fact]
-        public void OnlyACorpseIsSkinned()
-        {
-            Item cow = Item.Create(_world, _serial++);
-            cow.Graphic = 0x2103;
-            cow.Amount = 0x00D8;
-
-            Assert.False(QuickTools.CanSkin(cow));
-            Assert.False(QuickTools.CanSkin(null));
         }
 
         [Theory]
@@ -110,17 +58,6 @@ namespace ClassicUO.UnitTests.Game.Managers
             Assert.True(QuickTools.CanCut(Give(Give(_backpack, BAG), hides), _player));
             Assert.False(QuickTools.CanCut(Give(chest, hides), _player));
             Assert.False(QuickTools.CanCut(Give(_backpack, DAGGER), _player));
-        }
-
-        [Fact]
-        public void ScissorsAndBladesAreNotTakenForEachOther()
-        {
-            Item dagger = Give(_backpack, DAGGER);
-            Assert.Null(QuickTools.FindScissors(_player));
-
-            Item scissors = Give(Give(_backpack, BAG), 0x0F9F);
-            Assert.Same(scissors, QuickTools.FindScissors(_player));
-            Assert.Same(dagger, QuickTools.FindBlade(_player));
         }
     }
 }

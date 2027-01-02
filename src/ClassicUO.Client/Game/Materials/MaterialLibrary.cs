@@ -7,6 +7,7 @@ using System.Text.Json;
 using ClassicUO.Assets;
 using ClassicUO.Game.Lighting;
 using ClassicUO.Game.Particles;
+using ClassicUO.Game.Water;
 using ClassicUO.Renderer;
 using ClassicUO.Utility.Logging;
 
@@ -50,20 +51,42 @@ namespace ClassicUO.Game.Materials
         /// <summary>Stone laid smooth, where it is a floor (<see cref="MaterialRules.IsPaving"/>).</summary>
         public readonly bool Paving;
 
+        /// <summary>A piece of stairs (<see cref="MaterialRules.IsStair"/>).</summary>
+        public readonly bool Stair;
+
         /// <summary>How many tiles around it no snow stays: a fire's (<see cref="MaterialRules.Warmth"/>).</summary>
         public readonly float Warmth;
+
+        /// <summary>No snow stays only on what is over it, not on the ground under it.</summary>
+        public readonly bool WarmsAbove;
 
         /// <summary>How snow lies on it, as far as what it is decides: none on the wood of trees (<see cref="MaterialRules.TreeSnow"/>) and on things with a fire.</summary>
         public readonly SnowHold Snow;
 
+        /// <summary>For a low wall piece on the back half of its tile, the edge it runs along as if it stood in front (<see cref="WallPlacement.BackEdge"/>); None for all else.</summary>
+        public readonly WallEdge Back;
+
+        /// <summary>A statue, with a snow of its own; and which way it looks on screen: 1 right, -1 left, 0 neither.</summary>
+        public readonly bool Statue;
+        public readonly sbyte Looks;
+
+        /// <summary>A piece of a fountain.</summary>
+        public readonly bool Fountain;
+
         /// <summary>A window's opening, in z over its foot (see <see cref="WallPlacement.Opening"/>); both 0 for anything else.</summary>
         public readonly byte Sill, Head;
 
-        public StaticMaterial(TileMaterial material, MaterialSource source, LightBlock block, WallEdge edge, float light, WallEdge artEdge = WallEdge.None, bool stands = false, int sill = 0, int head = 0, bool paving = false, float warmth = 0f, SnowHold snow = SnowHold.Deep, bool post = false)
+        public StaticMaterial(TileMaterial material, MaterialSource source, LightBlock block, WallEdge edge, float light, WallEdge artEdge = WallEdge.None, bool stands = false, int sill = 0, int head = 0, bool paving = false, float warmth = 0f, SnowHold snow = SnowHold.Deep, bool post = false, bool stair = false, bool warmsAbove = false, bool statue = false, int looks = 0, bool fountain = false, WallEdge back = WallEdge.None)
         {
+            Back = back;
+            Statue = statue;
+            Looks = (sbyte)looks;
+            Fountain = fountain;
+            Stair = stair;
             Post = post;
             Snow = snow;
             Warmth = warmth;
+            WarmsAbove = warmsAbove;
             Paving = paving;
             Sill = (byte)sill;
             Head = (byte)head;
@@ -112,6 +135,9 @@ namespace ClassicUO.Game.Materials
         // A window piece at least this tall in tiledata is a storey's wall with a window in it.
         private const int WINDOW_WALL = 16;
 
+        // The tallest pieces of a wall's top, its battlements.
+        internal const int LOW_PIECE = 10;
+
         // Things up to this tall in tiledata may be lying flat. Of a plant's art little need rise over its
         // tile for it to be standing; of other things (furs and spills lap over it) nearly all.
         private const int STANDS_UNDER = 2;
@@ -127,6 +153,7 @@ namespace ClassicUO.Game.Materials
         private Dictionary<ushort, MaterialOverride> _landOverrides = new Dictionary<ushort, MaterialOverride>();
         private readonly StaticMaterial[] _statics = new StaticMaterial[STATICS];
         private readonly bool[] _staticKnown = new bool[STATICS];
+        private readonly Dictionary<ushort, Footing> _footings = new Dictionary<ushort, Footing>();
         private readonly TileMaterial[] _land = new TileMaterial[LANDS];
         private readonly MaterialSource[] _landSource = new MaterialSource[LANDS];
         private readonly bool[] _landPaving = new bool[LANDS];
@@ -222,6 +249,7 @@ namespace ClassicUO.Game.Materials
             _staticOverrides = ParseOverrides(settings.Statics, "statics");
             _landOverrides = ParseOverrides(settings.Land, "land");
             Array.Clear(_staticKnown);
+            _footings.Clear();
             Array.Clear(_landKnown);
             Version++;
         }
@@ -242,6 +270,26 @@ namespace ClassicUO.Game.Materials
             source = _landSource[graphic];
 
             return _land[graphic];
+        }
+
+        private int _allLandKnown = -1;
+
+        /// <summary>
+        /// Works out every land tile now rather than when it is first asked for. Work done beside the game may only ask for land, and after this.
+        /// </summary>
+        public void KnowLand()
+        {
+            if (_allLandKnown == Version)
+            {
+                return;
+            }
+
+            _allLandKnown = Version;
+
+            for (int i = 0; i < LANDS; i++)
+            {
+                Land((ushort)i, out _);
+            }
         }
 
         /// <summary>The land tile's material as the renderer is told it (<see cref="WorldAnchor.Material"/>): paving is told apart.</summary>
@@ -268,6 +316,24 @@ namespace ClassicUO.Game.Materials
             }
 
             return ref _statics[graphic];
+        }
+
+        /// <summary>The ground that a static of stone or wood stands on, for the water that runs past it. None for plants, scenery and anything else.</summary>
+        public Footing FootingOf(ushort graphic)
+        {
+            if (_footings.TryGetValue(graphic, out Footing footing))
+            {
+                return footing;
+            }
+
+            if (Static(graphic).Material is TileMaterial.Stone or TileMaterial.Wood && _data.TryGetStatic(graphic, out string name, out TileFlag flags, out byte height)
+                && (flags & (TileFlag.Background | TileFlag.Foliage)) == 0 && (flags & (TileFlag.Wall | TileFlag.Impassable | TileFlag.Surface)) != 0
+                && name?.Contains("nodraw", StringComparison.OrdinalIgnoreCase) != true && _data.TryGetOpacity(graphic, out bool[] opaque, out int width, out int rows))
+            {
+                footing = Footing.Of(opaque, width, rows, height);
+            }
+
+            return _footings[graphic] = footing;
         }
 
         /// <summary>The name <see cref="Settings"/> give a static in place of its own; null for none.</summary>
@@ -319,6 +385,7 @@ namespace ClassicUO.Game.Materials
             bool wallLike = (flags & (TileFlag.Wall | TileFlag.Door | TileFlag.Window)) != 0;
             WallEdge artEdge = WallEdge.None;
             bool post = false;
+            WallEdge back = WallEdge.None;
 
             if (wallLike || string.Equals(o?.Block, "edge", StringComparison.OrdinalIgnoreCase))
             {
@@ -326,6 +393,7 @@ namespace ClassicUO.Game.Materials
                 {
                     edge = WallPlacement.Classify(opaque, w, h, height);
                     artEdge = WallPlacement.ArtEdge(opaque, w, h, height);
+                    back = height <= LOW_PIECE && material == TileMaterial.Stone && (flags & (TileFlag.Wall | TileFlag.Door | TileFlag.Window)) == TileFlag.Wall ? WallPlacement.BackEdge(opaque, w, h, height) : WallEdge.None;
                     post = (flags & (TileFlag.Wall | TileFlag.Door | TileFlag.Window)) == TileFlag.Wall && WallPlacement.IsPost(opaque, w, h);
                 }
 
@@ -409,10 +477,13 @@ namespace ClassicUO.Game.Materials
                 && _data.TryGetOpacity(graphic, out bool[] art, out int artWidth, out int artHeight)
                 && WallPlacement.Rising(art, artWidth, artHeight) > (material == TileMaterial.Foliage ? PLANT_RISES : THING_RISES);
 
-            float warmth = _rules.Warmth(name, flags, out bool fire);
-            SnowHold snow = fire ? SnowHold.None : _rules.IsTree(name, material) ? MaterialRules.TreeSnow(flags, _data.Greenness(graphic)) : SnowHold.Deep;
+            float warmth = _rules.Warmth(name, flags, out bool fire, out bool above);
+            SnowHold snow = fire || _rules.KeepsNoSnow(graphic, name) ? SnowHold.None : _rules.IsTree(name, material) ? MaterialRules.TreeSnow(flags, _data.Greenness(graphic))
+                : material == TileMaterial.Wood && _rules.KeepsLittleSnow(name) || material == TileMaterial.Metal && _rules.IsStreetLamp(name) ? SnowHold.Little
+                : material == TileMaterial.Stone && _rules.IsStoneFurniture(name) ? SnowHold.Dusting : SnowHold.Deep;
 
-            return new StaticMaterial(material, source, block, edge, light, artEdge, stands, sill, head, _rules.IsPaving(name, material), warmth, snow, post);
+            return new StaticMaterial(material, source, block, edge, light, artEdge, stands, sill, head, _rules.IsPaving(name, material), warmth, snow, post, _rules.IsStair(name, flags), above,
+                _rules.IsStatue(graphic, name, out int looks), looks, material == TileMaterial.Stone && name != null && name.Contains("fountain", StringComparison.OrdinalIgnoreCase), back);
         }
 
         private static Dictionary<ushort, MaterialOverride> ParseOverrides(Dictionary<string, MaterialOverride> entries, string section)

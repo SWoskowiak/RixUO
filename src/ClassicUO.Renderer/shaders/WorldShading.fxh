@@ -45,16 +45,57 @@ bool IsRoof(float4 texel)
 	return texel.b > ROOF - 0.008;
 }
 
+// A piece of stairs: lava's number with a kind of snow lava never has, 57 for those of wood and 59 for stone (WorldAnchor.MadeOf).
+float OffStair(float made)
+{
+	return abs(abs(made - 58.0) - 1.0);
+}
+
+float MadeOf(float4 texel)
+{
+	float whole = floor(texel.b * 255.0 + 0.5);
+
+	return whole - 64.0 * floor(whole / 64.0);
+}
+
+bool IsStair(float4 texel)
+{
+	return OffStair(MadeOf(texel)) < 0.5;
+}
+
 // What it is made of (TileMaterial), 0..15.
 float MaterialOf(float4 texel)
 {
-	return floor(fmod(floor(texel.b * 255.0 + 0.5), 64.0) / 4.0);
+	float made = MadeOf(texel);
+
+	return OffStair(made) < 0.5 ? (61.0 - made) * 0.5 : floor(made / 4.0);
 }
 
 // How snow lies on it (SnowHold): 0 as it falls, 1 a dusting at most, or none where it is soil (the face of a hill), 2 none, 3 on leaves only, or a little at most where it is not a tree (some of a mountain).
+// Stairs, which have a snow of their own, count as having none.
 float SnowHoldOf(float4 texel)
 {
-	return fmod(floor(texel.b * 255.0 + 0.5), 4.0);
+	float made = MadeOf(texel);
+
+	return OffStair(made) < 0.5 ? 2.0 : fmod(made, 4.0);
+}
+
+// A statue: cloth's number with a kind of snow cloth never has (WorldAnchor.STATUE).
+bool IsStatue(float4 texel)
+{
+	return abs(MadeOf(texel) - 39.0) < 0.5;
+}
+
+// A street lamp: metal with the kind of snow mountains have (SnowHold.Little), which no other metal has.
+bool IsStreetLamp(float4 texel)
+{
+	return abs(MadeOf(texel) - 43.0) < 0.5;
+}
+
+// Where someone who is wet shines: of no known material, with a kind of snow nothing else like that has (WorldAnchor.MadeOf).
+bool IsWetBody(float4 texel)
+{
+	return abs(MadeOf(texel) - 3.0) < 0.5;
 }
 
 // Its place in a table with a column for each material.

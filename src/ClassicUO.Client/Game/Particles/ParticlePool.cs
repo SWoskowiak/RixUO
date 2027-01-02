@@ -2,6 +2,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using Microsoft.Xna.Framework;
 
 namespace ClassicUO.Game.Particles
 {
@@ -32,6 +33,9 @@ namespace ClassicUO.Game.Particles
         /// </summary>
         public readonly float[] Cover;
 
+        /// <summary>Multiplies its colour: white for most.</summary>
+        public readonly Color[] Tint;
+
         /// <summary>
         /// Height of the object the particle's effect belongs to (float.MaxValue for none), and how high the
         /// particle goes with it: under that it shows whenever the object does, see ParticleSystem.CutZ.
@@ -59,6 +63,7 @@ namespace ClassicUO.Game.Particles
             Slot = new int[Capacity];
             Flags = new byte[Capacity];
             Cover = new float[Capacity];
+            Tint = new Color[Capacity];
             ObjectZ = new float[Capacity];
             ObjectTop = new float[Capacity];
         }
@@ -79,6 +84,7 @@ namespace ClassicUO.Game.Particles
             Age[i] = 0f;
             Cover[i] = float.MaxValue;
             ObjectZ[i] = float.MaxValue;
+            Tint[i] = Color.White;
 
             return i;
         }
@@ -112,6 +118,7 @@ namespace ClassicUO.Game.Particles
             Slot[i] = Slot[last];
             Flags[i] = Flags[last];
             Cover[i] = Cover[last];
+            Tint[i] = Tint[last];
             ObjectZ[i] = ObjectZ[last];
             ObjectTop[i] = ObjectTop[last];
         }

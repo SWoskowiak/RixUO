@@ -5,7 +5,7 @@ using System;
 
 namespace ClassicUO.Renderer
 {
-    public class RenderTargets
+    public class RenderTargets : IDisposable
     {
         private RenderTarget2D _uiRenderTarget;
         private RenderTarget2D _lightRenderTarget;
@@ -14,10 +14,23 @@ namespace ClassicUO.Renderer
         private RenderTarget2D _worldInfoRenderTarget;
         private RenderTarget2D _worldNormalRenderTarget;
         private RenderTarget2D _litRenderTarget;
+        private RenderTarget2D _airRenderTarget;
         private bool _worldInfoFailed;
         private bool _highRangeFailed;
         private bool _litUsed;
+
+        // The same with what wet stone mirrors: made when first needed, then takes turns with it.
+        private RenderTarget2D _mirrorRenderTarget;
+
+        // What stands over the top of the picture, for that to mirror: colours, positions and normals as the world's.
+        private RenderTarget2D _overRenderTarget, _overInfoRenderTarget, _overNormalRenderTarget;
+        private bool _overUsed;
         private bool _emissiveUsed;
+        private bool _airUsed;
+
+        // The picture that fades out (CutFadeRenderer) and one to make the next in; the one last shown, and whether what glows was put over it.
+        private RenderTarget2D _keptRenderTarget, _nextKeptRenderTarget, _shownRenderTarget;
+        private bool _glowShown;
 
         private Rectangle _gameWindowOnScreen;
         private Rectangle _gameWindowAfterDPI;
@@ -80,8 +93,41 @@ namespace ClassicUO.Renderer
             RestoreWorld(device);
         }
 
+        /// <summary>
+        /// For what is in the air before the world: falling snow and rain, smoke. In a picture of its own, laid over the world once its
+        /// water has moved and snow lies on it (<see cref="ComposeLit"/>), or the waves would bend it with the water behind it. Binds
+        /// (world, air) together, for the world's depth to hide what is behind walls, or with <paramref name="alone"/> only the air.
+        /// False when it is missing; the caller should then draw into the world.
+        /// </summary>
+        public bool BeginAir(GraphicsDevice device, bool alone = false)
+        {
+            if (_worldRenderTarget == null || _airRenderTarget == null)
+            {
+                return false;
+            }
+
+            if (!_airUsed || alone)
+            {
+                device.SetRenderTarget(_airRenderTarget);
+
+                if (!_airUsed)
+                {
+                    device.Clear(ClearOptions.Target, Color.Transparent, 0f, 0);
+                    _airUsed = true;
+                }
+            }
+
+            if (!alone)
+            {
+                device.SetRenderTargets(_airBindings);
+            }
+
+            return true;
+        }
+
+        private readonly RenderTargetBinding[] _airBindings = new RenderTargetBinding[2];
         private readonly RenderTargetBinding[] _worldBindings = new RenderTargetBinding[2];
-        private readonly RenderTargetBinding[] _worldInfoBindings = new RenderTargetBinding[3];
+        private readonly RenderTargetBinding[] _worldInfoBindings = new RenderTargetBinding[3], _overBindings = new RenderTargetBinding[3];
         private bool _worldInfoBound;
 
         /// <summary>
@@ -148,19 +194,78 @@ namespace ClassicUO.Renderer
         /// frame, in place of blending the light map over the world: the world times its light, or
         /// with <paramref name="addWorld"/> times one plus its light. <paramref name="wet"/>: as the rain
         /// has left it (<see cref="WetRenderTarget"/>), with the <paramref name="gleam"/> in the light map's alpha;
-        /// <paramref name="snow"/>: under the snow last drawn (<see cref="BeginSnow"/>).
+        /// <paramref name="snow"/>: under the snow last drawn (<see cref="BeginSnow"/>); <paramref name="water"/>: with its water moving.
+        /// Over all of it goes what is in the air (<see cref="BeginAir"/>), and by <paramref name="fade"/> what is left of the picture
+        /// <see cref="KeepShown"/> kept. <paramref name="mirror"/>: wet stone mirrors what stands behind it.
         /// </summary>
-        public void ComposeLit(GraphicsDevice device, Lighting.WorldLightRenderer renderer, bool addWorld, bool wet = false, bool gleam = false, bool snow = false)
+        public void ComposeLit(GraphicsDevice device, Lighting.WorldLightRenderer renderer, bool addWorld, bool wet = false, bool gleam = false, bool snow = false, in Lighting.WaterLight? water = null, Lighting.CutFadeRenderer fadeBy = null, in Lighting.CutFadeView? fade = null, in Lighting.MirrorLight? mirror = null)
         {
             if (_litRenderTarget == null || _worldRenderTarget == null || _lightRenderTarget == null)
             {
                 return;
             }
 
+            PassTimes.Scope times = PassTimes.Measure(FramePass.Compose);
             device.SetRenderTarget(_litRenderTarget);
-            _litUsed = renderer.Compose(_worldRenderTarget, _lightRenderTarget, IsHighRange, addWorld, wet ? _wetRenderTarget : null, gleam, snow ? _snowRenderTarget : null, _worldInfoRenderTarget, _worldNormalRenderTarget);
+            _litUsed = renderer.Compose(_worldRenderTarget, _lightRenderTarget, IsHighRange, addWorld, wet ? _wetRenderTarget : null, gleam, snow ? _snowRenderTarget : null, _worldInfoRenderTarget, _worldNormalRenderTarget, water, _airUsed ? _airRenderTarget : null);
+            times.Dispose();
+
+            if (_litUsed && wet && mirror != null)
+            {
+                using PassTimes.Scope mirroring = PassTimes.Measure(FramePass.Mirror);
+                EnsureSize(device, ref _mirrorRenderTarget, _litRenderTarget.Width, _litRenderTarget.Height, null, DepthFormat.None);
+                device.SetRenderTarget(_mirrorRenderTarget);
+
+                if (renderer.DrawMirror(_litRenderTarget, _wetRenderTarget, _worldInfoRenderTarget, _worldNormalRenderTarget, mirror.Value,
+                    _overUsed ? new Lighting.OverTop(_overRenderTarget, _overInfoRenderTarget, _overNormalRenderTarget, _lightRenderTarget) : null))
+                {
+                    (_litRenderTarget, _mirrorRenderTarget) = (_mirrorRenderTarget, _litRenderTarget);
+                }
+                else
+                {
+                    _litUsed = false;
+                }
+            }
+
+            if (_litUsed && fade != null && fadeBy != null && IsLike(_keptRenderTarget, _litRenderTarget))
+            {
+                using PassTimes.Scope fading = PassTimes.Measure(FramePass.CutFade);
+
+                // What glows belongs to the picture that comes, under the one that goes.
+                if (_emissiveUsed)
+                {
+                    fadeBy.Glow(_emissiveRenderTarget);
+                    _emissiveUsed = false;
+                }
+
+                fadeBy.Fade(_keptRenderTarget, _worldInfoRenderTarget, _worldNormalRenderTarget, fade.Value);
+            }
+
             device.SetRenderTarget(null);
         }
+
+        /// <summary>
+        /// Before a frame is drawn: keeps the picture last shown, to fade out by <see cref="ComposeLit"/> where <paramref name="view"/> says,
+        /// and where one kept before was <paramref name="stillFading"/>, without the <paramref name="people"/> in it. False when it is not there any more.
+        /// </summary>
+        public bool KeepShown(GraphicsDevice device, Lighting.CutFadeRenderer renderer, in Lighting.CutFadeView view, bool stillFading, Vector4[] people = null)
+        {
+            if (_shownRenderTarget == null || _shownRenderTarget != _litRenderTarget || _worldInfoRenderTarget == null)
+            {
+                return false;
+            }
+
+            using PassTimes.Scope times = PassTimes.Measure(FramePass.CutFade);
+            EnsureSize(device, ref _nextKeptRenderTarget, _litRenderTarget.Width, _litRenderTarget.Height, RenderTargetUsage.PreserveContents, DepthFormat.None, SurfaceFormat.Color);
+            device.SetRenderTarget(_nextKeptRenderTarget);
+            renderer.Keep(_shownRenderTarget, _worldInfoRenderTarget, _worldNormalRenderTarget, _glowShown ? _emissiveRenderTarget : null, stillFading && IsLike(_keptRenderTarget, _litRenderTarget) ? _keptRenderTarget : null, view, people);
+            device.SetRenderTarget(null);
+            (_keptRenderTarget, _nextKeptRenderTarget) = (_nextKeptRenderTarget, _keptRenderTarget);
+
+            return true;
+        }
+
+        private static bool IsLike(RenderTarget2D a, RenderTarget2D b) => a != null && !a.IsDisposed && a.Width == b.Width && a.Height == b.Height;
 
         /// <summary>
         /// Clears and binds the world target, and with it the world-position target when
@@ -202,6 +307,38 @@ namespace ClassicUO.Renderer
             }
         }
 
+        /// <summary>
+        /// Binds targets for what stands right over the top of the world's picture, at least <paramref name="height"/> pixels of it, to be
+        /// mirrored by <see cref="ComposeLit"/>. Gives the height they have, 0 when there are none.
+        /// </summary>
+        public int BeginOverTop(GraphicsDevice device, int height)
+        {
+            if (_worldRenderTarget == null || _worldInfoRenderTarget == null || _worldNormalRenderTarget == null)
+            {
+                return 0;
+            }
+
+            // Zooming in and out makes them only ever larger.
+            int width = _worldRenderTarget.Width;
+            height = Math.Max((height + 63) / 64 * 64, _overRenderTarget is { IsDisposed: false } o ? o.Height : 0);
+            EnsureSize(device, ref _overRenderTarget, width, height, RenderTargetUsage.PreserveContents);
+            EnsureSize(device, ref _overInfoRenderTarget, width, height, RenderTargetUsage.PreserveContents, DepthFormat.None, SurfaceFormat.HalfVector4);
+            EnsureSize(device, ref _overNormalRenderTarget, width, height, RenderTargetUsage.PreserveContents, DepthFormat.None, SurfaceFormat.Color);
+            device.SetRenderTarget(_overInfoRenderTarget);
+            device.Clear(ClearOptions.Target, Vector4.Zero, 0f, 0);
+            device.SetRenderTarget(_overNormalRenderTarget);
+            device.Clear(ClearOptions.Target, Vector4.Zero, 0f, 0);
+            device.SetRenderTarget(_overRenderTarget);
+            device.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Black, 1f, 0);
+            _overBindings[0] = new RenderTargetBinding(_overRenderTarget);
+            _overBindings[1] = new RenderTargetBinding(_overInfoRenderTarget);
+            _overBindings[2] = new RenderTargetBinding(_overNormalRenderTarget);
+            device.SetRenderTargets(_overBindings);
+            _overUsed = true;
+
+            return height;
+        }
+
         /// <summary>Ends the world pass: nothing is bound.</summary>
         public void EndWorld(GraphicsDevice device)
         {
@@ -234,6 +371,14 @@ namespace ClassicUO.Renderer
             {
                 _worldBindings[0] = new RenderTargetBinding(_worldRenderTarget);
                 _worldBindings[1] = new RenderTargetBinding(_emissiveRenderTarget);
+            }
+
+            EnsureSize(graphicsDevice, ref _airRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height, RenderTargetUsage.PreserveContents, DepthFormat.None, SurfaceFormat.Color);
+
+            if (_worldRenderTarget != null && _airRenderTarget != null)
+            {
+                _airBindings[0] = new RenderTargetBinding(_worldRenderTarget);
+                _airBindings[1] = new RenderTargetBinding(_airRenderTarget);
             }
 
             if (!_worldInfoFailed)
@@ -270,13 +415,14 @@ namespace ClassicUO.Renderer
             }
         }
 
+        // It keeps what is in it: a lamp's map may be drawn in between (ParticleRenderer.DrawLampMap).
         private void EnsureLightTarget(GraphicsDevice device)
         {
             if (WantHighRange && !_highRangeFailed)
             {
                 try
                 {
-                    EnsureSize(device, ref _lightRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height, null, null, SurfaceFormat.HalfVector4);
+                    EnsureSize(device, ref _lightRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height, RenderTargetUsage.PreserveContents, null, SurfaceFormat.HalfVector4);
 
                     return;
                 }
@@ -287,7 +433,7 @@ namespace ClassicUO.Renderer
                 }
             }
 
-            EnsureSize(device, ref _lightRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height);
+            EnsureSize(device, ref _lightRenderTarget, _gameWorldSceneAfterDPI.Width, _gameWorldSceneAfterDPI.Height, RenderTargetUsage.PreserveContents);
         }
 
         private static Rectangle ScaleRectangle(Rectangle gameWindowOnScreen, float dpiScale) => new(
@@ -334,6 +480,15 @@ namespace ClassicUO.Renderer
             }
         }
 
+        /// <summary>Lets go of the targets; the background is not theirs.</summary>
+        public void Dispose()
+        {
+            foreach (RenderTarget2D target in new[] { _uiRenderTarget, _lightRenderTarget, _worldRenderTarget, _emissiveRenderTarget, _worldInfoRenderTarget, _worldNormalRenderTarget, _litRenderTarget, _mirrorRenderTarget, _overRenderTarget, _overInfoRenderTarget, _overNormalRenderTarget, _airRenderTarget, _wetRenderTarget, _snowRenderTarget, _keptRenderTarget, _nextKeptRenderTarget })
+            {
+                target?.Dispose();
+            }
+        }
+
         public void InitializeBackground(Texture2D background)
         {
             _background = background ?? throw new ArgumentNullException(nameof(background));
@@ -372,6 +527,11 @@ namespace ClassicUO.Renderer
 
             if (!_litUsed)
             {
+                if (_airUsed)
+                {
+                    batcher.Draw(_airRenderTarget, _gameWorldSceneOnScreen, fullAlphaNoColor, 0f);
+                }
+
                 // draw lights
                 batcher.SetBlendState(_lightsBlendState?.Invoke());
 
@@ -383,7 +543,9 @@ namespace ClassicUO.Renderer
                 );
             }
 
-            _litUsed = false;
+            _shownRenderTarget = _litUsed ? _litRenderTarget : null;
+            _glowShown = _emissiveUsed;
+            _litUsed = _airUsed = _overUsed = false;
 
             // Light-emitting particles go on top of the lit world, so night does not dim them.
             if (_emissiveUsed && _emissiveRenderTarget != null)

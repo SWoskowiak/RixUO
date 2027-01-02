@@ -9,7 +9,7 @@ using Microsoft.Xna.Framework;
 namespace ClassicUO.Game.Particles
 {
     /// <summary>
-    /// The weather picked in the Video options. Stored in the profile as an int. 0 used to be the
+    /// The weather picked in the RixUO Graphics options. Stored in the profile as an int. 0 used to be the
     /// server's: profiles from then get the biomes, the default now, and keep a weather they had fixed.
     /// </summary>
     internal enum WeatherPreview
@@ -83,7 +83,7 @@ namespace ClassicUO.Game.Particles
                 return WeatherPreview.Server;
             }
 
-            return profile.WeatherSystem == 1 ? WeatherPreview.Classic : (WeatherPreview)Math.Clamp(profile.WeatherPreview, 0, (int)WeatherPreview.Server);
+            return profile.RixUOWeatherOn ? (WeatherPreview)Math.Clamp(profile.WeatherPreview, 0, (int)WeatherPreview.Server) : WeatherPreview.Classic;
         }
 
         /// <summary>Effect played by the particle editor's ▶ Play; overrides everything until cleared.</summary>

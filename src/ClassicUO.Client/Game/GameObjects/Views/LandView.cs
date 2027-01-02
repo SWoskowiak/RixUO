@@ -75,7 +75,8 @@ namespace ClassicUO.Game.GameObjects
                         ref NormalLeft,
                         ref NormalBottom,
                         hueVec,
-                        depth + 0.5f
+                        depth + 0.5f,
+                        Rounding
                     );
                 }
                 else
@@ -87,7 +88,7 @@ namespace ClassicUO.Game.GameObjects
                         posY,
                         hueVec,
                         depth,
-                        ProfileManager.CurrentProfile.AnimatedWaterEffect && TileData.IsWet
+                        ProfileManager.CurrentProfile.StretchesWater && TileData.IsWet
                     );
                 }
             }
@@ -100,7 +101,7 @@ namespace ClassicUO.Game.GameObjects
                     var pos = new Vector2(posX, posY);
                     var scale = Vector2.One;
 
-                    if (ProfileManager.CurrentProfile.AnimatedWaterEffect && TileData.IsWet)
+                    if (ProfileManager.CurrentProfile.StretchesWater && TileData.IsWet)
                     {
                         batcher.Draw(
                             artInfo.Texture,
@@ -140,8 +141,10 @@ namespace ClassicUO.Game.GameObjects
         {
             if (IsStretched)
             {
+                UltimaBatcher2D.YOffsets drawn = DrawnOffsets;
+
                 return SelectedObject.IsPointInStretchedLand(
-                    ref YOffsets,
+                    ref drawn,
                     RealScreenPosition.X,
                     RealScreenPosition.Y + (Z << 2)
                 );

@@ -22,6 +22,9 @@ namespace ClassicUO.Game.Biomes
         /// <summary>The painted map is Britannia with the Lost Lands: Felucca and Trammel.</summary>
         private const int LAST_PAINTED_MAP = 1;
 
+        // The corner of the painted maps that holds every dungeon: east of Britannia and north of the Lost Lands.
+        private const int DUNGEONS_X = 5120, DUNGEONS_Y = 2304;
+
         // You stay in an area until you are this many tiles out of it, so walking along a border
         // does not turn the rain on and off.
         private const int BORDER = 4;
@@ -99,6 +102,9 @@ namespace ClassicUO.Game.Biomes
                 Log.Warn($"{FILE_NAME}: {ex.Message}");
             }
         }
+
+        /// <summary>Whether a place is in a dungeon, where there is no sky and no weather of any kind.</summary>
+        public static bool IsUnderground(int map, int x, int y) => map >= 0 && map <= LAST_PAINTED_MAP && x >= DUNGEONS_X && y < DUNGEONS_Y;
 
         /// <summary>The biomes painted on a facet, or null.</summary>
         public BiomeMap On(int map) => map < 0 || map > LAST_PAINTED_MAP ? null : _map;

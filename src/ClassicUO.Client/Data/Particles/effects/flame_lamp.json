@@ -1,12 +1,13 @@
 {
-  "description": "Lanterns and paper lanterns: a steady light in place of the classic one, barely flickering. No halo: the flame is behind glass or paper. The bindings lift the anchor to the flame.",
+  "description": "Lanterns and paper lanterns: a light in place of the classic one, steady in the middle and dancing at its rim like the torches'. No halo: the flame is behind glass or paper. The bindings lift the anchor to the flame.",
   "duration": -1,
   "light": {
     "radius": 2.7,
     "color": "#ffd090",
     "intensity": 0.9,
     "flicker": 0.03,
-    "flickerSpeed": 2,
+    "flickerSpeed": 1,
+    "flame": { "softness": 1, "sway": 0.03, "rim": 0.1, "speed": 2 },
     "fadeIn": 0.3,
     "fadeOut": 0.3,
     "z": 0

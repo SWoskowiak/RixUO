@@ -28,6 +28,9 @@ namespace ClassicUO.Game.GameObjects
         //);
         private ushort _originalGraphic;
 
+        /// <summary>What it looks like in no season in particular.</summary>
+        public ushort OriginalGraphic => _originalGraphic;
+
 
         public string Name => Materials.MaterialLibrary.Instance.NameOf(Graphic) ?? ItemData.Name;
 

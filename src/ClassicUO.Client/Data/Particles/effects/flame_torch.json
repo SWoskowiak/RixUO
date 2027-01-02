@@ -1,12 +1,13 @@
 {
-  "description": "Lit wall torches and torches: lights the room in place of the classic torch light, with a slow, shallow flicker, a soft shimmer round the flame and the odd spark rising off it. The bindings lift the anchor to the flame.",
+  "description": "Lit wall torches and torches: lights the room in place of the classic torch light, steady in the middle and dancing at its rim, with soft shadows that sway a little, a soft shimmer round the flame and the odd spark rising off it. The bindings lift the anchor to the flame.",
   "duration": -1,
   "light": {
-    "radius": 6.2,
-    "color": "#ffb070",
+    "radius": 5.6,
+    "color": "#ffa65c",
     "intensity": 1,
-    "flicker": 0.1,
-    "flickerSpeed": 3,
+    "flicker": 0.04,
+    "flickerSpeed": 1,
+    "flame": { "softness": 1, "sway": 0.03, "rim": 0.1, "speed": 2 },
     "fadeIn": 0.3,
     "fadeOut": 0.3,
     "z": 0

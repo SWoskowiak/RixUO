@@ -1,11 +1,12 @@
 {
-  "description": "Lamp posts: a wide, steady light in place of the classic one, barely flickering. No halo: the flame is behind glass. The bindings lift the anchor to the lamp.",
+  "description": "Lamp posts: a wide light in place of the classic one, the warm golden orange of the lamp's glass, steady in the middle and dancing at its rim like the torches'. No halo: the flame is behind glass. The bindings lift the anchor to the lamp.",
   "duration": -1,
   "light": {
-    "color": "#ffd090",
+    "color": "#f3d181",
     "intensity": 1,
-    "flicker": 0.03,
-    "flickerSpeed": 2,
+    "flicker": 0.04,
+    "flickerSpeed": 1,
+    "flame": { "softness": 1, "sway": 0.03, "rim": 0.1, "speed": 2 },
     "fadeIn": 0.3,
     "fadeOut": 0.3,
     "z": 0,

@@ -7,7 +7,7 @@ namespace ClassicUO.Game
 {
     /// <summary>
     /// Client-side time-of-day preview: maps an hour to a UO light level so the world can be
-    /// viewed at any time of day without the server. Used by the Video options slider.
+    /// viewed at any time of day without the server. Used by the RixUO Graphics options slider.
     /// </summary>
     internal static class TimeOfDayLight
     {

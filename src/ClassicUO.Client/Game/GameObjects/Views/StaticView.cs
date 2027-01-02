@@ -84,7 +84,7 @@ namespace ClassicUO.Game.GameObjects
                     && !isStump
                     && (isTree || ItemData.IsFoliage || StaticFilters.IsRock(graphic)),
                 depth,
-                ProfileManager.CurrentProfile.AnimatedWaterEffect && ItemData.IsWet,
+                ProfileManager.CurrentProfile.StretchesWater && ItemData.IsWet,
                 this
             );
 

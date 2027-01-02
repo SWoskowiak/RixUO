@@ -101,7 +101,7 @@ namespace ClassicUO.Game.Scenes
             ProfileManager.CurrentProfile != null
             && ProfileManager.CurrentProfile.AlternativeLightsOn;
 
-        /// <summary>Whether RixUO's lighting draws the world, rather than ClassicUO's own (Video options).</summary>
+        /// <summary>Whether RixUO's lighting draws the world, rather than ClassicUO's own (RixUO Graphics options).</summary>
         private static bool DynamicLighting => ProfileManager.CurrentProfile == null || ProfileManager.CurrentProfile.DynamicLighting;
 
         /// <summary>How strong the options make the light of sun and moon.</summary>
@@ -139,22 +139,16 @@ namespace ClassicUO.Game.Scenes
             _healthLinesManager = new HealthLinesManager(_world);
 
             ParticleLibrary.Instance.Start(Client.Game.GraphicsDevice);
-            _particleRenderer = new ParticleRenderer(Client.Game.GraphicsDevice);
-
-            try
-            {
-                _shapeLightRenderer = new ShapeLightRenderer(Client.Game.GraphicsDevice);
-            }
-            catch (Exception ex)
-            {
-                Log.Warn($"shape lighting unavailable: {ex.Message}");
-            }
+            WorldRenderers.Make(Client.Game.GraphicsDevice);
+            _particleRenderer = WorldRenderers.Particles;
+            _shapeLightRenderer = WorldRenderers.Shapes;
 
             CreateWorldLight();
 
             ShapeLighting.Instance.Transmission = ShapeTransmission;
             ObjectShadows.Instance.Transmission = ShadowTransmission;
             ObjectShadows.Instance.Covered = (x, y, z) => _world.Map != null && _world.Tiles.HasCover(x, y, z);
+            _world.Particles.LandOver = (x, y, z) => _world.Map == null ? float.MaxValue : LandOver(ParticleSystem.Tile(x), ParticleSystem.Tile(y), z);
             _world.Particles.Indoors = (x, y, z) => _world.Map != null && _world.Tiles.HasCover(ParticleSystem.Tile(x), ParticleSystem.Tile(y), (int)MathF.Floor(z));
             _particleEditorLink = new ParticleEditorLink(ParticleLibrary.Instance);
 
@@ -374,6 +368,7 @@ namespace ClassicUO.Game.Scenes
             _world.Macros.Save();
             _world.Macros.Clear();
             _world.InfoBars.Save();
+            _world.StaticsCache.Leave();
             ProfileManager.UnLoadProfile();
 
             StaticFilters.CleanCaveTextures();
@@ -400,14 +395,13 @@ namespace ClassicUO.Game.Scenes
             Settings.GlobalSettings.IsWindowMaximized = Client.Game.IsWindowMaximized();
             Client.Game.SetWindowBorderless(false);
 
-            _particleRenderer?.Dispose();
             _particleRenderer = null;
-            _shapeLightRenderer?.Dispose();
             _shapeLightRenderer = null;
             ShapeLighting.Instance.Transmission = null;
             ObjectShadows.Instance.Transmission = null;
             ObjectShadows.Instance.Covered = null;
             _world.Particles.Indoors = null;
+            _world.Particles.LandOver = null;
             DisposeLightMap();
 
             base.Unload();
@@ -473,6 +467,14 @@ namespace ClassicUO.Game.Scenes
             );
         }
 
+        /// <summary>The height of the land over a place in a cellar, or float.MaxValue where there is none or it is cut away.</summary>
+        private float LandOver(int x, int y, float z)
+        {
+            float land = _world.Tiles.LandOver(x, y, z);
+
+            return land <= _maxGroundZ ? land : float.MaxValue;
+        }
+
         public void AddLight(GameObject obj, GameObject lightObject, int x, int y)
         {
             if (
@@ -510,7 +512,9 @@ namespace ClassicUO.Game.Scenes
 
             // A floor or roof over the light that is drawn (below _maxZ): it lights only what is
             // under it (see WorldAnchor.Ceiling), so an open patio stays lit seen from outside.
-            int ceiling = int.MaxValue;
+            // One that is not (hidden) keeps it off what is as high outside.
+            float ceiling = WorldAnchor.NO_CEILING;
+            float hidden = float.MaxValue;
 
             int testX = obj.X + 1;
             int testY = obj.Y + 1;
@@ -532,17 +536,35 @@ namespace ClassicUO.Game.Scenes
                         continue;
                     }
 
-                    if (o.Z < _maxZ && o.Z >= z5)
+                    if (o.Z >= z5)
                     {
-                        ceiling = Math.Min(ceiling, o.Z);
+                        if (o.Z < _maxZ)
+                        {
+                            ceiling = Math.Min(ceiling, o.Z);
+                        }
+                        else
+                        {
+                            hidden = Math.Min(hidden, o.Z);
+                        }
                     }
                 }
             }
 
             // ClassicUO draws no light with something over it.
-            if (ceiling != int.MaxValue && !DynamicLighting)
+            if (ceiling != WorldAnchor.NO_CEILING && !DynamicLighting)
             {
                 return;
+            }
+
+            if (ceiling == WorldAnchor.NO_CEILING && DynamicLighting)
+            {
+                ceiling = TileGrid.HiddenCeiling(hidden, FloorUnder(obj.X, obj.Y, obj.Z));
+            }
+
+            // The land over a cellar holds its light in too.
+            if (DynamicLighting && LandOver(obj.X, obj.Y, obj.Z) is var land && land < ceiling)
+            {
+                ceiling = land;
             }
 
             // The light is worked out even when it is not drawn: hidden lights still light windows.
@@ -656,7 +678,7 @@ namespace ClassicUO.Game.Scenes
                 light.TileX = obj.X;
                 light.TileY = obj.Y;
                 light.TileZ = obj.Z;
-                light.Ceiling = ceiling == int.MaxValue ? WorldAnchor.NO_CEILING : ceiling;
+                light.Ceiling = ceiling;
 
                 // Back from draw space to world tiles: x = (X - Y) * 22, ground y = (X + Y) * 22.
                 float absX = x + _offset.X;
@@ -767,6 +789,10 @@ namespace ClassicUO.Game.Scenes
                     // Build chunk mesh if dirty
                     if (chunk.Mesh.IsDirty || chunk.Mesh.IsOutdated)
                     {
+                        // Walls at its edge look for the roofs beyond it (WorldAnchors).
+                        map.GetChunk2(chunkX + 1, chunkY, true);
+                        map.GetChunk2(chunkX, chunkY + 1, true);
+                        map.GetChunk2(chunkX + 1, chunkY + 1, true);
                         chunk.Mesh.Build(chunk, _world, Client.Game.GraphicsDevice);
                     }
 
@@ -1077,13 +1103,22 @@ namespace ClassicUO.Game.Scenes
             Viewport camera_viewport = Camera.GetViewport();
             Matrix matrix = Camera.ViewTransformMatrix;
 
-            PrepareLightsRendering(batcher, renderTargets);
+            using (PassTimes.Measure(FramePass.LightPrepare))
+            {
+                PrepareLightsRendering(batcher, renderTargets);
+            }
+
+            UpdateMaxDrawZ();
+            PrepareCutFade(renderTargets);
             batcher.GraphicsDevice.Viewport = camera_viewport;
 
             DrawWorld(batcher, ref matrix, renderTargets);
+            DrawOverTop(batcher, matrix, renderTargets, camera_viewport);
 
             // After the world: walls stop light by the world positions the world pass wrote.
             DrawLightMap(batcher, ref matrix, renderTargets);
+            _cutFade.End();
+            NotePeople();
 
             batcher.GraphicsDevice.Viewport = r_viewport;
 
@@ -1097,7 +1132,13 @@ namespace ClassicUO.Game.Scenes
             renderTargets.BeginWorld(batcher.GraphicsDevice, _writeWorldInfo);
             SelectedObject.Object = null;
             Profiler.EnterContext(Profiler.ProfilerContext.RENDER_FRAME_WORLD_PREPARE);
-            FillGameObjectList();
+
+            using (PassTimes.Measure(FramePass.InView))
+            {
+                RoundPeaks();
+                WeatherPeople();
+                FillGameObjectList();
+            }
 
             // Items cut under the storey above (see View.CeilingCrop) only while that storey is drawn.
             GameObject.DrawnBelowZ = _maxZ;
@@ -1141,13 +1182,16 @@ namespace ClassicUO.Game.Scenes
 
             Profiler.ExitContext(Profiler.ProfilerContext.RENDER_FRAME_WORLD_PREPARE);
             Profiler.EnterContext(Profiler.ProfilerContext.RENDER_FRAME_WORLD);
+            PassTimes.Scope times = PassTimes.Measure(FramePass.World);
             batcher.SetSampler(SamplerState.PointClamp);
 
             batcher.Begin(null, matrix);
             batcher.SetBrightlight(ProfileManager.CurrentProfile.TerrainShadowsOn * 0.1f);
             batcher.SetRelief(_writeWorldInfo ? _relief : 0f);
-            batcher.SetCutZ(_maxZ >= 127 ? float.MaxValue : _maxZ);
+            batcher.SetCutZ(_maxZ >= 127 ? float.MaxValue : _maxZ, _maxGroundZ >= 127 ? float.MaxValue : _maxGroundZ);
             batcher.SetSnowFades(SnowSettles && _settled.SnowLies && !IsUnderground);
+            batcher.SetSnowRounds(SnowRounding.Amount);
+            batcher.SetWind(Plants.TreeSway.Turn(Time.Ticks), Plants.TreeSway.Wind, Plants.TreeSway.LeavesIn(Plants.TreeSway.Wind));
 
             if (ProfileManager.CurrentProfile.UseCircleOfTransparency
                 && ProfileManager.CurrentProfile.CircleOfTransparencyType != 1) // gradient mode uses CPU alpha, not shader
@@ -1191,10 +1235,17 @@ namespace ClassicUO.Game.Scenes
             if (ShapeLighting.Instance.Active && _shapeLightRenderer != null)
             {
                 batcher.End();
-                // Shading only darkens and lights what is there: world positions stay as they are.
-                renderTargets.WorldOnly(batcher.GraphicsDevice);
-                ShapeLighting.Instance.Draw(_shapeLightRenderer, matrix);
-                renderTargets.RestoreWorld(batcher.GraphicsDevice);
+                times.Dispose();
+
+                using (PassTimes.Measure(FramePass.Shapes))
+                {
+                    // Shading only darkens and lights what is there: world positions stay as they are.
+                    renderTargets.WorldOnly(batcher.GraphicsDevice);
+                    ShapeLighting.Instance.Draw(_shapeLightRenderer, matrix);
+                    renderTargets.RestoreWorld(batcher.GraphicsDevice);
+                }
+
+                times = PassTimes.Measure(FramePass.World);
                 batcher.Begin(null, matrix);
             }
 
@@ -1203,10 +1254,24 @@ namespace ClassicUO.Game.Scenes
             if (_world.Particles.ParticleCount > 0 && _particleRenderer != null)
             {
                 batcher.End();
+                times.Dispose();
                 // Particles write no world position, so the walls behind smoke still count.
                 renderTargets.WorldOnly(batcher.GraphicsDevice);
                 DrawParticles(ref matrix, renderTargets);
                 renderTargets.RestoreWorld(batcher.GraphicsDevice);
+                times = PassTimes.Measure(FramePass.World);
+                batcher.Begin(null, matrix);
+            }
+
+            // Over the world too, for its water not to bend them.
+            bool over = _compose && (_world.Weather.CurrentWeather != null || _isSelectionActive);
+
+            if (over)
+            {
+                batcher.End();
+                Viewport viewport = batcher.GraphicsDevice.Viewport; // re-binding targets resets it
+                renderTargets.BeginAir(batcher.GraphicsDevice, alone: true);
+                batcher.GraphicsDevice.Viewport = viewport;
                 batcher.Begin(null, matrix);
             }
 
@@ -1220,11 +1285,42 @@ namespace ClassicUO.Game.Scenes
             batcher.SetCircleOfTransparencyRadius(0f);
             batcher.SetRelief(0f);
             batcher.End();
+            times.Dispose();
 
             int flushes = batcher.FlushesDone;
             int switches = batcher.TextureSwitches;
             renderTargets.EndWorld(batcher.GraphicsDevice);
             Profiler.ExitContext(Profiler.ProfilerContext.RENDER_FRAME_WORLD);
+        }
+
+        /// <summary>
+        /// Buildings that stand over the top of the view, when wet stone mirrors what is behind it: a street by the top of the
+        /// screen shows a wall that is not in the picture itself.
+        /// </summary>
+        private void DrawOverTop(UltimaBatcher2D batcher, Matrix matrix, RenderTargets renderTargets, Viewport view)
+        {
+            if (!_mirrored || !_writeWorldInfo || !_drawSky)
+            {
+                return;
+            }
+
+            using PassTimes.Scope times = PassTimes.Measure(FramePass.Mirror);
+            int height = renderTargets.BeginOverTop(batcher.GraphicsDevice, (int)MathF.Ceiling(OVER_TOP * matrix.M22));
+
+            if (height > 0)
+            {
+                batcher.GraphicsDevice.Viewport = new Viewport(0, 0, view.Width, height);
+                batcher.SetSampler(SamplerState.PointClamp);
+                batcher.Begin(null, matrix * Matrix.CreateTranslation(0f, height, 0f));
+                batcher.SetStencil(DepthStencilState.Default);
+                _renderLists.DrawOverTop(batcher, _visibleChunks, _offset.X, _offset.Y, _minPixel.Y);
+                batcher.SetSampler(null);
+                batcher.SetStencil(null);
+                batcher.End();
+                batcher.GraphicsDevice.SetRenderTarget(null);
+            }
+
+            batcher.GraphicsDevice.Viewport = view;
         }
 
         private void InitializeRenderTargets(RenderTargets renderTargets, bool daylightGlow)
@@ -1248,8 +1344,8 @@ namespace ClassicUO.Game.Scenes
         {
             const int MARGIN = 48; // wind carries drops in from just outside the view
 
-            // Roofs and upper floors hidden while indoors: particles above them are removed.
-            _world.ParticleTerrain.SetHiddenSurfaces(_maxZ, _noDrawRoofs);
+            // Roofs and upper floors hidden while indoors, and the land over a cellar: particles above them are removed.
+            _world.ParticleTerrain.SetHiddenSurfaces(_maxZ, _noDrawRoofs, _maxGroundZ);
             _world.Particles.SetCutZ(_maxZ >= 127 ? float.MaxValue : _maxZ);
 
             Point topLeft = Camera.ScreenToWorld(Point.Zero);
@@ -1277,20 +1373,36 @@ namespace ClassicUO.Game.Scenes
                 return;
             }
 
+            PassTimes.Scope times = PassTimes.Measure(FramePass.Air);
             _world.Particles.BuildInstances(out ReadOnlySpan<ParticleInstance> additive, out ReadOnlySpan<ParticleInstance> alpha);
 
             Matrix transform = _particleRenderer.BuildTransform(matrix, _offset.X, _offset.Y);
 
             // Test against the world's depth but do not write, so particles never hide each other.
-            _particleRenderer.Draw(library.Atlas, alpha, transform, ParticleBlend.Alpha, DepthStencilState.DepthRead, library.Config.PixelSnap);
+            // Smoke, rain and falling snow go over the world once its water has moved, or the waves would bend them too. They
+            // are lit like everything else.
+            GraphicsDevice device = Client.Game.GraphicsDevice;
+            Viewport viewport = device.Viewport; // re-binding targets resets it
+
+            if (_compose && !alpha.IsEmpty && renderTargets.BeginAir(device))
+            {
+                device.Viewport = viewport;
+                _particleRenderer.DrawAir(library.Atlas, alpha, transform, DepthStencilState.DepthRead, library.Config.PixelSnap, OpenToSky(renderTargets));
+                renderTargets.WorldOnly(device);
+                device.Viewport = viewport;
+            }
+            else
+            {
+                _particleRenderer.Draw(library.Atlas, alpha, transform, ParticleBlend.Alpha, DepthStencilState.DepthRead, library.Config.PixelSnap);
+            }
+
+            times.Dispose();
 
             // Additive particles give off light, so they go to the emissive target, which is
             // added after the light map: otherwise night darkness would dim fire like a wall.
-            // Smoke (alpha) stays in the world target and is lit like everything else.
             if (!additive.IsEmpty)
             {
-                GraphicsDevice device = Client.Game.GraphicsDevice;
-                Viewport viewport = device.Viewport; // re-binding targets resets it
+                using PassTimes.Scope fire = PassTimes.Measure(FramePass.Fire);
 
                 if (renderTargets.BeginEmissive(device))
                 {
@@ -1581,7 +1693,7 @@ namespace ClassicUO.Game.Scenes
             // whether it is indoors (it then also fills its room, see DrawDarkLights).
             public float OriginX, OriginY, Strength;
             public bool Indoors;
-            // The floor or roof over the light that is drawn, WorldAnchor.NO_CEILING for none.
+            // The floor or roof over the light, WorldAnchor.NO_CEILING for none (TileGrid.HiddenCeiling if it is not drawn).
             public float Ceiling;
             public int DrawX,
                 DrawY;

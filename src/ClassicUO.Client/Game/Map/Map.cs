@@ -146,6 +146,44 @@ namespace ClassicUO.Game.Map
             return true;
         }
 
+        /// <summary>
+        /// Adds the statics of a block of 8 by 8 tiles as the map file has them, loaded or not, to <paramref name="into"/>.
+        /// </summary>
+        public void AddStatics(int blockX, int blockY, List<Materials.RoadMap.Piece> into)
+        {
+            if (blockX < 0 || blockY < 0)
+            {
+                return;
+            }
+
+            ref var blockIndex = ref GetIndex(blockX, blockY);
+
+            if (!blockIndex.IsValid() || blockIndex.StaticAddress == 0 || blockIndex.StaticCount == 0)
+            {
+                return;
+            }
+
+            int count = (int)blockIndex.StaticCount;
+            StaticsBlock[] buffer = System.Buffers.ArrayPool<StaticsBlock>.Shared.Rent(count);
+            Span<StaticsBlock> statics = buffer.AsSpan(0, count);
+            blockIndex.StaticFile.Seek((long)blockIndex.StaticAddress, System.IO.SeekOrigin.Begin);
+            blockIndex.StaticFile.Read(System.Runtime.InteropServices.MemoryMarshal.AsBytes(statics));
+            AddPieces(statics, Client.Game.UO.FileManager.TileData.StaticData, into);
+            System.Buffers.ArrayPool<StaticsBlock>.Shared.Return(buffer);
+        }
+
+        /// <summary>Adds those statics of a block that are something.</summary>
+        internal static void AddPieces(ReadOnlySpan<StaticsBlock> statics, StaticTiles[] data, List<Materials.RoadMap.Piece> into)
+        {
+            foreach (ref readonly StaticsBlock s in statics)
+            {
+                if (s.Color != 0 && s.Color < data.Length && s.X < 8 && s.Y < 8)
+                {
+                    into.Add(new Materials.RoadMap.Piece(s.X, s.Y, s.Z, s.Color, data[s.Color].IsRoof || data[s.Color].IsSurface, data[s.Color].IsWall && data[s.Color].Height >= 15));
+                }
+            }
+        }
+
         public void GetMapZ(int x, int y, out sbyte groundZ, out sbyte staticZ)
         {
             Chunk chunk = GetChunk(x, y);

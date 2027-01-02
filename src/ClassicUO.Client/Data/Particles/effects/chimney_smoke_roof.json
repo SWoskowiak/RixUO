@@ -1,0 +1,42 @@
+{
+  "description": "Smoke out of the chimneys on the roofs of buildings (graphics 0x08D2, 0x08D5, 0x08D8 and 0x08DD): chimney_smoke, but fuller. More and larger puffs that rise higher, with a soft body of haze in them that widens as it drifts off.",
+  "duration": -1,
+  "emitters": [
+    {
+      "name": "haze",
+      "texture": "soft8",
+      "blend": "alpha",
+      "fade": "smooth",
+      "rate": 5,
+      "life": [2.4, 4.5],
+      "spawn": { "radius": [0, 0.2], "z": [0, 1.5] },
+      "velocity": { "speed": [0.3, 0.45], "angle": [300, 320], "up": [2.5, 4.5] },
+      "turbulence": 0.15,
+      "size": [1.3, 1.9],
+      "sizeOverLife": [[0, 0.5], [0.4, 1.3], [1, 2.3]],
+      "color": [
+        { "t": 0, "c": "#6e6862a0" },
+        { "t": 1, "c": "#9a948c00" }
+      ],
+      "alphaOverLife": [[0, 0], [0.2, 1], [0.6, 0.7], [1, 0]]
+    },
+    {
+      "name": "smoke",
+      "texture": "px1",
+      "blend": "alpha",
+      "fade": "smooth",
+      "rate": 50,
+      "life": [1.6, 5.5],
+      "spawn": { "radius": [0, 0.35], "z": [0, 0.5] },
+      "velocity": { "speed": [0.45, 0.6], "angle": [300, 320], "up": [1.5, 4] },
+      "turbulence": 0.35,
+      "color": [
+        { "t": 0, "c": "#2f2924f0" },
+        { "t": 1, "c": "#9a948c00" }
+      ],
+      "alphaOverLife": [[0, 0], [0.15, 1], [0.6, 0.7], [1, 0]],
+      "size": [6, 12],
+      "sizeOverLife": [[0, 0.008], [1, 1.5]]
+    }
+  ]
+}

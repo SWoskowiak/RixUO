@@ -38,6 +38,49 @@ namespace ClassicUO.Game.GameObjects
         public ushort OriginalGraphic;
         public UltimaBatcher2D.YOffsets YOffsets;
 
+        /// <summary>How deep snow rounds off each corner (<see cref="SnowRounding.Pack"/>): top, right, left and bottom; 0 for not at all.</summary>
+        public Vector4 Rounding;
+
+        /// <summary>How many pixels up or down a corner of it is drawn from where it is, at most, with the snow there is.</summary>
+        public int RoundedBy
+        {
+            get
+            {
+                if (SnowRounding.Amount <= 0f || Rounding == Vector4.Zero)
+                {
+                    return 0;
+                }
+
+                float most = Math.Max(
+                    Math.Max(Math.Abs(SnowRounding.Rises(Rounding.X)), Math.Abs(SnowRounding.Rises(Rounding.Y))),
+                    Math.Max(Math.Abs(SnowRounding.Rises(Rounding.Z)), Math.Abs(SnowRounding.Rises(Rounding.W)))
+                );
+
+                return (int)MathF.Ceiling(most * SnowRounding.Amount * 4f);
+            }
+        }
+
+        /// <summary>Its corners as they are drawn now, with the snow there is.</summary>
+        public UltimaBatcher2D.YOffsets DrawnOffsets
+        {
+            get
+            {
+                UltimaBatcher2D.YOffsets drawn = YOffsets;
+
+                if (SnowRounding.Amount > 0f && Rounding != Vector4.Zero)
+                {
+                    drawn.Top += Rise(Rounding.X);
+                    drawn.Right += Rise(Rounding.Y);
+                    drawn.Left += Rise(Rounding.Z);
+                    drawn.Bottom += Rise(Rounding.W);
+                }
+
+                return drawn;
+
+                static int Rise(float pack) => (int)MathF.Round(SnowRounding.Rises(pack) * SnowRounding.Amount * 4f);
+            }
+        }
+
         private SnowHold _snow;
         private int _snowVersion = -1;
 

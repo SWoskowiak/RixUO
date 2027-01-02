@@ -1,0 +1,54 @@
+{
+  "description": "Torn air: lines of wind that run on with the blow and curl up, and some haze.",
+  "duration": 0.3,
+  "emitters": [
+    {
+      "name": "gusts",
+      "texture": "gust",
+      "frames": 4,
+      "blend": "alpha",
+      "fade": "smooth",
+      "burst": [8, 11],
+      "life": [0.35, 0.65],
+      "spawn": { "radius": [0, 0.8], "z": [-10, 10] },
+      "velocity": { "speed": [0, 0.5], "inherit": 1.6 },
+      "rotation": [-25, 25],
+      "along": true,
+      "size": [1.3, 2.2],
+      "tint": "#f4f8fc",
+      "depthBias": 0.6
+    },
+    {
+      "name": "curls",
+      "texture": "gust",
+      "frames": 4,
+      "blend": "alpha",
+      "fade": "smooth",
+      "burst": [4, 6],
+      "delay": 0.08,
+      "life": [0.35, 0.6],
+      "spawn": { "radius": [0.2, 0.7], "z": [-8, 10] },
+      "velocity": { "speed": [0.8, 2], "up": [0, 10] },
+      "along": true,
+      "size": [1, 1.6],
+      "tint": "#f2f6fa",
+      "color": [{ "t": 0, "c": "#ffffffc0" }, { "t": 1, "c": "#ffffff80" }],
+      "depthBias": 0.6
+    },
+    {
+      "name": "haze",
+      "texture": "soft16",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [3, 4],
+      "life": [0.3, 0.5],
+      "spawn": { "radius": [0, 0.2], "z": [-3, 3] },
+      "velocity": { "speed": [0, 0.3], "inherit": 0.7 },
+      "size": [1, 1.6],
+      "sizeOverLife": [[0, 0.6], [1, 1.5]],
+      "tint": "#c8d2da",
+      "color": [{ "t": 0, "c": "#ffffff90" }, { "t": 1, "c": "#ffffff00" }],
+      "depthBias": 0.6
+    }
+  ]
+}

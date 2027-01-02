@@ -1,4 +1,4 @@
-import { KINDS, NO_BIOME, type BiomeDoc } from '../types';
+import { KINDS, NO_BIOME, NO_WATER, WATERS, WAYS, type BiomeDoc } from '../types';
 
 /** JSON with short objects on one line, so the map stays readable as rows of text. */
 export function format(value: unknown, indent = ''): string {
@@ -29,7 +29,13 @@ export function format(value: unknown, indent = ''): string {
   return `${list ? '[' : '{'}\n${body}\n${indent}${list ? ']' : '}'}`;
 }
 
-export const toText = (doc: BiomeDoc) => format(doc) + '\n';
+/** The file's text. Small squares of water make long rows: what is not painted at their ends is left out. */
+export function toText(doc: BiomeDoc): string {
+  const { waters, waterCell } = doc.map;
+  const short = waters && waterCell ? { ...doc, map: { ...doc.map, waters: waters.map((r) => r.replace(/\.+$/, '')) } } : doc;
+
+  return format(short) + '\n';
+}
 
 /** Reads the file; throws an Error that says what is wrong with it. */
 export function parse(text: string): BiomeDoc {
@@ -57,11 +63,36 @@ export function parse(text: string): BiomeDoc {
 
   number(doc.rollMinutes, 0.25, 60, '"rollMinutes"');
 
-  const { width, height, rows } = doc.map;
+  const { width, height, rows, waters } = doc.map;
   number(doc.map.cell, 1, 1024, '"cell"');
 
   if (rows.length !== height || rows.some((r) => typeof r !== 'string' || r.length !== width)) {
     fail(`the map must have ${height} rows of ${width} characters`);
+  }
+
+  if (waters !== undefined) {
+    const letters = [NO_WATER, ...WATERS.map((w) => w.key), ...WAYS.map((w) => w.key)] as string[];
+
+    const side = doc.map.waterCell ?? doc.map.cell;
+
+    if (!Number.isInteger(side) || side < 1 || doc.map.cell % side) {
+      fail(`"waterCell" must go into the map's "cell", ${doc.map.cell}, a whole number of times`);
+    }
+
+    const wide = (width * doc.map.cell) / side;
+    const high = (height * doc.map.cell) / side;
+
+    if (!Array.isArray(waters) || waters.length !== high || waters.some((r) => typeof r !== 'string' || r.length > wide)) {
+      fail(`"waters" must have ${high} rows of up to ${wide} characters`);
+    }
+
+    const strange = waters.join('').split('').find((c) => !letters.includes(c));
+
+    if (strange) {
+      fail(`"waters" uses "${strange}", which is none of "${letters.join('')}"`);
+    }
+
+    doc.map.waters = waters.map((r) => r.padEnd(wide, NO_WATER));
   }
 
   const ids = new Set<string>();

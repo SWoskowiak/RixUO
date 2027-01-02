@@ -11,7 +11,7 @@ namespace ClassicUO.Game.Materials
         Other,
         Mountain,
 
-        /// <summary>Half rock, half something else: where a mountain ends, if there is rock beside it.</summary>
+        /// <summary>Half rock, half something else: where a mountain ends.</summary>
         MountainEdge,
 
         /// <summary>The mouth of a cave or dungeon: a black hole, or rock round one.</summary>
@@ -19,9 +19,9 @@ namespace ClassicUO.Game.Materials
     }
 
     /// <summary>
-    /// Where only a little snow lies on mountains, and none on the mouths of caves: at their foot, where people mine and have to tell one
-    /// piece of rock from the next, and where they are very steep. None lies on the faces of banks and dunes, or the edges
-    /// of the land are lost under it.
+    /// How snow lies on the land: on mountains by how high up they are (<see cref="RockMap"/>), with little at their foot, where people
+    /// mine and have to tell one piece of rock from the next. None lies on the mouths of caves, and none on the faces of banks
+    /// and dunes, or the edges of the land are lost under it.
     /// </summary>
     internal static class MountainSnow
     {
@@ -45,33 +45,7 @@ namespace ClassicUO.Game.Materials
                 return OnHill(x, y, z, graphic, land, library);
             }
 
-            if (kind == LandKind.Opening)
-            {
-                return SnowHold.None;
-            }
-
-            MaterialRules rules = library.Rules;
-            bool edge = kind == LandKind.MountainEdge;
-            int reach = edge ? Math.Min(rules.MountainFoot, 1) : rules.MountainFoot;
-
-            for (int dy = -reach; dy <= reach; dy++)
-            {
-                for (int dx = -reach; dx <= reach; dx++)
-                {
-                    // An edge looks for rock, rock for where it ends.
-                    if (land(x + dx, y + dy, out ushort other, out _) && library.KindOfLand(other) == LandKind.Mountain == edge)
-                    {
-                        return SnowHold.Little;
-                    }
-                }
-            }
-
-            if (edge)
-            {
-                return OnHill(x, y, z, graphic, land, library);
-            }
-
-            return Steepness(x, y, z, land) >= rules.MountainSteep ? SnowHold.Little : SnowHold.Deep;
+            return kind == LandKind.Opening ? SnowHold.None : SnowHold.Little;
         }
 
         private static SnowHold OnHill(int x, int y, sbyte z, ushort graphic, LandAt land, MaterialLibrary library)
@@ -85,7 +59,7 @@ namespace ClassicUO.Game.Materials
         }
 
         /// <summary>How steep a tile is at its steepest corner, in degrees.</summary>
-        private static double Steepness(int x, int y, sbyte top, LandAt land)
+        internal static double Steepness(int x, int y, sbyte top, LandAt land)
         {
             if (!land(x + 1, y, out _, out sbyte right) || !land(x, y + 1, out _, out sbyte left) || !land(x + 1, y + 1, out _, out sbyte bottom))
             {

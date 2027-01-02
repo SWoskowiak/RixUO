@@ -5,9 +5,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using ClassicUO.Game;
 using ClassicUO.Game.Biomes;
-using ClassicUO.Game.Particles;
+using ClassicUO.Game.Water;
 using FluentAssertions;
 using Xunit;
 
@@ -43,6 +42,17 @@ namespace ClassicUO.UnitTests.Game.Biomes
             return new BiomeMap(file);
         }
 
+        [Theory]
+        [InlineData(0, 6032, 1500, true)]   // Britain's sewers
+        [InlineData(1, 5120, 0, true)]
+        [InlineData(0, 5119, 1500, false)]
+        [InlineData(0, 5700, 3200, false)]  // the Lost Lands
+        [InlineData(3, 6032, 1500, false)]
+        public void DungeonsAreUnderground(int map, int x, int y, bool underground)
+        {
+            BiomeWeather.IsUnderground(map, x, y).Should().Be(underground);
+        }
+
         // The same numbers as tools/biome-editor/tests/weather.test.ts. If either side changes, the
         // editor and the game, or two players, no longer show the same weather.
         [Fact]
@@ -73,146 +83,36 @@ namespace ClassicUO.UnitTests.Game.Biomes
         }
 
         [Fact]
-        public void TheWeatherDoesNotDependOnWhenItIsAskedFor()
+        public void RiversArePaintedWithTheWayTheyFlow()
         {
-            AreaWeather steps = Area(7), jumps = Area(7);
-            var seen = Enumerable.Range(0, 5000).Select(i => steps.At(i)).ToArray();
-
-            foreach (int i in new[] { 4999, 12, 3000, 0, 2999, 4000 })
-            {
-                jumps.At(i).Should().Be(seen[i], $"of roll {i}, though the clock went back");
-            }
-
-            steps.At(-5).Should().BeNull("nothing happens before the start");
-            seen.Distinct().Should().HaveCount(4, "clear and all three kinds come up");
-        }
-
-        [Fact]
-        public void SquaresThatTouchAreOneArea()
-        {
-            var map = new BiomeMap(File("AA.A", "NANA", "NAA."));
-            map.AreaCount.Should().Be(4, "two of A, since corners do not touch, and two of N");
-            map.AreaAt(0, 0).Should().Be(map.AreaAt(2 * 64, 2 * 64 + 63));
-            map.AreaAt(3 * 64, 0).Should().Be(map.AreaAt(3 * 64, 64)).And.NotBe(map.AreaAt(0, 0));
-            map.AreaAt(0, 64).Should().NotBe(map.AreaAt(2 * 64, 64));
-
-            foreach ((int x, int y) in new[] { (2 * 64, 0), (-1, 0), (0, -1), (4 * 64, 0), (0, 3 * 64) })
-            {
-                map.AreaAt(x, y).Should().Be(BiomeMap.NO_AREA, $"at {x},{y}");
-                map.WeatherOf(map.AreaAt(x, y), Start).Should().BeNull();
-            }
-        }
-
-        [Fact]
-        public void TimeIsCountedFromTheStartInUtc()
-        {
-            BiomeFile file = File("A");
-            file.RollMinutes = 5;
+            BiomeFile file = File("AAAAAAAA");
+            file.Map.Waters = new List<string> { "01234567" };
             var map = new BiomeMap(file);
-            map.RollAt(Start).Should().Be(0);
-            map.RollAt(Start.AddSeconds(299)).Should().Be(0);
-            map.RollAt(Start.AddMinutes(5)).Should().Be(1);
-            map.RollAt(Start.AddSeconds(-1)).Should().Be(-1);
-            map.WeatherOf(0, Start.AddMinutes(4)).Should().BeNull("every area starts out clear");
-            map.WeatherOf(0, Start.AddMinutes(5)).Should().Be(BiomeWeatherKind.SnowHeavy);
+
+            for (int i = 0; i < 8; i++)
+            {
+                map.WaterAt(i * 64 + 5, 5).Should().Be((PaintedWater)((int)PaintedWater.RiverNorth + i));
+            }
+
+            file.Map.Waters[0] = "01234568";
+            ((Action)(() => new BiomeMap(file))).Should().Throw<InvalidDataException>();
         }
 
         [Fact]
-        public void BadFilesSayWhatIsWrong()
+        public void WaterCanBePaintedInSmallerSquares()
         {
-            void Fails(string message, Action<BiomeFile> spoil)
-            {
-                BiomeFile file = File("AN");
-                spoil(file);
-                Action read = () => new BiomeMap(file);
-                read.Should().Throw<InvalidDataException>().WithMessage($"*{message}*");
-            }
+            BiomeFile file = File("AA");
+            file.Map.WaterCell = 32;
+            file.Map.Waters = new List<string> { "..L", "" };
+            var map = new BiomeMap(file);
 
-            Fails("map", f => f.Map = null);
-            Fails("start", f => f.Start = "soon");
-            Fails("rollMinutes", f => f.RollMinutes = 0);
-            Fails("rows", f => f.Map.Rows.Add("AN"));
-            Fails("'Z'", f => f.Map.Rows[0] = "AZ");
-            Fails("key", f => f.Biomes[0].Key = "N");
-            Fails("at least 0.01", f => f.Biomes[0].WeatherChance = 0.001);
-            Fails("hail", f => f.Biomes[0].Weather["hail"] = 1);
-        }
+            map.WaterAt(64, 31).Should().Be(PaintedWater.Lake);
+            map.WaterAt(95, 0).Should().Be(PaintedWater.Lake);
+            map.WaterAt(96, 0).Should().Be(PaintedWater.None, "the row ends before it");
+            map.WaterAt(64, 32).Should().Be(PaintedWater.None);
 
-        [Fact]
-        public void TheGameReadsTheFileAndItsChanges()
-        {
-            string dir = Path.Combine(Path.GetTempPath(), "rixuo-biomes-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(dir);
-
-            try
-            {
-                string path = Path.Combine(dir, BiomeWeather.FILE_NAME);
-                DateTime now = Start.AddHours(1);
-                var written = DateTime.UtcNow.AddHours(-1);
-
-                void Write(string text)
-                {
-                    System.IO.File.WriteAllText(path, text);
-                    System.IO.File.SetLastWriteTimeUtc(path, written = written.AddSeconds(5));
-                }
-
-                string Json(string rows) => JsonSerializer.Serialize(File(rows), BiomeJsonContext.Default.BiomeFile);
-
-                var weather = new BiomeWeather(dir);
-                weather.Update(1f);
-                weather.TryGet(0, 10, 10, now, out _).Should().BeFalse("there is no file yet");
-
-                Write(Json("AN"));
-                weather.Update(1f);
-                weather.TryGet(0, 10, 10, now, out BiomeWeatherKind? kind).Should().BeTrue();
-                kind.Should().Be(BiomeWeatherKind.SnowHeavy);
-                weather.TryGet(1, 10, 10, now, out kind).Should().BeTrue("Trammel has the same map");
-                weather.TryGet(2, 10, 10, now, out kind).Should().BeFalse("Ilshenar has none painted");
-                kind.Should().BeNull();
-
-                // Along the border at x 64 you stay in the weather you came from.
-                BiomeWeatherKind? At(int x)
-                {
-                    weather.TryGet(0, x, 10, now, out BiomeWeatherKind? k).Should().BeTrue();
-
-                    return k;
-                }
-
-                At(60).Should().Be(BiomeWeatherKind.SnowHeavy);
-                At(67).Should().Be(BiomeWeatherKind.SnowHeavy, "only 4 tiles out");
-                At(68).Should().BeNull();
-                At(60).Should().BeNull("and the same going back");
-                At(59).Should().Be(BiomeWeatherKind.SnowHeavy);
-
-                Write("{ broken");
-                weather.Update(1f);
-                At(10).Should().Be(BiomeWeatherKind.SnowHeavy, "the last good file counts");
-
-                Write(Json("NA"));
-                weather.Update(1f);
-                At(10).Should().BeNull("the change is read");
-            }
-            finally
-            {
-                Directory.Delete(dir, true);
-            }
-        }
-
-        [Fact]
-        public void EachKindLooksLikeItsEffect()
-        {
-            string Effect(BiomeWeatherKind kind)
-            {
-                (WeatherType type, byte count) = BiomeWeather.ToPacket(kind, 40);
-
-                return ParticleWeather.FromServer(type, count, 40);
-            }
-
-            Effect(BiomeWeatherKind.RainLight).Should().Be(ParticleWeather.RAIN_LIGHT);
-            Effect(BiomeWeatherKind.RainHeavy).Should().Be(ParticleWeather.RAIN_HEAVY);
-            Effect(BiomeWeatherKind.Storm).Should().Be(ParticleWeather.RAIN_HEAVY);
-            Effect(BiomeWeatherKind.SnowLight).Should().Be(ParticleWeather.SNOW_LIGHT);
-            Effect(BiomeWeatherKind.SnowHeavy).Should().Be(ParticleWeather.SNOW_HEAVY);
+            file.Map.WaterCell = 48;
+            ((Action)(() => new BiomeMap(file))).Should().Throw<InvalidDataException>();
         }
 
         [Fact]

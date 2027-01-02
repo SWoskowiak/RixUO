@@ -62,10 +62,13 @@ const m = reactive({
   gravity: f<number>('gravity'),
   drag: f<number>('drag'),
   turbulence: f<number>('turbulence'),
+  flutter: f<number>('flutter'),
   size: f<number[]>('size'),
   sizeOverLife: f<number[][]>('sizeOverLife'),
   riseOverLife: f<number[][]>('riseOverLife'),
   rotation: f<number[]>('rotation'),
+  along: f<boolean>('along'),
+  tint: f<string>('tint'),
   spin: f<number[]>('spin'),
   color: f<any[]>('color'),
   colorSteps: f<number>('colorSteps'),
@@ -75,6 +78,7 @@ const m = reactive({
   friction: f<number>('collision.friction'),
   onGround: f<string>('collision.onGround'),
   restSpeed: f<number>('collision.restSpeed'),
+  stirs: f<number>('collision.stirs'),
   walls: f<boolean>('collision.walls'),
   collisionEnabled: f<boolean>('collision.enabled'),
   light: f<any>('light'),
@@ -274,6 +278,9 @@ const issue = (key: string) => props.issues[key];
         <Row label="turbulence" help="Random acceleration in tiles per second squared." :issue="issue('turbulence')">
           <NumField v-model="m.turbulence" :placeholder="D.turbulence" :min="0" :step="0.1" />
         </Row>
+        <Row label="flutter" help="How far it swings to either side as it falls, in tiles, like a leaf. Its frames are then its turns in the air." :issue="issue('flutter')">
+          <NumField v-model="m.flutter" :placeholder="D.flutter" :min="0" :max="4" :step="0.05" />
+        </Row>
       </fieldset>
 
       <fieldset>
@@ -290,6 +297,9 @@ const issue = (key: string) => props.issues[key];
         <Row label="rotation" help="Starting rotation in degrees. Rotated particles are not pixel-snapped." unit="°" :issue="issue('rotation')">
           <RangeField v-model="m.rotation" :placeholder="D.rotation" :step="15" />
         </Row>
+        <Row label="along" help="The rotation counts from the way the particle flies on screen as it starts." :issue="issue('along')">
+          <input type="checkbox" :checked="!!m.along" @change="m.along = ($event.target as HTMLInputElement).checked || undefined" />
+        </Row>
         <Row label="spin" help="Degrees per second." unit="°/s" :issue="issue('spin')">
           <RangeField v-model="m.spin" :placeholder="D.spin" :step="15" />
         </Row>
@@ -299,6 +309,10 @@ const issue = (key: string) => props.issues[key];
         <legend>Colour</legend>
         <Row label="colour" help="Colour over life, with alpha (#rrggbbaa)." :issue="issue('color') ?? issue('colorSteps')">
           <GradientEditor v-model="m.color" v-model:steps="m.colorSteps" />
+        </Row>
+        <Row label="tint" help="Multiplies the colour. Where the game has a colour of its own, as for blows that hit (hits.json), that takes its place." :issue="issue('tint')">
+          <input v-if="m.tint" type="color" :value="m.tint.slice(0, 7)" @input="m.tint = ($event.target as HTMLInputElement).value" />
+          <button type="button" @click="m.tint = m.tint ? undefined : '#ffffff'">{{ m.tint ? 'none' : 'set' }}</button>
         </Row>
         <Row label="alpha over life" help="Extra opacity multiplier over life." :issue="issue('alphaOverLife')">
           <CurveEditor v-model="m.alphaOverLife" :y-min="0" :y-max="1" />
@@ -325,6 +339,9 @@ const issue = (key: string) => props.issues[key];
           </Row>
           <Row label="rest speed" help="Particles slower than this stop bouncing." unit="z/s" :issue="issue('collision.restSpeed')">
             <NumField v-model="m.restSpeed" :placeholder="COLLISION_DEFAULTS.restSpeed" :min="0" :step="1" />
+          </Row>
+          <Row label="stirs" help="How easily whoever walks by stirs what lies on the ground: 0 is not at all, 1 a leaf." :issue="issue('collision.stirs')">
+            <NumField v-model="m.stirs" :placeholder="COLLISION_DEFAULTS.stirs" :min="0" :max="4" :step="0.1" />
           </Row>
           <Row label="walls" help="Bounce off walls and other blocking statics.">
             <input type="checkbox" :checked="m.walls !== false" @change="m.walls = ($event.target as HTMLInputElement).checked ? undefined : false" />

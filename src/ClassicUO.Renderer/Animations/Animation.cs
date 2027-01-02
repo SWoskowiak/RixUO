@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using ClassicUO.Assets;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
 namespace ClassicUO.Renderer.Animations
@@ -304,7 +305,9 @@ namespace ClassicUO.Renderer.Animations
 
             Span<AnimationsLoader.FrameInfo> frames;
 
-            if (animDir.FrameCount <= 0 && animDir.SpriteInfos == null)
+            bool loaded = animDir.FrameCount > 0 || animDir.SpriteInfos != null;
+
+            if (!loaded || _readFor)
             {
                 if (useUOP
                 //animDir.IsUOP ||
@@ -342,6 +345,16 @@ namespace ClassicUO.Renderer.Animations
                     frames = _animationLoader.ReadMULAnimationFrames(index.FileIndex, ff, groupObj.Direction[dir].IsVerdata);
                 }
 
+                if (_readFor && !frames.IsEmpty && frames[0].Width > 0 && frames[0].Height > 0)
+                {
+                    _readPixels = frames[0].Pixels.AsSpan(0, frames[0].Width * frames[0].Height).ToArray();
+                }
+
+                if (loaded)
+                {
+                    return animDir.SpriteInfos.AsSpan(0, animDir.FrameCount);
+                }
+
                 if (frames.IsEmpty)
                 {
                     animDir.FrameCount = 0;
@@ -373,6 +386,7 @@ namespace ClassicUO.Renderer.Animations
 
                     spriteInfo.Center.X = frame.CenterX;
                     spriteInfo.Center.Y = frame.CenterY;
+                    spriteInfo.Head = FindHead(frame.Pixels, frame.Width, frame.Height, frame.CenterX);
                     spriteInfo.Texture = _atlas.AddSprite(
                         frame.Pixels.AsSpan(),
                         frame.Width,
@@ -385,6 +399,80 @@ namespace ClassicUO.Renderer.Animations
 
             return animDir.SpriteInfos.AsSpan(0, animDir.FrameCount);
         }
+
+        /// <summary>
+        /// The middle and the top of the head in a picture of a character: the first thing from above that is over its feet and
+        /// wider than what it may hold up.
+        /// </summary>
+        public static Point FindHead(ReadOnlySpan<uint> pixels, int width, int height, int centerX)
+        {
+            const int BESIDE = 9, WIDE = 3, ROWS = 7;
+            int from = Math.Max(0, centerX - BESIDE), to = Math.Min(width - 1, centerX + BESIDE);
+
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = from; x <= to; x++)
+                {
+                    int end = x;
+
+                    while (end < width && pixels[y * width + end] != 0)
+                    {
+                        end++;
+                    }
+
+                    if (end - x < WIDE)
+                    {
+                        x = end;
+
+                        continue;
+                    }
+
+                    // The middle of all that is just below.
+                    int middle = (x + end - 1) / 2, sum = 0, count = 0;
+
+                    for (int row = y + 1; row < Math.Min(height, y + 1 + ROWS); row++)
+                    {
+                        for (int column = Math.Max(0, middle - ROWS); column <= Math.Min(width - 1, middle + ROWS); column++)
+                        {
+                            if (pixels[row * width + column] != 0)
+                            {
+                                sum += column;
+                                count++;
+                            }
+                        }
+                    }
+
+                    return new Point(count > 0 ? sum / count : middle, y);
+                }
+            }
+
+            return new Point(centerX, 0);
+        }
+
+        /// <summary>A copy of the first picture of an animation as it is in the files, and the hue the files give it.</summary>
+        public bool TryGetPixels(ushort id, byte action, byte dir, out uint[] pixels, out ushort hue)
+        {
+            pixels = null;
+            _readFor = true;
+
+            try
+            {
+                // Read again what is drawn from the atlas.
+                GetAnimationFrames(id, action, dir, out hue, out _);
+                pixels = _readPixels;
+            }
+            finally
+            {
+                _readFor = false;
+                _readPixels = null;
+            }
+
+            return pixels != null;
+        }
+
+        // For TryGetPixels: the next animation is read from its file, also if it is in the atlas, and its first picture kept here.
+        private bool _readFor;
+        private uint[] _readPixels;
 
         public void UpdateAnimationTable(BodyConvFlags flags)
         {

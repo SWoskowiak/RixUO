@@ -123,7 +123,7 @@ describe('validate', () => {
     const issues = collect((r) =>
       validateEffect(
         {
-          light: { color: 'orange', interior: { radius: -1, intensity: 'dim' } },
+          light: { color: 'orange', flame: { sway: 3 }, interior: { radius: -1, intensity: 'dim' } },
           emitters: [
             { name: 'a', life: [0], blend: 'glow', texture: 'missing' },
             { name: 'a', rate: 'fast', burst: [1, 2, 3], frames: 4, texture: 'tiny' }
@@ -136,6 +136,7 @@ describe('validate', () => {
     const text = issues.map((i) => `${i.at}: ${i.message}`).join('\n');
 
     expect(text).toContain("light.color: colour 'orange'");
+    expect(text).toContain('light.flame.sway: must be from 0 to 0.15');
     expect(text).toContain('light.interior.radius: must be 0 or more');
     expect(text).toContain('light.interior.intensity: must be a number');
     expect(text).toContain('emitters[0].life: must be greater than 0');

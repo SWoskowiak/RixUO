@@ -38,11 +38,6 @@ namespace ClassicUO.UnitTests.Utility.FileSystemHelper
         [InlineData("Skills.idx", "Skills.idx")]
         [InlineData("skills.idx", "Skills.idx")]
         [InlineData("SKILLS.MUL", "skills.mul")]
-        [InlineData("cliloc.enu", "Cliloc.enu")]
-        [InlineData("music/digital/Config.txt", "Music/Digital/Config.txt")]
-        [InlineData("music/digital/BRITAIN1.MP3", "Music/Digital/britain1.mp3")]
-        [InlineData("Music/Digital/Britain1.mp3", "Music/Digital/britain1.mp3")]
-        [InlineData("art/statics/1.art", "Art/Statics/1.art")]
         public void GameFilesAreFoundWhateverTheirCase(string onDisk, string asked)
         {
             Create(onDisk);

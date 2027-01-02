@@ -55,10 +55,12 @@ namespace ClassicUO.Game.Scenes
         private readonly byte[] _edgeHeightBytes = new byte[LIGHT_GRID * LIGHT_GRID * 4];
         private readonly byte[] _centreHeightBytes = new byte[LIGHT_GRID * LIGHT_GRID * 4];
         private readonly LightOcclusion _occlusion = new LightOcclusion();
+        private readonly LampMaps _lampMaps = new LampMaps();
+        private Func<int, int, int, int> _floorUnder;
 
         // Adds a light at the strength it was drawn with. BlendState.Additive multiplies by its alpha,
         // which the shader already did: a light at 0.6 came out at 0.36.
-        private static readonly BlendState _addLight = new BlendState
+        internal static readonly BlendState LightBlend = new BlendState
         {
             ColorSourceBlend = Blend.One,
             ColorDestinationBlend = Blend.One,
@@ -67,7 +69,8 @@ namespace ClassicUO.Game.Scenes
             Name = "GameScene.AddLight"
         };
 
-        private Vector4[] _dynamicWorlds = Array.Empty<Vector4>();
+        private LightInstance[] _dynamicWorlds = Array.Empty<LightInstance>();
+        private ParticleInstance[] _joined = Array.Empty<ParticleInstance>();
         private ParticleInstance[] _uncovered = Array.Empty<ParticleInstance>();
 
         // With ClassicUO lighting: its fixed shadow under everyone.
@@ -253,7 +256,7 @@ namespace ClassicUO.Game.Scenes
 
             if (_lightPass != LightPass.None && _compose)
             {
-                renderTargets.ComposeLit(device, _worldLight, _lightPass == LightPass.DaylightGlow, _drawWet, _gleam, _drawSnow);
+                renderTargets.ComposeLit(device, _worldLight, _lightPass == LightPass.DaylightGlow, _drawWet, _gleam, _drawSnow, PrepareWater(), WorldRenderers.CutFade, _cutFade.View, _mirror);
             }
         }
 
@@ -262,12 +265,13 @@ namespace ClassicUO.Game.Scenes
             var bounds = new LightBounds(_gridCentre);
             AddDynamicBounds(ref bounds);
             bool occlude = _writeWorldInfo && FillWallTextures(bounds, renderTargets);
-            DrawDynamicLights(ref matrix, occlude);
+            DrawDynamicLights(ref matrix, occlude, renderTargets);
         }
 
         /// <summary>The lights as ClassicUO draws them: their sprites added to one flat light level.</summary>
         private void DrawClassicLights(UltimaBatcher2D batcher, ref Matrix matrix)
         {
+            using PassTimes.Scope times = PassTimes.Measure(FramePass.Lamps);
             _drawnLights.Clear();
             batcher.Begin(null, matrix);
             batcher.SetBlendState(BlendState.Additive);
@@ -387,8 +391,9 @@ namespace ClassicUO.Game.Scenes
 
             bool occlude = _writeWorldInfo && FillWallTextures(bounds, renderTargets);
 
+            PassTimes.Scope times = PassTimes.Measure(FramePass.Lamps);
             batcher.Begin(null, matrix);
-            batcher.SetBlendState(shapes.Settings.World.TrueStrength ? _addLight : BlendState.Additive);
+            batcher.SetBlendState(shapes.Settings.World.TrueStrength ? LightBlend : BlendState.Additive);
 
             if (occlude)
             {
@@ -405,7 +410,7 @@ namespace ClassicUO.Game.Scenes
                 }
 
                 // Under a floor that is drawn the light needs the per-pixel heights to stay off it.
-                if (!occlude && l.Ceiling != WorldAnchor.NO_CEILING)
+                if (!occlude && l.Ceiling < _maxZ)
                 {
                     continue;
                 }
@@ -472,20 +477,21 @@ namespace ClassicUO.Game.Scenes
 
             batcher.SetBlendState(null);
             batcher.End();
+            times.Dispose();
 
-            DrawDynamicLights(ref matrix, occlude);
+            DrawDynamicLights(ref matrix, occlude, renderTargets);
         }
 
         private void AddDynamicBounds(ref LightBounds bounds)
         {
             foreach (LightPoint p in _world.Particles.LightPoints)
             {
-                bounds.Add(p.X, p.Y, p.RadiusPixels);
+                bounds.Add(p.X, p.Y, p.RadiusPixels, LampMaps.Reach(p.RadiusPixels) + 1);
             }
         }
 
         /// <summary>The light instances built before the world, drawn into the bound light map.</summary>
-        private void DrawDynamicLights(ref Matrix matrix, bool occlude)
+        private void DrawDynamicLights(ref Matrix matrix, bool occlude, RenderTargets renderTargets)
         {
             ReadOnlySpan<ParticleInstance> lights = _world.Particles.LastLights;
 
@@ -494,6 +500,7 @@ namespace ClassicUO.Game.Scenes
                 return;
             }
 
+            using PassTimes.Scope times = PassTimes.Measure(FramePass.EffectLights);
             Point offset = ComputeDrawOffset();
             Matrix transform = _particleRenderer.BuildTransform(matrix, offset.X, offset.Y);
             bool pixelSnap = ParticleLibrary.Instance.Config.PixelSnap;
@@ -512,7 +519,7 @@ namespace ClassicUO.Game.Scenes
 
                 for (int i = 0; i < lights.Length; i++)
                 {
-                    if (i >= points.Length || points[i].Ceiling == WorldAnchor.NO_CEILING)
+                    if (i >= points.Length || points[i].Ceiling >= _maxZ)
                     {
                         _uncovered[open++] = lights[i];
                     }
@@ -528,19 +535,44 @@ namespace ClassicUO.Game.Scenes
 
             if (_dynamicWorlds.Length < points.Length)
             {
-                _dynamicWorlds = new Vector4[Math.Max(points.Length, _dynamicWorlds.Length * 2)];
+                _dynamicWorlds = new LightInstance[Math.Max(points.Length, _dynamicWorlds.Length * 2)];
+                _joined = new ParticleInstance[_dynamicWorlds.Length];
             }
+
+            int drawn = 0;
+            _lampMaps.Begin(_edgeLightBytes, _edgeHeightBytes, _centreHeightBytes, _openingBytes, (int)_gridCentre.X - LIGHT_GRID / 2, (int)_gridCentre.Y - LIGHT_GRID / 2, LIGHT_GRID, (_occlusion.ShadowFill, _occlusion.ShadowSoftness), Time.Delta);
 
             for (int i = 0; i < points.Length; i++)
             {
                 LightPoint p = points[i];
+                Vector2 core = default;
+                float reach = p.RadiusPixels;
+
+                // Indoors a light has two pools, one after the other: drawn as one.
+                if (_occlusion.Shaped && i + 1 < points.Length && points[i + 1].IsPoolOf(in p) && lights[i + 1].UV.Equals(lights[i].UV))
+                {
+                    core = new Vector2(points[i + 1].RadiusPixels / p.RadiusPixels, p.Intensity);
+                    reach = Math.Max(reach, points[i + 1].RadiusPixels);
+                    i++;
+                }
+
+                _joined[drawn] = lights[i];
                 float x = p.X, y = p.Y;
                 _world.Tiles.LightOrigin(ParticleSystem.Tile(p.X), ParticleSystem.Tile(p.Y), p.Z, ref x, ref y);
-                _dynamicWorlds[i] = new Vector4(x, y, p.Z, WorldAnchor.LightW(p.Ceiling, _world.Tiles.HouseFloorUnder(ParticleSystem.Tile(p.X), ParticleSystem.Tile(p.Y), p.Z)));
+                // A flame sways where it is drawn from only: what else goes by it (spread light, characters' shadows) stays calm.
+                float w = WorldAnchor.LightW(p.Ceiling, _world.Tiles.HouseFloorUnder(ParticleSystem.Tile(p.X), ParticleSystem.Tile(p.Y), p.Z));
+                _dynamicWorlds[drawn++] = new LightInstance { World = new Vector4(x + p.Flame.SwayX, y + p.Flame.SwayY, p.Z, w), Flame = new Vector4(p.Flame.Rim, p.Flame.Width), Core = core, Map = _lampMaps.Find(new Vector3(x, y, p.Z), p.Flame.Width, p.Flame.Sways, reach, _gridCentre) };
             }
 
             _particleRenderer.SetOcclusion(_gridCentre, LIGHT_GRID, _occlusion);
-            _particleRenderer.DrawOccludedLights(ParticleLibrary.Instance.Atlas, lights, _dynamicWorlds.AsSpan(0, points.Length), transform, pixelSnap);
+
+            if (_lampMaps.TryMake(_gridCentre, _floorUnder ??= FloorUnder, out LampMapPage.Square square))
+            {
+                // For the next frame.
+                _particleRenderer.DrawLampMap(square, renderTargets.LightRenderTarget);
+            }
+
+            _particleRenderer.DrawOccludedLights(ParticleLibrary.Instance.Atlas, _joined.AsSpan(0, drawn), _dynamicWorlds.AsSpan(0, drawn), transform, pixelSnap);
             _particleRenderer.SetOcclusion(_gridCentre, LIGHT_GRID, null);
         }
 
@@ -551,6 +583,8 @@ namespace ClassicUO.Game.Scenes
         /// </summary>
         private bool FillWallTextures(in LightBounds bounds, RenderTargets renderTargets)
         {
+            using PassTimes.Scope times = PassTimes.Measure(FramePass.LightPrepare);
+
             if (bounds.IsEmpty)
             {
                 return false;
@@ -666,10 +700,11 @@ namespace ClassicUO.Game.Scenes
             public readonly bool IsEmpty => MinX > MaxX || MinY > MaxY;
 
             /// <summary>A light at world (x, y) whose sprite reaches <paramref name="radiusPixels"/> on screen.</summary>
-            public void Add(float x, float y, float radiusPixels)
+            /// <param name="least">The fewest tiles to take in on each side.</param>
+            public void Add(float x, float y, float radiusPixels, int least = 0)
             {
                 // A tile step moves 22 pixels across or down the screen.
-                int reach = (int)MathF.Ceiling(radiusPixels / 22f) + REACH_MARGIN;
+                int reach = Math.Max(least, (int)MathF.Ceiling(radiusPixels / 22f) + REACH_MARGIN);
                 int cx = (int)MathF.Round(x), cy = (int)MathF.Round(y);
 
                 int minX = Math.Max(cx - reach, OriginX);

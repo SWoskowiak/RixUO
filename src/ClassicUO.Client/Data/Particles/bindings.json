@@ -1055,6 +1055,38 @@
       "height": 35,
       "offset": [-5, 20],
       "chimney": true
+    },
+    {
+      "name": "chimney smoke, roof chimneys with the opening to the left (brick 0x08D2, stone 0x08DD)",
+      "items": [
+        "0x08D2",
+        "0x08DD"
+      ],
+      "attach": "chimney_smoke_roof",
+      "height": 16,
+      "offset": [-5, 0],
+      "chimney": true
+    },
+    {
+      "name": "chimney smoke, roof chimneys with the opening to the right (brick 0x08D5, stone 0x08D8)",
+      "items": [
+        "0x08D5",
+        "0x08D8"
+      ],
+      "attach": "chimney_smoke_roof",
+      "height": 16,
+      "offset": [4, 0],
+      "chimney": true
+    },
+    {
+      "name": "fountain spout (stone 0x1741, sandstone 0x19D3: the piece with the nozzle)",
+      "items": [
+        "0x1741",
+        "0x19D3"
+      ],
+      "attach": "fountain_spout",
+      "height": 1,
+      "offset": [0, 10]
     }
   ]
 }

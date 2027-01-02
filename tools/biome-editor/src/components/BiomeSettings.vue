@@ -82,7 +82,7 @@ function remove(biome: Biome): void {
         >. Painted as {{ areas }} separate area{{ areas === 1 ? '' : 's' }}, each with weather of its own.
       </p>
     </template>
-    <p v-else class="dim">Paint with <b>No weather</b> to leave a place out, such as a dungeon. Pick a biome on the left to change it.</p>
+    <p v-else class="dim">Paint with <b>No weather</b> to leave a place out. Dungeons never have any in the game. Pick a biome on the left to change it.</p>
 
     <AreaPanel />
   </aside>

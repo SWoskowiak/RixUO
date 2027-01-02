@@ -1,0 +1,47 @@
+{
+  "description": "A splash in the colour of the creature, and rings where drops come down.",
+  "duration": 0.3,
+  "emitters": [
+    {
+      "name": "drops",
+      "texture": "px2",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [18, 24],
+      "life": [0.7, 1.2],
+      "spawn": { "radius": [0, 0.15], "z": [-2, 3] },
+      "velocity": { "speed": [0.3, 2], "up": [4, 32], "inherit": 0.9 },
+      "gravity": 110,
+      "size": [0.6, 1.4],
+      "tint": "#5aa8f0",
+      "color": [{ "t": 0, "c": "#ffffffe0" }, { "t": 1, "c": "#e0e0e0c0" }],
+      "collision": { "onGround": "die" },
+      "onHit": { "emitter": "rings", "chance": 0.5 },
+      "depthBias": 0.6
+    },
+    {
+      "name": "spray",
+      "texture": "px2",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [16, 24],
+      "life": [0.25, 0.5],
+      "spawn": { "radius": [0, 0.1] },
+      "velocity": { "speed": [0.3, 1.8], "up": [4, 30], "inherit": 1.3 },
+      "gravity": 100,
+      "tint": "#b8e0ff",
+      "depthBias": 0.6,
+      "size": [0.5, 1]
+    },
+    {
+      "name": "rings",
+      "texture": "ripple",
+      "frames": 3,
+      "blend": "alpha",
+      "burst": [1],
+      "life": [0.3, 0.4],
+      "tint": "#8cc8ff",
+      "color": [{ "t": 0, "c": "#ffffffb0" }, { "t": 1, "c": "#ffffff00" }]
+    }
+  ]
+}

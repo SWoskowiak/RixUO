@@ -45,7 +45,10 @@ namespace ClassicUO.Renderer.Particles
         private readonly Effect _effect;
         private readonly EffectParameter _matrixParam, _viewportParam, _atlasSizeParam, _pixelSnapParam;
         private readonly EffectParameter _gridCentreParam, _gridSizeParam, _shadowFillParam, _shadowSoftnessParam, _lightShapeParam, _useWetParam;
-        private readonly EffectTechnique _technique, _emissiveTechnique, _occludedLightTechnique, _worldLightTechnique;
+        private readonly EffectParameter _useVolumeParam, _volumeOffsetParam, _volumeSizeParam, _volumeLevelsParam, _volumeBaseParam, _levelHeightParam;
+        private readonly EffectTechnique _technique, _emissiveTechnique, _airTechnique, _occludedLightTechnique, _worldLightTechnique, _lampMapTechnique;
+        private readonly EffectParameter _lampAtParam, _lampCellsParam, _lampSwaysParam;
+        private LampMapPage _lampMaps;
         private readonly VertexBufferBinding[] _lightBindings = new VertexBufferBinding[3];
         private DynamicVertexBuffer _worldBuffer;
         private int _worldCapacity;
@@ -68,8 +71,19 @@ namespace ClassicUO.Renderer.Particles
             _pixelSnapParam = _effect.Parameters["PixelSnap"];
             _technique = _effect.Techniques["ParticleTechnique"];
             _emissiveTechnique = _effect.Techniques["EmissiveTechnique"];
+            _airTechnique = _effect.Techniques["AirTechnique"];
+            _useVolumeParam = _effect.Parameters["UseVolume"];
+            _volumeOffsetParam = _effect.Parameters["VolumeOffset"];
+            _volumeSizeParam = _effect.Parameters["VolumeSize"];
+            _volumeLevelsParam = _effect.Parameters["VolumeLevels"];
+            _volumeBaseParam = _effect.Parameters["VolumeBase"];
+            _levelHeightParam = _effect.Parameters["LevelHeight"];
             _occludedLightTechnique = _effect.Techniques["OccludedLightTechnique"];
             _worldLightTechnique = _effect.Techniques["WorldLightTechnique"];
+            _lampMapTechnique = _effect.Techniques["LampMapTechnique"];
+            _lampAtParam = _effect.Parameters["LampAt"];
+            _lampCellsParam = _effect.Parameters["LampCells"];
+            _lampSwaysParam = _effect.Parameters["LampSways"];
             _lightShapeParam = _effect.Parameters["LightShape"];
             _useWetParam = _effect.Parameters["UseWet"];
             _gridCentreParam = _effect.Parameters["GridCentre"];
@@ -151,6 +165,45 @@ namespace ClassicUO.Renderer.Particles
         }
 
         /// <summary>
+        /// Draws see-through instances into the second of two bound render targets (world, air: RenderTargets.BeginAir).
+        /// The first lends its depth and stays as it is: the shader gives it nothing, at no strength.
+        /// <paramref name="open"/>: with the insides of houses in view, what tells how open to the sky each pixel is (its volume);
+        /// what falls from the sky (<see cref="ParticleInstance.FLAG_WEATHER"/>) is not drawn over what is indoors then.
+        /// </summary>
+        public void DrawAir(Texture2D texture, ReadOnlySpan<ParticleInstance> instances, in Matrix transform, DepthStencilState depth, bool pixelSnap, in Lighting.SkyLight? open = null)
+        {
+            if (open is not { Volume: not null, Links: not null, WorldInfo: not null, WorldNormals: not null } sky || _airTechnique == null)
+            {
+                DrawCore(texture, instances, transform, BlendState.AlphaBlend, _emissiveTechnique, depth, pixelSnap);
+
+                return;
+            }
+
+            _useVolumeParam?.SetValue(1f);
+            _volumeOffsetParam?.SetValue(sky.VolumeOffset);
+            _volumeSizeParam?.SetValue(sky.VolumeSize);
+            _volumeLevelsParam?.SetValue(sky.VolumeLevels);
+            _volumeBaseParam?.SetValue(sky.VolumeBase);
+            _levelHeightParam?.SetValue(sky.LevelHeight);
+
+            void Bind(int slot, Texture2D what)
+            {
+                _device.Textures[slot] = what;
+                _device.SamplerStates[slot] = SamplerState.PointClamp;
+            }
+
+            Bind(INFO, sky.WorldInfo);
+            Bind(NORMALS, sky.WorldNormals);
+            Bind(VOLUME, sky.Volume);
+            Bind(LINKS, sky.Links);
+            DrawCore(texture, instances, transform, BlendState.AlphaBlend, _airTechnique, depth, pixelSnap);
+            _device.Textures[INFO] = _device.Textures[NORMALS] = _device.Textures[VOLUME] = _device.Textures[LINKS] = null;
+        }
+
+        // Particles.fx: WorldInfoSampler, WorldNormalSampler, VolumeSampler, LinkSampler.
+        private const int INFO = 3, NORMALS = 7, VOLUME = 11, LINKS = 12;
+
+        /// <summary>
         /// Sets what <see cref="DrawOccludedLights"/> stops light with, its wall grid
         /// <paramref name="gridSize"/> tiles a side centred on tile <paramref name="gridCentre"/>. Null
         /// turns it off.
@@ -171,16 +224,42 @@ namespace ClassicUO.Renderer.Particles
         }
 
         /// <summary>
+        /// Draws the map of one lamp (<see cref="LightInstance.Map"/>), its light stopped by what <see cref="SetOcclusion"/> set. The
+        /// render target bound before is bound again after; its content has to last.
+        /// </summary>
+        public void DrawLampMap(in LampMapPage.Square square, RenderTarget2D boundBefore)
+        {
+            if (_occlusion == null || !_occlusion.IsComplete || _lampMapTechnique == null)
+            {
+                return;
+            }
+
+            Viewport viewport = _device.Viewport;
+            _lampMaps ??= new LampMapPage(_device);
+            _lampAtParam.SetValue(square.At);
+            _lampCellsParam.SetValue(square.Cells);
+            _lampSwaysParam.SetValue(square.Sway);
+            _effect.CurrentTechnique = _lampMapTechnique;
+            _occlusion.Bind(_device);
+            _lampMaps.Draw(square.Index, _lampMapTechnique.Passes[0]);
+            Lighting.LightOcclusion.Unbind(_device);
+            _device.SetRenderTarget(boundBefore);
+            _device.Viewport = viewport;
+        }
+
+        // Occlusion.fxh LampMapSampler.
+        private const int LAMP_MAPS = 13;
+
+        /// <summary>
         /// Draws light instances additively, each stopped by walls between it and the world under
-        /// each pixel. <paramref name="worlds"/> gives every light's world position (x, y in tiles,
-        /// z), one per instance. Without occlusion set (see <see cref="SetOcclusion"/>) they are
+        /// each pixel. <paramref name="worlds"/> gives every light's world position, one per instance. Without occlusion set (see <see cref="SetOcclusion"/>) they are
         /// drawn plainly.
         /// </summary>
         public void DrawOccludedLights
         (
             Texture2D texture,
             ReadOnlySpan<ParticleInstance> instances,
-            ReadOnlySpan<Vector4> worlds,
+            ReadOnlySpan<LightInstance> worlds,
             in Matrix transform,
             bool pixelSnap
         )
@@ -193,9 +272,12 @@ namespace ClassicUO.Renderer.Particles
             }
 
             _occlusion.Bind(_device);
+            _device.Textures[LAMP_MAPS] = _lampMaps?.Texture;
+            _device.SamplerStates[LAMP_MAPS] = SamplerState.PointClamp;
             EffectTechnique technique = _occlusion.Shaped && _worldLightTechnique != null ? _worldLightTechnique : _occludedLightTechnique;
             DrawCore(texture, instances, transform, _additive, technique, DepthStencilState.None, pixelSnap, worlds);
             Lighting.LightOcclusion.Unbind(_device);
+            _device.Textures[LAMP_MAPS] = null;
         }
 
         private void DrawCore
@@ -207,7 +289,7 @@ namespace ClassicUO.Renderer.Particles
             EffectTechnique technique,
             DepthStencilState depth,
             bool pixelSnap,
-            ReadOnlySpan<Vector4> worlds = default
+            ReadOnlySpan<LightInstance> worlds = default
         )
         {
             if (_failed || texture == null || texture.IsDisposed || instances.IsEmpty)
@@ -307,7 +389,7 @@ namespace ClassicUO.Renderer.Particles
         }
 
         // Few lights a frame: the world positions are rewritten from the start every batch.
-        private unsafe void UploadWorlds(ReadOnlySpan<Vector4> data)
+        private unsafe void UploadWorlds(ReadOnlySpan<LightInstance> data)
         {
             if (data.Length > _worldCapacity)
             {
@@ -319,19 +401,14 @@ namespace ClassicUO.Renderer.Particles
                     _worldCapacity *= 2;
                 }
 
-                _worldBuffer = new DynamicVertexBuffer(_device, LightWorldDeclaration, _worldCapacity, BufferUsage.WriteOnly);
+                _worldBuffer = new DynamicVertexBuffer(_device, LightInstance.VertexDeclaration, _worldCapacity, BufferUsage.WriteOnly);
             }
 
-            fixed (Vector4* p = data)
+            fixed (LightInstance* p = data)
             {
-                _worldBuffer.SetDataPointerEXT(0, (IntPtr)p, data.Length * 16, SetDataOptions.Discard);
+                _worldBuffer.SetDataPointerEXT(0, (IntPtr)p, data.Length * LightInstance.SIZE_IN_BYTES, SetDataOptions.Discard);
             }
         }
-
-        private static readonly VertexDeclaration LightWorldDeclaration = new VertexDeclaration
-        (
-            new VertexElement(0, VertexElementFormat.Vector4, VertexElementUsage.TextureCoordinate, 3)
-        );
 
         /// <summary>Grows the instance buffer ahead of a large frame so it is not reallocated mid-draw.</summary>
         public void EnsureCapacity(int instances)
@@ -361,6 +438,7 @@ namespace ClassicUO.Renderer.Particles
             _indexBuffer?.Dispose();
             _instanceBuffer?.Dispose();
             _worldBuffer?.Dispose();
+            _lampMaps?.Dispose();
         }
     }
 }

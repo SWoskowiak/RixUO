@@ -274,6 +274,7 @@ Data
 !/src/ClassicUO.Client/Data/Lighting/
 !/src/ClassicUO.Client/Data/Materials/
 !/src/ClassicUO.Client/Data/Weather/
+!/src/ClassicUO.Client/Data/Trees/
 
 # Source code, not data.
 !/src/ClassicUO.Client/Game/Particles/Data/

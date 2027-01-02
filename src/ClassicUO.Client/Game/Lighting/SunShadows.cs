@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using ClassicUO.Assets;
 using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.Materials;
@@ -28,6 +29,8 @@ namespace ClassicUO.Game.Lighting
         private const uint MAP_MS = 100;      // between two shadow maps while the sun moves
         private const float MARGIN = 14f;     // tiles beyond the view whose shadows reach into it
         private const float RANGE = 48f;      // tiles of depth toward and away from the sun
+        private const float MOVES = 2f;       // tiles the player goes before the map is drawn anew around them
+        private const double ART_MS = 1.0;    // to spend in a frame on art not loaded before, of chunks out of view
         private const int FLOOR_RISE = 5;     // floors this far over the land (z) cast
         private const int MIN_UPRIGHT = 40;   // pixels: smaller things have a shadow painted on, or need none
         private const float ROOF_OVERLAP = 0.3f;
@@ -37,7 +40,7 @@ namespace ClassicUO.Game.Lighting
             public readonly List<(Texture2D Texture, CasterVertex A, CasterVertex B, CasterVertex C, CasterVertex D)> Quads = new();
             public uint Time;
             public int Hash;
-            public bool Seen;
+            public bool Seen, Known;
         }
 
         private readonly World _world;
@@ -53,6 +56,7 @@ namespace ClassicUO.Game.Lighting
         private bool _drawn;
         private int _mapIndex = -1;
         private bool _stumps;
+        private bool _late;
 
         public SunShadows(World world)
         {
@@ -106,7 +110,7 @@ namespace ClassicUO.Game.Lighting
             {
                 _mapIndex = _world.MapIndex;
                 _chunks.Clear();
-                _drawn = false;
+                _drawn = _late = false;
             }
 
             bool stumps = WorldTilePieces.TreesAreStumps;
@@ -120,14 +124,15 @@ namespace ClassicUO.Game.Lighting
 
             uint now = Time.Ticks;
             float extent = MathF.Ceiling(Math.Clamp(reach, 16f, 72f) / 4f) * 4f + 4f;
-            bool changed = Gather(centre, extent + MARGIN, now);
+            bool changed = Gather(centre, extent + MARGIN, extent, now);
 
             if (changed)
             {
                 Upload(renderer);
             }
 
-            bool moved = centre != _drawnOrigin || extent != _drawnExtent;
+            // The map reaches at least 4 tiles past the view, and its texels stay where they are in the world.
+            bool moved = Math.Abs(centre.X - _drawnOrigin.X) > MOVES || Math.Abs(centre.Y - _drawnOrigin.Y) > MOVES || extent != _drawnExtent;
             bool turned = Vector3.DistanceSquared(toward, _drawnToward) > 1e-7f;
 
             if (_drawn && !changed && !moved && (!turned || now - _drawnTime < MAP_MS) && renderer.SunMap != null)
@@ -146,10 +151,13 @@ namespace ClassicUO.Game.Lighting
             return true;
         }
 
-        /// <summary>Looks again at some of the chunks within <paramref name="reach"/> tiles; true if what casts there changed.</summary>
-        private bool Gather(Vector2 centre, float reach, uint now)
+        /// <summary>
+        /// Looks again at some of the chunks within <paramref name="reach"/> tiles; true if what casts there changed. New ones are looked
+        /// at right away within <paramref name="view"/> tiles, and further off one a frame, to be used together when all are done.
+        /// </summary>
+        private bool Gather(Vector2 centre, float reach, float view, uint now)
         {
-            bool changed = false;
+            bool changed = false, left = false, one = false;
             int looked = 0;
             int minX = Math.Max(0, (int)(centre.X - reach)) >> 3, maxX = (int)(centre.X + reach) >> 3;
             int minY = Math.Max(0, (int)(centre.Y - reach)) >> 3, maxY = (int)(centre.Y + reach) >> 3;
@@ -173,8 +181,25 @@ namespace ClassicUO.Game.Lighting
                     if (!_chunks.TryGetValue(key, out Casters casters))
                     {
                         _chunks[key] = casters = new Casters();
-                        Look(casters, cx, cy, now);
-                        changed = true;
+                    }
+
+                    if (!casters.Known)
+                    {
+                        bool near = !_drawn || IsWithin(centre, cx, cy, view);
+
+                        if (near || !one && LoadArt(cx, cy))
+                        {
+                            Look(casters, cx, cy, now);
+                            casters.Known = true;
+                            changed |= near;
+                            _late |= !near;
+                        }
+                        else
+                        {
+                            left = true;
+                        }
+
+                        one |= !near;
                     }
                     else if (now - casters.Time > CHUNK_MS && looked < 2)
                     {
@@ -197,13 +222,51 @@ namespace ClassicUO.Game.Lighting
                 }
             }
 
+            // They are left out the next time the map is made for something else: nothing of them is on it.
             foreach (long key in _gone)
             {
                 _chunks.Remove(key);
-                changed = true;
             }
 
+            changed |= _late && !left;
+            _late &= !changed;
+
             return changed;
+        }
+
+        private static bool IsWithin(Vector2 centre, int cx, int cy, float tiles) =>
+            (cx << 3) - centre.X <= tiles && centre.X - (cx << 3) - 7f <= tiles && (cy << 3) - centre.Y <= tiles && centre.Y - (cy << 3) - 7f <= tiles;
+
+        /// <summary>Loads art that is needed to look at a chunk, for a moment; true when all of it is there.</summary>
+        private bool LoadArt(int cx, int cy)
+        {
+            long start = Stopwatch.GetTimestamp();
+            StaticTiles[] all = Client.Game.UO.FileManager.TileData.StaticData;
+
+            for (int i = 0; i < 64; i++)
+            {
+                for (GameObject o = _world.Map.GetTile((cx << 3) + (i & 7), (cy << 3) + (i >> 3), false); o != null; o = o.TNext)
+                {
+                    if (o.IsDestroyed || o is not (Static or Multi or Item { OnGround: true, IsMulti: false, IsCorpse: false }))
+                    {
+                        continue;
+                    }
+
+                    if (Stopwatch.GetElapsedTime(start).TotalMilliseconds > ART_MS)
+                    {
+                        return false;
+                    }
+
+                    ushort graphic = (o as Item)?.DisplayedGraphic ?? o.Graphic;
+
+                    if (graphic < all.Length && MayCast(graphic, in all[graphic]))
+                    {
+                        Client.Game.UO.Arts.GetArt(graphic);
+                    }
+                }
+            }
+
+            return true;
         }
 
         private bool Look(Casters casters, int cx, int cy, uint now)
@@ -262,9 +325,11 @@ namespace ClassicUO.Game.Lighting
             return changed;
         }
 
+        private bool MayCast(ushort graphic, in StaticTiles data) => !data.IsWet && !data.IsInternal && GameObject.CanBeDrawn(_world, graphic);
+
         private void Add(Casters into, ref HashCode hash, GameObject o, ushort graphic, ref StaticTiles data, int land)
         {
-            if (data.IsWet || data.IsInternal || !GameObject.CanBeDrawn(_world, graphic))
+            if (!MayCast(graphic, in data))
             {
                 return;
             }
@@ -288,6 +353,9 @@ namespace ClassicUO.Game.Lighting
             float left = -(width >> 1), top = 22f - height;
             var quad = new Quad(into, art.Texture, art.UV);
 
+            // The thickness of a wall, drawn over its face, would rise through the floor that rests on it and shade that.
+            float below = anchor.Covered ? o.Z + data.Height : float.MaxValue;
+
             switch (anchor.Mode)
             {
                 case WorldAnchorMode.Unoccluded:
@@ -303,8 +371,6 @@ namespace ClassicUO.Game.Lighting
 
                 case WorldAnchorMode.SouthEdge:
                 case WorldAnchorMode.EastEdge:
-                    float below = float.MaxValue;
-
                     // A door taller than its storey would shade the floor above, or the roof.
                     if (data.IsDoor && DoorDepth.UnderStorey(o, height, true, out int floor, out _) > 0 && floor > 0)
                     {
@@ -315,12 +381,19 @@ namespace ClassicUO.Game.Lighting
 
                     break;
 
+                // Stairs and blocks are lit where they truly are, and would be in the shade of anything rougher.
+                case WorldAnchorMode.Corner when anchor.Rise > 0f:
+                    quad.Block(o.X, o.Y, o.Z, anchor.Rise, anchor.Slope);
+
+                    break;
+
                 case WorldAnchorMode.Corner when height >= MIN_UPRIGHT + 22:
                     // Its left half is its south face and its right half its east face.
-                    anchor.Mode = WorldAnchorMode.SouthEdge;
-                    quad.Wall(anchor, left, top, width / 2, height, data.IsWindow, data.Height);
-                    anchor.Mode = WorldAnchorMode.EastEdge;
-                    quad.Wall(anchor, left + width / 2, top, width - width / 2, height, data.IsWindow, data.Height, width / 2);
+                    // (Of one on the back half of its tile the faces are the other way round.)
+                    anchor.Mode = anchor.Back ? WorldAnchorMode.EastEdge : WorldAnchorMode.SouthEdge;
+                    quad.Wall(anchor, left, top, width / 2, height, data.IsWindow, data.Height, 0, below);
+                    anchor.Mode = anchor.Back ? WorldAnchorMode.SouthEdge : WorldAnchorMode.EastEdge;
+                    quad.Wall(anchor, left + width / 2, top, width - width / 2, height, data.IsWindow, data.Height, width / 2, below);
 
                     break;
 
@@ -363,6 +436,20 @@ namespace ClassicUO.Game.Lighting
                 };
 
                 Push(At(-1f, -1f), At(1f, -1f), At(-1f, 1f), At(1f, 1f));
+            }
+
+            /// <summary>A block filling its tile, its top <paramref name="rise"/> over z in the middle and rising by <paramref name="slope"/>: that, and its two outer sides.</summary>
+            public void Block(int x, int y, float z, float rise, Vector2 slope)
+            {
+                CasterVertex At(float dx, float dy, bool top) => new CasterVertex
+                {
+                    World = new Vector3(x + dx, y + dy, (z + (top ? Math.Max(0f, rise + slope.X * dx + slope.Y * dy) : 0f)) * SunView.Z_TILES),
+                    Shape = new Vector4(0f, 0f, 0f, CasterVertex.SOLID)
+                };
+
+                Flat(x, y, z + rise, 0.5f, slope);
+                Push(At(-0.5f, 0.5f, true), At(0.5f, 0.5f, true), At(-0.5f, 0.5f, false), At(0.5f, 0.5f, false));
+                Push(At(0.5f, -0.5f, true), At(0.5f, 0.5f, true), At(0.5f, -0.5f, false), At(0.5f, 0.5f, false));
             }
 
             /// <summary>

@@ -113,6 +113,12 @@ namespace ClassicUO.Game.Map
 
         /// <summary>Whether it was built from what the materials' file said before it changed.</summary>
         public bool IsOutdated => _materials != Materials.MaterialLibrary.Instance.Version;
+
+        // One at a time is built.
+        private static readonly Materials.SnowRounding _rounding = new Materials.SnowRounding();
+        private static readonly float[] _rounds = new float[Materials.SnowRounding.CORNERS * Materials.SnowRounding.CORNERS];
+        private static bool _anyRounds;
+
         private TextureBucketTracker _landBuckets = new(16);
         private TextureBucketTracker _staticsBuckets = new(32);
 
@@ -133,8 +139,14 @@ namespace ClassicUO.Game.Map
             if (profile == null)
                 return;
 
-            _animatedWaterEffect = profile.AnimatedWaterEffect;
+            _animatedWaterEffect = profile.StretchesWater;
             _materials = Materials.MaterialLibrary.Instance.Version;
+
+            _anyRounds = world.Map != null && _rounding.Fill(
+                chunk.X, chunk.Y, world.Map.LandAt, world.Map.AddStatics, Materials.MaterialLibrary.Instance,
+                static graphic => Client.Game.UO.FileManager.Texmaps.File.GetValidRefEntry(Client.Game.UO.FileManager.TileData.LandData[graphic].TexID).Length > 0,
+                _rounds
+            );
 
             // Pass 1: count sprites per texture
             _landBuckets.Clear();
@@ -338,6 +350,7 @@ namespace ClassicUO.Game.Map
                 {
                     int idx = _landBuckets.GetNextIndex(texmapInfo.Texture);
                     land.MeshSpriteIndex = idx;
+                    land.Rounding = RoundingOf(land.X & 7, land.Y & 7);
                     WriteStretchedLand(
                         idx,
                         texmapInfo.Texture,
@@ -354,7 +367,8 @@ namespace ClassicUO.Game.Map
                         land.X,
                         land.Y,
                         Materials.MaterialLibrary.Instance.LandSurface(land.Graphic),
-                        land.Snow
+                        land.Snow,
+                        land.Rounding
                     );
                     land.InChunkMesh = true;
                 }
@@ -408,10 +422,15 @@ namespace ClassicUO.Game.Map
             if (itemData.IsAnimated)
                 return true;
 
+            // Bobs or sways on water.
+            if (Water.SwampLife.Floats(graphic))
+                return true;
+
             if (itemData.IsFoliage)
                 return true;
 
-            if (StaticFilters.IsTree(graphic, out _))
+            // The trees of the list, and all that sway.
+            if (StaticFilters.IsTree(graphic, out _) || Plants.TreeSway.Sways(graphic))
                 return true;
 
             if (StaticFilters.IsRock(graphic))
@@ -481,6 +500,19 @@ namespace ClassicUO.Game.Map
             obj.InChunkMesh = true;
         }
 
+        private static Vector4 RoundingOf(int x, int y)
+        {
+            if (!_anyRounds)
+            {
+                return Vector4.Zero;
+            }
+
+            const int ROW = Materials.SnowRounding.CORNERS;
+            int at = y * ROW + x;
+
+            return new Vector4(_rounds[at], _rounds[at + 1], _rounds[at + ROW], _rounds[at + ROW + 1]);
+        }
+
         private void WriteStretchedLand(
             int index,
             Texture2D texture, Rectangle sourceRect,
@@ -488,7 +520,7 @@ namespace ClassicUO.Game.Map
             ref YOffsets yOffsets,
             ref Vector3 normalTop, ref Vector3 normalRight,
             ref Vector3 normalLeft, ref Vector3 normalBottom,
-            Vector3 hue, float depth, int tileX, int tileY, byte material, SnowHold snow)
+            Vector3 hue, float depth, int tileX, int tileY, byte material, SnowHold snow, Vector4 rounding)
         {
             ref var vertex = ref Land.Vertices[index];
 
@@ -500,16 +532,16 @@ namespace ClassicUO.Game.Map
 
             vertex.TextureCoordinate0.X = sourceX;
             vertex.TextureCoordinate0.Y = sourceY;
-            vertex.TextureCoordinate0.Z = 0;
+            vertex.TextureCoordinate0.Z = rounding.X;
             vertex.TextureCoordinate1.X = sourceW + sourceX;
             vertex.TextureCoordinate1.Y = sourceY;
-            vertex.TextureCoordinate1.Z = 0;
+            vertex.TextureCoordinate1.Z = rounding.Y;
             vertex.TextureCoordinate2.X = sourceX;
             vertex.TextureCoordinate2.Y = sourceH + sourceY;
-            vertex.TextureCoordinate2.Z = 0;
+            vertex.TextureCoordinate2.Z = rounding.Z;
             vertex.TextureCoordinate3.X = sourceW + sourceX;
             vertex.TextureCoordinate3.Y = sourceH + sourceY;
-            vertex.TextureCoordinate3.Z = 0;
+            vertex.TextureCoordinate3.Z = rounding.W;
 
             vertex.Normal0 = normalTop;
             vertex.Normal1 = normalRight;

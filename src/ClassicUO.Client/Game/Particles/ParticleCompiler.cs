@@ -112,6 +112,7 @@ namespace ClassicUO.Game.Particles
             foreach (EmitterDefinition e in def.Emitters)
             {
                 def.IsWeather |= e.Shape == SpawnShape.View;
+                e.Kind = EffectKinds.Of(def.Id);
             }
 
             return def;
@@ -185,6 +186,53 @@ namespace ClassicUO.Game.Particles
                 {
                     errors.Add($"{ctx}: '{e.Name}' is spawned on hits but has no burst (particles per hit)");
                 }
+            }
+        }
+
+        public static HitTable CompileHits(string json, List<string> errors)
+        {
+            var table = new HitTable();
+
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return table;
+            }
+
+            try
+            {
+                HitsFile file = JsonSerializer.Deserialize(json, ParticleJsonContext.Default.HitsFile);
+                table.Default = Compile(file?.Default);
+
+                foreach (HitFile f in file?.Hits ?? new List<HitFile>())
+                {
+                    foreach (int body in f?.Bodies ?? Array.Empty<int>())
+                    {
+                        table.ByBody[(ushort)body] = Compile(f);
+                    }
+                }
+            }
+            catch (JsonException ex)
+            {
+                errors.Add($"hits.json: {ex.Message}");
+            }
+
+            return table;
+
+            HitDefinition Compile(HitFile f)
+            {
+                if (string.IsNullOrEmpty(f?.Effect))
+                {
+                    return null;
+                }
+
+                bool own = string.Equals(f.Color, "own", StringComparison.OrdinalIgnoreCase);
+
+                return new HitDefinition
+                {
+                    Effect = f.Effect,
+                    Own = own,
+                    Colour = own || f.Color == null ? null : ParseColor(f.Color, $"hits.json '{f.Name}'", errors)
+                };
             }
         }
 
@@ -537,6 +585,10 @@ namespace ClassicUO.Game.Particles
                 IntensityOverLife = Curve(l.IntensityOverLife, $"{ctx}.intensityOverLife", errors),
                 Flicker = Math.Clamp(l.Flicker, 0f, 1f),
                 FlickerSpeed = MathF.Max(0f, l.FlickerSpeed),
+                FlameWidth = l.Flame == null ? 0f : Math.Clamp(l.Flame.Softness, 0.05f, 2f),
+                FlameSway = Math.Clamp(l.Flame?.Sway ?? 0f, 0f, 0.15f), // further, one on a wall would get into it
+                FlameRim = Math.Clamp(l.Flame?.Rim ?? 0f, 0f, 0.5f),
+                FlameSpeed = MathF.Max(0f, l.Flame?.Speed ?? 0f),
                 FadeOut = MathF.Max(0f, l.FadeOut),
                 FadeIn = MathF.Max(0f, l.FadeIn),
                 Z = l.Z,
@@ -574,10 +626,13 @@ namespace ClassicUO.Game.Particles
                 Gravity = e.Gravity,
                 Drag = MathF.Max(0f, e.Drag),
                 Turbulence = MathF.Max(0f, e.Turbulence),
+                Flutter = Math.Clamp(e.Flutter, 0f, 4f),
                 Size = Range(e.Size, 1f, $"{ctx}.size", errors),
                 SizeOverLife = Curve(e.SizeOverLife, $"{ctx}.sizeOverLife", errors),
                 RiseOverLife = e.RiseOverLife == null || e.RiseOverLife.Length == 0 ? null : Curve(e.RiseOverLife, $"{ctx}.riseOverLife", errors),
                 RotationRadians = Scale(Range(e.Rotation, 0f, $"{ctx}.rotation", errors), DEG2RAD),
+                Along = e.Along,
+                Tint = e.Tint == null ? null : ParseColor(e.Tint, $"{ctx}.tint", errors),
                 SpinRadians = Scale(Range(e.Spin, 0f, $"{ctx}.spin", errors), DEG2RAD),
                 Color = Gradient(e.Color, e.ColorSteps, $"{ctx}.color", errors),
                 AlphaOverLife = Curve(e.AlphaOverLife, $"{ctx}.alphaOverLife", errors),
@@ -630,6 +685,7 @@ namespace ClassicUO.Game.Particles
                 def.Friction = Math.Clamp(e.Collision.Friction, 0f, 1f);
                 def.RestSpeed = MathF.Max(0f, e.Collision.RestSpeed);
                 def.CollideWalls = e.Collision.Walls;
+                def.Stirs = Math.Clamp(e.Collision.Stirs, 0f, 4f);
                 def.OnGround = (e.Collision.OnGround ?? "bounce").Trim().ToLowerInvariant() switch
                 {
                     "bounce" => GroundMode.Bounce,

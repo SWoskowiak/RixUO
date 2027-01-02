@@ -1,16 +1,16 @@
 {
-  "description": "Heavy snow over the whole view, blown to the left: dense small and large flakes plus a few big ones near the camera. Flakes settle and melt.",
+  "description": "Heavy snow over the whole view, blown to the left: dense small and large flakes plus a few big ones near the camera. Flakes settle, but not on water, and melt.",
   "duration": -1,
   "emitters": [
     {
       "name": "flakes",
       "texture": "px1",
       "blend": "alpha",
-      "rate": 1000,
+      "rate": 1100,
       "life": [7, 9],
       "spawn": { "shape": "view", "z": [50, 100] },
-      "velocity": { "speed": [1, 1.8], "angle": [160, 200], "up": [-20, -14] },
-      "gravity": 10,
+      "velocity": { "speed": [1, 1.6], "angle": [100, 200], "up": [-20, -14] },
+      "gravity": 2,
       "drag": 0.5,
       "turbulence": 1.6,
       "color": [
@@ -24,11 +24,11 @@
       "name": "big flakes",
       "texture": "px2",
       "blend": "alpha",
-      "rate": 100,
+      "rate": 120,
       "life": [7, 9],
       "spawn": { "shape": "view", "z": [50, 100] },
-      "velocity": { "speed": [1, 1.8], "angle": [160, 200], "up": [-22, -16] },
-      "gravity": 12,
+      "velocity": { "speed": [1, 1.8], "angle": [100, 200], "up": [-22, -16] },
+      "gravity": 2,
       "drag": 0.5,
       "turbulence": 1.4,
       "color": [
@@ -45,8 +45,8 @@
       "rate": 12,
       "life": [6, 8],
       "spawn": { "shape": "view", "z": [50, 100] },
-      "velocity": { "speed": [1.2, 2], "angle": [165, 195], "up": [-24, -18] },
-      "gravity": 14,
+      "velocity": { "speed": [0.1, 0.2], "angle": [165, 195], "up": [-24, -18] },
+      "gravity": 12,
       "drag": 0.5,
       "turbulence": 1,
       "color": [

@@ -19,7 +19,10 @@ namespace ClassicUO.Renderer.Effects
             UseWet = Parameters["UseWet"];
             ReliefStrength = Parameters["ReliefStrength"];
             CutZ = Parameters["CutZ"];
+            CutLand = Parameters["CutLand"];
             SnowFades = Parameters["SnowFades"];
+            SnowRounds = Parameters["SnowRounds"];
+            Wind = Parameters["Wind"];
             UseSunMap = Parameters["UseSunMap"];
             SunRight = Parameters["SunRight"];
             SunUp = Parameters["SunUp"];
@@ -64,7 +67,10 @@ namespace ClassicUO.Renderer.Effects
         public EffectParameter UseWet { get; }
         public EffectParameter ReliefStrength { get; }
         public EffectParameter CutZ { get; }
+        public EffectParameter CutLand { get; }
         public EffectParameter SnowFades { get; }
+        public EffectParameter SnowRounds { get; }
+        public EffectParameter Wind { get; }
         public EffectParameter UseSunMap { get; }
         public EffectParameter SunRight { get; }
         public EffectParameter SunUp { get; }

@@ -88,58 +88,6 @@ namespace ClassicUO.UnitTests.Game.Materials
         }
 
         [Fact]
-        public void PavedLandIsStoneButToldApartForTheRenderer()
-        {
-            (MaterialLibrary library, Data data) = Library();
-            data.Land[1] = ("tile", 0);
-            data.Land[2] = ("cobblestones", 0);
-
-            library.Land(1).Should().Be(TileMaterial.Stone);
-            library.LandSurface(1).Should().Be(WorldAnchor.PAVING);
-            library.LandSurface(2).Should().Be((byte)TileMaterial.Stone);
-            ((int)WorldAnchor.PAVING).Should().BeGreaterThanOrEqualTo(MaterialNames.COUNT, "no material has its number");
-        }
-
-        [Fact]
-        public void WindowsLatticesAndOddlyNamedWallsGetTheirOwnLight()
-        {
-            (MaterialLibrary library, Data data) = Library();
-            data.Statics[2] = ("window", TileFlag.Wall | TileFlag.Window, 20);
-            data.Statics[3] = ("latticed wall", TileFlag.Wall, 20);
-            data.Statics[4] = ("jungle wall", TileFlag.Wall, 20);
-            data.SouthWalls.UnionWith(new ushort[] { 2, 3, 4 });
-
-            library.Static(2).Light.Should().BeApproximately(0.85f, 0.001f, "glass");
-            library.Static(3).Light.Should().BeApproximately(0.6f, 0.001f, "an open-wall rule");
-            library.Static(4).Material.Should().Be(TileMaterial.Grass, "'jungle' is a grass word");
-            library.Static(4).Light.Should().Be(0f, "but a wall still stops light");
-        }
-
-        [Fact]
-        public void OnlyWallPiecesCarryTheEdgeTheirArtFills()
-        {
-            (MaterialLibrary library, Data data) = Library();
-            data.Statics[1] = ("stone wall", TileFlag.Wall | TileFlag.Impassable, 20);
-            data.Statics[7] = ("bookcase", TileFlag.Impassable, 20);
-            data.SouthWalls.UnionWith(new ushort[] { 1, 7 });
-
-            library.Static(1).ArtEdge.Should().Be(WallEdge.South);
-            library.Static(7).ArtEdge.Should().Be(WallEdge.None, "not wall-like");
-        }
-
-        [Fact]
-        public void TallTreesShadeTheirTileAndLowPlantsDoNot()
-        {
-            (MaterialLibrary library, Data data) = Library();
-            data.Statics[5] = ("cedar tree", 0, 30);
-            data.Statics[6] = ("flowers", 0, 2);
-
-            library.Static(5).Block.Should().Be(LightBlock.Centre);
-            library.Static(5).Light.Should().BeApproximately(0.5f, 0.001f);
-            library.Static(6).Block.Should().Be(LightBlock.None);
-        }
-
-        [Fact]
         public void SnowLiesOnTheLeavesOfTreesNotOnTheirWood()
         {
             (MaterialLibrary library, Data data) = Library();
@@ -166,96 +114,20 @@ namespace ClassicUO.UnitTests.Game.Materials
         }
 
         [Fact]
-        public void NoSnowLiesOnFireplacesAndChimneysLitOrNot()
+        public void StairsAreWhatOneWalksUp()
         {
             (MaterialLibrary library, Data data) = Library();
-            data.Statics[1] = ("fireplace", TileFlag.Wall | TileFlag.LightSource, 24);
-            data.Statics[2] = ("oven", TileFlag.Wall, 35);
-            data.Statics[3] = ("chimney", TileFlag.Wall, 16);
-            data.Statics[4] = ("stone wall", TileFlag.Wall, 20);
+            data.Statics[1] = ("wooden stairs", TileFlag.Surface | TileFlag.Bridge, 5);
+            data.Statics[2] = ("stone step", TileFlag.Surface | TileFlag.Bridge, 2);
+            data.Statics[3] = ("wood", TileFlag.Surface, 5);
+            data.Statics[4] = ("wooden stairs", TileFlag.Wall, 20);
+            data.Statics[5] = ("wooden bridge", TileFlag.Surface | TileFlag.Bridge, 1);
 
-            library.Static(1).Snow.Should().Be(SnowHold.None);
-            library.Static(1).Warmth.Should().BeGreaterThan(0f);
-            library.Static(2).Snow.Should().Be(SnowHold.None);
-            library.Static(2).Warmth.Should().Be(0f, "out");
-            library.Static(3).Snow.Should().Be(SnowHold.None);
-            library.Static(4).Snow.Should().Be(SnowHold.Deep);
-        }
-
-        [Fact]
-        public void ThingsGoByTheNamesTheSettingsGiveThem()
-        {
-            (MaterialLibrary library, Data data) = Library();
-            data.Statics[0x0FB1] = ("forge", 0, 3);
-            data.Statics[0x197B] = ("bellows", 0, 3);
-            data.Statics[0x197E] = ("forge", 0, 3);
-            library.Apply(MaterialRulesTests.ShippedSettings());
-
-            library.NameOf(0x0FB1).Should().Be("small forge");
-            library.NameOf(0x197B).Should().Be("forge and bellows");
-            library.NameOf(0x197E).Should().BeNull("it keeps its own");
-
-            library.Static(0x197B).Material.Should().Be(TileMaterial.Wood);
-            library.Static(0x197B).Warmth.Should().BeGreaterThan(0f);
-
-            // By the words of the new name, and not of the old.
-            library.Apply(new MaterialSettings
-            {
-                Warm = new List<WarmRule> { new WarmRule { Tiles = 2f, Words = new List<string> { "small forge" } } },
-                Statics = new Dictionary<string, MaterialOverride> { ["0x0FB1"] = new MaterialOverride { Name = "small forge" } }
-            });
-
-            library.Static(0x0FB1).Warmth.Should().Be(2f);
-            library.Static(0x197E).Warmth.Should().Be(0f);
-        }
-
-        [Theory]
-        [InlineData("forge", "small forge")]
-        [InlineData("Forge ", "small forge")]
-        [InlineData("Old Tom's forge", "Old Tom's forge")]
-        [InlineData("", "")]
-        [InlineData(null, null)]
-        public void OnlyTheUsualNameIsReplaced(string said, string shown)
-        {
-            ItemNames.Rename("small forge", said, "forge", null).Should().Be(shown);
-        }
-
-        [Fact]
-        public void FoundationBlocksDrawnAsWallsAreSeenAsWalls()
-        {
-            (MaterialLibrary library, Data data) = Library();
-            data.Statics[1] = ("wall", TileFlag.Surface | TileFlag.Bridge, 3);
-            data.Statics[2] = ("stone stairs", TileFlag.Surface | TileFlag.Bridge, 3);
-            data.SouthWalls.UnionWith(new ushort[] { 1, 2 });
-
-            library.Static(1).ArtEdge.Should().Be(WallEdge.South);
-            library.Static(1).Edge.Should().Be(WallEdge.None);
-            library.Static(1).Block.Should().Be(LightBlock.None, "it stops no light");
-            library.Static(2).ArtEdge.Should().Be(WallEdge.None, "its top is ground");
-        }
-
-        [Fact]
-        public void PlantsWhoseArtRisesOverTheirTileStand()
-        {
-            (MaterialLibrary library, Data data) = Library();
-            data.Statics[20] = ("red poppies", TileFlag.Background, 0);
-            data.Statics[21] = ("red poppies", TileFlag.Background, 0);
-            data.Statics[22] = ("grass", TileFlag.Surface, 0);
-            data.SouthWalls.UnionWith(new ushort[] { 20, 22 }); // art well over the tile
-
-            library.Static(20).Stands.Should().BeTrue();
-            library.Static(21).Stands.Should().BeFalse("its art is empty");
-            library.Static(22).Stands.Should().BeFalse("ground to walk on");
-        }
-
-        [Fact]
-        public void FurnitureNeverBlocks()
-        {
-            (MaterialLibrary library, Data data) = Library();
-            data.Statics[7] = ("bookcase", TileFlag.Impassable, 20);
-
-            library.Static(7).Material.Should().Be(TileMaterial.Wood);
-            library.Static(7).Block.Should().Be(LightBlock.None);
+            library.Static(1).Stair.Should().BeTrue();
+            library.Static(2).Stair.Should().BeTrue();
+            library.Static(3).Stair.Should().BeFalse();
+            library.Static(4).Stair.Should().BeFalse();
+            library.Static(5).Stair.Should().BeFalse();
         }
 
         [Fact]

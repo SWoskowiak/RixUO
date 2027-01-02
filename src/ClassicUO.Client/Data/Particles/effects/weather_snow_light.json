@@ -1,5 +1,5 @@
 {
-  "description": "Light snow over the whole view: single-pixel flakes drift down, settle on whatever they land on and melt away a few seconds later.",
+  "description": "Light snow over the whole view: single-pixel flakes drift down, settle on whatever they land on but water and melt away a few seconds later.",
   "duration": -1,
   "emitters": [
     {

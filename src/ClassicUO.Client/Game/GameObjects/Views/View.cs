@@ -396,6 +396,26 @@ namespace ClassicUO.Game.GameObjects
             return graphic < data.Length && GroundDecal.IsFlat(graphic, in data[graphic]);
         }
 
+        // In bands, the higher the farther they lean; what stands in the water stays.
+        private static void DrawReeds(UltimaBatcher2D batcher, Texture2D texture, Rectangle uv, ushort graphic, GameObject of, int x, int y, Vector3 hue, float depth)
+        {
+            float lean = of.World.Swamp.Sway(of.X, of.Y) * (graphic == Water.SwampLife.REEDS ? 1f : 0.6f);
+            int top = Math.Max(1, uv.Height - Water.SwampLife.StillPart(graphic));
+
+            int Shift(int row) => row >= top ? 0 : (int)MathF.Round(lean * (top - row) / top);
+
+            for (int from = 0, to; from < uv.Height; from = to)
+            {
+                int by = Shift(from);
+
+                for (to = from + 1; to < uv.Height && Shift(to) == by; to++)
+                {
+                }
+
+                batcher.Draw(texture, new Vector2(x + by, y + from), new Rectangle(uv.X, uv.Y + from, uv.Width, to - from), hue, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, depth);
+            }
+        }
+
         protected static void DrawStaticAnimated(
             UltimaBatcher2D batcher,
             ushort graphic,
@@ -429,6 +449,21 @@ namespace ClassicUO.Game.GameObjects
                 y -= index.Height;
 
                 Rectangle uv = artInfo.UV;
+
+                if (cropFor != null && Water.SwampLife.Floats(graphic) && cropFor.World.Swamp.MovesAt(cropFor.X, cropFor.Y))
+                {
+                    if (Water.SwampLife.IsReed(graphic))
+                    {
+                        DrawReeds(batcher, artInfo.Texture, uv, graphic, cropFor, x, y, hue, depth + 0.5f);
+
+                        return;
+                    }
+
+                    Point bob = cropFor.World.Swamp.Bob(cropFor.X, cropFor.Y);
+                    x += bob.X;
+                    y += bob.Y;
+                    tileCenter += new Vector2(bob.X, bob.Y);
+                }
 
                 if (cropFor != null)
                 {
@@ -491,6 +526,24 @@ namespace ClassicUO.Game.GameObjects
                 {
                     // Cast away from the sun and the lights around it, see ObjectShadows.
                     ObjectShadows.Draw(batcher, cropFor, artInfo.Texture, pos, uv, false, depth + 0.25f);
+                }
+
+                // A plant that gives way to someone.
+                if (cropFor != null && crop == 0 && !isWet && hue.Z >= 1f && cropFor.World.Rustle.Draw(batcher, cropFor, artInfo.Texture, uv, pos, hue, depth + 0.5f))
+                {
+                    return;
+                }
+
+                // A tree sways in the wind.
+                if (cropFor != null && crop == 0 && !isWet && Plants.TreeSway.Sways(graphic) && ProfileManager.CurrentProfile.TreesSwayOn
+                    && Plants.TreeSway.Of(graphic, cropFor, uv.Width, uv.Height, out Sway sway))
+                {
+                    if (!Plants.TreeParts.Draw(batcher, graphic, uv, pos, hue, depth + 0.5f, in sway))
+                    {
+                        batcher.DrawSwaying(artInfo.Texture, pos, uv, hue, depth + 0.5f, in sway);
+                    }
+
+                    return;
                 }
 
                 var scale = Vector2.One;

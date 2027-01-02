@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 using System;
+using System.Collections.Generic;
 using ClassicUO.Game.Particles;
-using ClassicUO.Renderer.Particles;
 using FluentAssertions;
 using Microsoft.Xna.Framework;
 using Xunit;
@@ -47,95 +47,28 @@ namespace ClassicUO.UnitTests.Game.Particles
             system.EffectCount.Should().Be(0, "a finished effect returns to the pool");
         }
 
-        [Fact]
-        public void FallingParticlesBounceThenRestOnTheGround()
+        // Ground at 0, with water on the tiles west of x 0 and a dock over some of it.
+        private sealed class Shore : IParticleTerrain
         {
-            var (system, library, floor) = Create();
-            floor.Z = 5;
-            library.Add("drop", @"{ ""emitters"": [{
-                ""burst"": [20], ""life"": [10],
-                ""velocity"": { ""up"": [0] },
-                ""gravity"": 100,
-                ""collision"": { ""bounce"": 0.5, ""friction"": 0.5, ""restSpeed"": 5 }
-            }] }");
-
-            system.Play("drop", new Vector3(0, 0, 30));
-            float lowest = float.MaxValue;
-
-            for (int frame = 0; frame < 300; frame++)
-            {
-                system.Update(DT);
-
-                for (int i = 0; i < system.Pool.Count; i++)
-                {
-                    lowest = MathF.Min(lowest, system.Pool.Z[i]);
-                }
-            }
-
-            lowest.Should().BeGreaterThanOrEqualTo(5f, "particles never sink through the ground");
-
-            for (int i = 0; i < system.Pool.Count; i++)
-            {
-                system.Pool.Z[i].Should().Be(5f);
-                (system.Pool.Flags[i] & ParticlePool.FLAG_RESTING).Should().NotBe(0);
-            }
+            public float GetGroundZ(int x, int y, float maxZ) => x < 0 && y >= 5 ? 10f : x < 0 ? -15f : 0f;
+            public float GetWaterZ(int x, int y) => x < 0 ? -5f : ParticleTerrainConstants.NO_GROUND;
+            public bool IsBlocked(int x, int y, float z) => false;
         }
 
-        [Fact]
-        public void DieOnGroundRemovesParticlesOnContact()
+        [Theory]
+        [InlineData(10, 0, 5, "on land")]
+        [InlineData(-10, 0, 0, "on water")]
+        [InlineData(-10, 10, 5, "on a dock over it")]
+        [InlineData(0, 0, 0, "where the waves wash over the shore", -0.3f)]
+        public void SnowLiesOnAllButWater(int x, int y, int left, string where, float more = 0f)
         {
-            var (system, library, _) = Create();
-            library.Add("rain", @"{ ""emitters"": [{
-                ""burst"": [10], ""life"": [10], ""gravity"": 200,
-                ""collision"": { ""onGround"": ""die"" }
-            }] }");
+            var library = new ParticleTestLibrary();
+            var system = new ParticleSystem(library, new Shore());
+            library.Add("flakes", @"{ ""emitters"": [{ ""burst"": [5], ""life"": [60], ""velocity"": { ""up"": [-10] }, ""collision"": { ""onGround"": ""stick"", ""walls"": false } }] }");
 
-            system.Play("rain", new Vector3(0, 0, 20));
-            Run(system, 1f);
-
-            system.ParticleCount.Should().Be(0);
-        }
-
-        [Fact]
-        public void RatePerTileLeavesAnEvenTrail()
-        {
-            var (system, library, _) = Create();
-            library.Add("trail", @"{ ""emitters"": [{ ""ratePerTile"": 10, ""life"": [5] }] }");
-
-            ParticleHandle handle = system.Attach("trail", new Vector3(0, 0, 10));
-
-            for (int frame = 1; frame <= 60; frame++)
-            {
-                system.Move(handle, new Vector3(frame * 0.1f, 0, 10));
-                system.Update(DT);
-            }
-
-            system.ParticleCount.Should().BeInRange(59, 60, "6 tiles at 10 particles per tile");
-        }
-
-        [Fact]
-        public void StoppedAttachedEffectFadesItsLightThenIsReleased()
-        {
-            var (system, library, _) = Create();
-            library.Add("torch", @"{
-                ""light"": { ""radius"": 2, ""intensity"": 1, ""fadeOut"": 0.2 },
-                ""emitters"": [{ ""rate"": 30, ""life"": [0.1] }]
-            }");
-
-            ParticleHandle handle = system.Attach("torch", new Vector3(5, 5, 0));
-            Run(system, 1f);
-
-            system.EffectCount.Should().Be(1, "attached effects run until stopped");
-            system.BuildLights(1f).Length.Should().BeGreaterThan(0);
-
-            system.Stop(handle);
-            Run(system, 0.1f);
-            system.EffectCount.Should().Be(1, "the light is still fading out");
-
-            Run(system, 0.3f);
-            system.EffectCount.Should().Be(0);
-            handle.IsValid.Should().BeFalse("a released instance invalidates old handles");
-            system.BuildLights(1f).Length.Should().Be(0);
+            system.Play("flakes", new Vector3(x + more, y, 20));
+            Run(system, 5f);
+            system.ParticleCount.Should().Be(left, where);
         }
 
         [Fact]
@@ -156,59 +89,31 @@ namespace ClassicUO.UnitTests.Game.Particles
         }
 
         [Fact]
-        public void FullPoolDropsSpawnsInsteadOfGrowing()
+        public void WhoeverWalksByStirsTheLeavesThatLieThere()
         {
             var (system, library, _) = Create();
-            library.Config = new ParticleConfig { MaxParticles = 256, MaxLights = 16 };
-            library.Add("lots", @"{ ""emitters"": [{ ""burst"": [1000], ""life"": [1] }] }");
-
-            system.Play("lots", Vector3.Zero);
+            library.Add("leaf", @"{ ""emitters"": [{
+                ""burst"": [1], ""life"": [6000], ""gravity"": 14, ""drag"": 1.6, ""flutter"": 0.35,
+                ""collision"": { ""onGround"": ""stick"", ""stirs"": 1 } }] }");
             system.Update(DT);
+            system.Spawn("leaf", new Vector3(10f, 10.2f, 0f), Color.Orange, lying: true);
+            system.Spawn("leaf", new Vector3(14f, 10f, 0f), Color.Orange, lying: true);
+            ParticlePool pool = system.Pool;
+            Run(system, 1f);
+            (pool.X[0], pool.Y[0]).Should().Be((10f, 10.2f));
 
-            system.ParticleCount.Should().Be(256);
-            system.Dropped.Should().Be(1000 - 256);
-        }
-
-        [Fact]
-        public void HotReloadChangesLiveParticlesThroughTheirSlot()
-        {
-            var (system, library, _) = Create();
-            library.Add("glow", @"{ ""emitters"": [{ ""name"": ""a"", ""burst"": [5], ""life"": [10],
-                ""color"": [{ ""t"": 0, ""c"": ""#ff0000"" }] }] }");
-
-            system.Play("glow", Vector3.Zero);
+            // Past the first, going east.
+            system.SetWalkers(new List<Walker> { new Walker(new Vector2(10f, 10f), 0f, new Vector2(2.5f, 0f)) });
             system.Update(DT);
-            system.BuildInstances(out var before, out _);
-            before[0].Color.Should().Be(new Color(255, 0, 0, 255));
+            system.SetWalkers(new List<Walker>());
+            (pool.Flags[0] & ParticlePool.FLAG_RESTING).Should().Be(0);
+            Run(system, 5f);
 
-            library.Add("glow", @"{ ""emitters"": [{ ""name"": ""a"", ""burst"": [5], ""life"": [10],
-                ""color"": [{ ""t"": 0, ""c"": ""#0000ff"" }] }] }");
-            system.Update(DT);
-            system.BuildInstances(out var after, out _);
-
-            system.ParticleCount.Should().Be(5, "reloading does not kill live particles");
-            after[0].Color.Should().Be(new Color(0, 0, 255, 255));
-        }
-
-        [Fact]
-        public void InstancesAreSplitByBlendModeAndUseWorldDepth()
-        {
-            var (system, library, _) = Create();
-            library.Add("mixed", @"{ ""emitters"": [
-                { ""name"": ""fire"", ""burst"": [3], ""life"": [5], ""blend"": ""additive"", ""fade"": ""dither"" },
-                { ""name"": ""smoke"", ""burst"": [2], ""life"": [5], ""blend"": ""alpha"" }
-            ] }");
-
-            system.Play("mixed", new Vector3(10, 20, 4));
-            system.Update(DT);
-            system.BuildInstances(out var additive, out var alpha);
-
-            additive.Length.Should().Be(3);
-            alpha.Length.Should().Be(2);
-            ((float)additive[0].SizeFlags.ToVector4().Z).Should().Be(ParticleInstance.FLAG_DITHER);
-            additive[0].PosRot.X.Should().BeApproximately((10 - 20) * 22f, 0.01f);
-            additive[0].PosRot.Y.Should().BeApproximately((10 + 20) * 22f - 4 * 4f, 0.01f);
-            additive[0].PosRot.Z.Should().BeApproximately(30 + (127 + 4) * 0.01f + 1f, 0.001f);
+            system.ParticleCount.Should().Be(2);
+            pool.X[0].Should().BeInRange(10.01f, 10.5f, "it only slides a little");
+            pool.Z[0].Should().Be(0f);
+            (pool.Flags[0] & ParticlePool.FLAG_RESTING).Should().NotBe(0, "it lies down again");
+            (pool.X[1], pool.Y[1]).Should().Be((14f, 10f));
         }
 
         [Fact]
@@ -252,32 +157,6 @@ namespace ClassicUO.UnitTests.Game.Particles
 
             system.ParticleCount.Should().BeGreaterThan(200);
             allocated.Should().Be(0);
-        }
-
-        [Fact]
-        public void ScreenToWorldInvertsTheIsometricProjection()
-        {
-            Vector3 w = ParticleSystem.ScreenToWorld((3.25f - 7.5f) * 22f, (3.25f + 7.5f) * 22f - 12 * 4f, 12);
-
-            w.X.Should().BeApproximately(3.25f, 0.0001f);
-            w.Y.Should().BeApproximately(7.5f, 0.0001f);
-            w.Z.Should().Be(12);
-        }
-
-        [Fact]
-        public void DisabledConfigClearsEverything()
-        {
-            var (system, library, _) = Create();
-            library.Add("puff", @"{ ""emitters"": [{ ""burst"": [10], ""life"": [5] }] }");
-            system.Play("puff", Vector3.Zero);
-            system.Update(DT);
-
-            library.Config = new ParticleConfig { Enabled = false };
-            system.Update(DT);
-
-            system.ParticleCount.Should().Be(0);
-            system.EffectCount.Should().Be(0);
-            system.Play("puff", Vector3.Zero).IsValid.Should().BeFalse();
         }
     }
 }

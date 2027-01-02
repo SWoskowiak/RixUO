@@ -22,6 +22,9 @@ namespace ClassicUO.Game.Materials
         /// <summary>How much higher or lower than a fire (z) it is warm (WorldLight.fx WARM_HIGH).</summary>
         private const float WARM_HIGH = 14f;
 
+        // One that warms only what is over it does so from this much higher on.
+        private const float WARM_OVER = 2f;
+
         // A floor starts this far (z) over a fire at least: lower, it is what the fire stands on or beside.
         private const float FLOOR_CLEAR = 4f;
 
@@ -74,16 +77,41 @@ namespace ClassicUO.Game.Materials
         /// Where a fire on tile (<paramref name="x"/>, <paramref name="y"/>) at <paramref name="z"/> warms from, to
         /// <paramref name="tiles"/> around, as <see cref="SetFires"/> takes it: one on a wall in front of it, and one with a
         /// floor right over it nothing on that floor. Out in the open its warmth rises: a torch outside clears
-        /// the edge of the roof behind its wall.
+        /// the edge of the roof behind its wall. <paramref name="above"/>: one that does only that, from the lowest roof or floor it
+        /// reaches on; its tiles are told as less than 0, and are 0 where it reaches none.
         /// </summary>
-        public static Vector4 WarmFrom(TileGrid grid, int x, int y, float z, float tiles)
+        public static Vector4 WarmFrom(TileGrid grid, int x, int y, float z, float tiles, bool above = false)
         {
             float atX = x, atY = y;
             grid.LightOrigin(x, y, z + 1f, ref atX, ref atY);
             float floor = grid.HouseFloorOver(x, y, z + FLOOR_CLEAR);
 
+            if (above)
+            {
+                float over = floor > z + WARM_HIGH ? LowestOver(grid, atX, atY, z + WARM_OVER, tiles) : float.MaxValue;
+
+                return over < z + WARM_HIGH ? new Vector4(atX, atY, over, -tiles) : default;
+            }
+
             // Warm as far up and down as ever, but from lower, to end under that floor.
             return new Vector4(atX, atY, Math.Min(z, floor - 1f - WARM_HIGH), tiles);
+        }
+
+        // The lowest roof or floor over z on the tiles this near. Those beside it may be further up than the fire reaches, but melt
+        // with it: else the bare patch on a roof would end in a straight line, from one of its pieces to the next.
+        private static float LowestOver(TileGrid grid, float atX, float atY, float z, float tiles)
+        {
+            float over = float.MaxValue;
+
+            for (int x = (int)MathF.Round(atX - tiles); x <= (int)MathF.Round(atX + tiles); x++)
+            {
+                for (int y = (int)MathF.Round(atY - tiles); y <= (int)MathF.Round(atY + tiles); y++)
+                {
+                    over = Math.Min(over, Math.Min(grid.RoofOver(x, y, z), grid.HouseFloorOver(x, y, z)));
+                }
+            }
+
+            return over;
         }
 
         /// <summary>
@@ -100,7 +128,7 @@ namespace ClassicUO.Game.Materials
             foreach (Vector4 at in found)
             {
                 Fire same = null;
-                float close = Math.Min(SAME_FIRE, at.W * SAME_SHARE);
+                float close = Math.Min(SAME_FIRE, Math.Abs(at.W) * SAME_SHARE);
 
                 foreach (Fire f in _fires)
                 {
@@ -124,16 +152,32 @@ namespace ClassicUO.Game.Materials
             _looked = true;
         }
 
+        /// <summary>Whether someone at a place stands close enough to a fire for the snow on them to melt.</summary>
+        public bool Warms(int x, int y, float z)
+        {
+            foreach (Fire f in _fires)
+            {
+                float tiles = f.At.W * f.Strength, dx = f.At.X - x, dy = f.At.Y - y;
+
+                if (tiles > 0f && dx * dx + dy * dy < (tiles + 0.5f) * (tiles + 0.5f) && Math.Abs(z - f.At.Z) < WARM_HIGH)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private float Distance(Vector4 at) => Math.Max(Math.Abs(at.X - _x), Math.Abs(at.Y - _y));
 
         /// <summary>
         /// Fills <paramref name="into"/> with the warm places nearest the player, for the renderer: x and y from
-        /// <paramref name="centre"/>, z, and how many tiles around; 0 for no more.
+        /// <paramref name="centre"/>, z, and how many tiles around, less than 0 for only over it; 0 for no more.
         /// </summary>
         public void FillWarm(Vector4[] into, Vector2 centre)
         {
             // By where their warmth starts: a forge before a torch as far away.
-            _fires.Sort((a, b) => (Distance(a.At) - a.At.W).CompareTo(Distance(b.At) - b.At.W));
+            _fires.Sort((a, b) => (Distance(a.At) - Math.Abs(a.At.W)).CompareTo(Distance(b.At) - Math.Abs(b.At.W)));
 
             for (int i = 0; i < into.Length; i++)
             {

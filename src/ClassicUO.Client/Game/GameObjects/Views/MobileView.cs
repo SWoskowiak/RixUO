@@ -4,6 +4,7 @@ using ClassicUO.Assets;
 using ClassicUO.Configuration;
 using ClassicUO.Game.Data;
 using ClassicUO.Game.Lighting;
+using ClassicUO.Game.Materials;
 using ClassicUO.Game.Scenes;
 using ClassicUO.Renderer;
 using ClassicUO.Utility;
@@ -20,6 +21,12 @@ namespace ClassicUO.Game.GameObjects
 
         /// <summary>This character's shadow as drawn, see ObjectShadows.</summary>
         internal ShadowState ShadowState;
+
+        /// <summary>The snow on it and how wet it is.</summary>
+        private BodyWeather _weathered;
+
+        // Where the head of the one being drawn is from its feet: pixels to the right, and up.
+        private static Point _head;
 
         /// <summary>
         /// While set, Draw draws only shadows; otherwise none. All characters' shadows are drawn before
@@ -62,6 +69,11 @@ namespace ClassicUO.Game.GameObjects
             if (ShadowPass && !hasShadow)
             {
                 return false;
+            }
+
+            if (!ShadowPass)
+            {
+                _weathered.Update(this);
             }
 
             if (World.AuraManager.IsEnabled && !ShadowPass)
@@ -800,6 +812,7 @@ namespace ClassicUO.Game.GameObjects
                 {
                     Vector2 pos = new Vector2(x, y);
                     Rectangle rect = spriteInfo.UV;
+                    SetBody(batcher, owner, entity, isMount, feet, pos, in spriteInfo, dir, mirror, charIsSitting);
 
                     if (charIsSitting)
                     {
@@ -821,6 +834,8 @@ namespace ClassicUO.Game.GameObjects
 
                         DrawSplitAtFeet(batcher, spriteInfo.Texture, pos, rect, diffY, hueVec, mirror, depth);
                     }
+
+                    batcher.ClearBody();
 
                     int xx = -spriteInfo.Center.X;
                     int yy = -(spriteInfo.UV.Height + spriteInfo.Center.Y + 3);
@@ -858,6 +873,61 @@ namespace ClassicUO.Game.GameObjects
                         .AddLight(owner, entity, mirror ? x + spriteInfo.UV.Width : x, y);
                 }
             }
+        }
+
+        // The snow and wet on someone show on their body, what they wear and what they ride. Snow does not stay on what is in their
+        // hands, nor on a beard or a face.
+        private static void SetBody(
+            UltimaBatcher2D batcher,
+            Mobile owner,
+            Item entity,
+            bool isMount,
+            Vector2 feet,
+            Vector2 pos,
+            in SpriteInfo sprite,
+            byte picture,
+            bool mirror,
+            bool sitting
+        )
+        {
+            Rectangle art = sprite.UV;
+            int top = (int)(feet.Y - pos.Y);
+
+            if (entity == null || isMount)
+            {
+                int middle = mirror ? art.Width - 1 - sprite.Head.X : sprite.Head.X;
+
+                // DrawCharacterSitted moves the upper body as much.
+                int moved = !sitting ? 0 : mirror ? -8 : 8;
+                _head = new Point((int)(pos.X - feet.X) + middle + moved, top - sprite.Head.Y);
+            }
+
+            if (!BodyWeather.On || owner.IsDead || owner.IsHidden)
+            {
+                return;
+            }
+
+            Layer layer = entity == null || isMount ? Layer.Invalid : entity.Layer;
+            bool clear = layer is Layer.OneHanded or Layer.TwoHanded or Layer.Beard or Layer.Face;
+
+            // GetAnimDirection the other way round.
+            int facing = mirror ? 3 - picture : 3 + picture;
+            BodyStuff stuff = isMount || entity == null && !owner.IsHuman && art.Width > art.Height * 0.9f ? BodyStuff.Beast
+                : entity == null ? BodyStuff.Skin
+                : WornStuff.Of(entity.Graphic, layer, entity.ItemData.Name);
+            var look = new BodyLook(
+                clear ? 0f : owner._weathered.Snow,
+                owner._weathered.Wet,
+                feet,
+                _head,
+                top,
+                facing,
+                stuff,
+                owner.IsMounted && !isMount,
+                (int)(owner.Serial * 2654435761u >> 29),
+                owner._weathered.FlecksLeft
+            );
+            batcher.SetBody(in look);
         }
 
         private static Vector3 CalculateSitAnimation(

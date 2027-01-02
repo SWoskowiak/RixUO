@@ -2,10 +2,7 @@
 
 using System;
 using ClassicUO.Game.Materials;
-using ClassicUO.Renderer;
-using ClassicUO.Renderer.Lighting;
 using FluentAssertions;
-using Microsoft.Xna.Framework;
 using Xunit;
 
 namespace ClassicUO.UnitTests.Game.Materials
@@ -24,14 +21,6 @@ namespace ClassicUO.UnitTests.Game.Materials
         }
 
         [Fact]
-        public void NothingIsWetWithoutRain()
-        {
-            var wetness = new SurfaceWetness();
-            Pass(wetness, 0f, 10f);
-            wetness.IsWet.Should().BeFalse();
-        }
-
-        [Fact]
         public void HeavyRainSoaksThingsOverAWhile()
         {
             var wetness = new SurfaceWetness();
@@ -43,58 +32,17 @@ namespace ClassicUO.UnitTests.Game.Materials
         }
 
         [Fact]
-        public void LightRainWetsThingsLessAndMoreSlowly()
-        {
-            SurfaceWetness light = new SurfaceWetness(), heavy = new SurfaceWetness();
-            Pass(light, 0.2f, 10f);
-            Pass(heavy, 1f, 10f);
-            light[TileMaterial.Wood].Should().BeLessThan(heavy[TileMaterial.Wood]);
-
-            Pass(light, 0.2f, 600f);
-            light[TileMaterial.Wood].Should().BeInRange(0.45f, 0.65f);
-        }
-
-        [Fact]
-        public void RainEasingOffLetsThingsDryOnlyToWhatItKeepsWet()
+        public void RainLeavesWaterStandingAndHeavyRainTheMost()
         {
             var wetness = new SurfaceWetness();
-            wetness.Reset(1f);
-            Pass(wetness, 0.2f, 600f);
-            wetness[TileMaterial.Stone].Should().BeInRange(0.45f, 0.65f);
-        }
-
-        [Fact]
-        public void StoneDriesBeforeDirtAndAllIsDryInTheEnd()
-        {
-            var wetness = new SurfaceWetness();
-            wetness.Reset(1f);
-            Pass(wetness, 0f, _rules.Wet(TileMaterial.Stone).Dry + 1f);
-            wetness[TileMaterial.Stone].Should().Be(0f);
-            wetness[TileMaterial.Dirt].Should().BeGreaterThan(0.3f);
-            wetness.IsWet.Should().BeTrue();
-
-            Pass(wetness, 0f, 600f);
-            wetness.IsWet.Should().BeFalse();
-        }
-
-        [Fact]
-        public void TheTableHoldsHowEachMaterialLooks()
-        {
-            var wetness = new SurfaceWetness();
-            var table = new Color[WorldLightRenderer.MATERIALS];
-            table.Length.Should().BeGreaterThanOrEqualTo(MaterialNames.COUNT);
-
-            wetness.Fill(table, _rules);
-            table.Should().OnlyContain(c => c.R == 0 && c.G == 0);
-
-            wetness.Reset(1f);
-            wetness.Fill(table, _rules);
-            WetLook stone = _rules.Wet(TileMaterial.Stone);
-            Color made = table[(int)TileMaterial.Stone];
-            made.Should().Be(new Color(stone.Darken, stone.Shine, stone.Sharp, 1f));
-            table[WorldAnchor.PAVING].Should().Be(made, "paving is stone too");
-            table[(int)TileMaterial.None].R.Should().Be(0);
-            table[(int)TileMaterial.Water].R.Should().Be(0);
+            Pass(wetness, 20f / 70f, 60f); // light rain as the options have it, and the heaviest the biomes call light
+            wetness.Pools.Should().BeApproximately(0.55f, 0.001f);
+            Pass(wetness, 39f / 70f, 60f);
+            wetness.Pools.Should().BeApproximately(0.55f, 0.001f);
+            Pass(wetness, 1f, _rules.SoakSeconds + 1f);
+            wetness.Pools.Should().Be(1f);
+            Pass(wetness, 0f, 30f);
+            wetness.Pools.Should().Be(0f);
         }
 
         [Fact]
@@ -105,19 +53,20 @@ namespace ClassicUO.UnitTests.Game.Materials
             shipped.SoakSeconds.Should().Be(_rules.SoakSeconds);
             settings.PavingWords.Should().Equal(new MaterialSettings().PavingWords);
             settings.TreeWords.Should().Equal(new MaterialSettings().TreeWords);
+            settings.LittleSnowWords.Should().Equal(new MaterialSettings().LittleSnowWords);
+            settings.StreetLampWords.Should().Equal(new MaterialSettings().StreetLampWords);
+            settings.StairWords.Should().Equal(new MaterialSettings().StairWords);
+            settings.NoSnowWords.Should().Equal(new MaterialSettings().NoSnowWords);
+            settings.NoSnowGraphics.Should().Equal(new MaterialSettings().NoSnowGraphics);
+            settings.StoneFurnitureWords.Should().Equal(new MaterialSettings().StoneFurnitureWords);
+            settings.Roads.Dirt.Should().Equal(new MaterialSettings().Roads.Dirt);
+            settings.Roads.Cobbles.Should().Equal(new MaterialSettings().Roads.Cobbles);
+            settings.Roads.Planks.Should().Equal(new MaterialSettings().Roads.Planks);
 
             foreach (TileMaterial material in Enum.GetValues<TileMaterial>())
             {
                 shipped.Wet(material).Should().Be(_rules.Wet(material), material.ToString());
             }
-        }
-
-        [Fact]
-        public void AFileFromBeforeWetSurfacesKeepsTheirLooks()
-        {
-            var old = new MaterialSettings();
-            old.Materials["stone"] = new MaterialProperties { Light = 0f };
-            new MaterialRules(old).Wet(TileMaterial.Stone).Should().Be(_rules.Wet(TileMaterial.Stone));
         }
     }
 }

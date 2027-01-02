@@ -1,0 +1,38 @@
+{
+  "description": "Splinters of bark and wood.",
+  "duration": 0.3,
+  "emitters": [
+    {
+      "name": "splinters",
+      "texture": "streak6",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [11, 15],
+      "life": [1, 1.8],
+      "spawn": { "radius": [0, 0.15], "z": [-3, 4] },
+      "velocity": { "speed": [0.5, 1.8], "up": [4, 28], "inherit": 0.9 },
+      "gravity": 100,
+      "rotation": [0, 360],
+      "size": [0.8, 1.5],
+      "tint": "#c49a64",
+      "alphaOverLife": [[0, 1], [0.8, 1], [1, 0]],
+      "collision": { "bounce": 0.2, "friction": 0.5 },
+      "depthBias": 0.6
+    },
+    {
+      "name": "chips",
+      "texture": "px2",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [10, 14],
+      "life": [0.5, 1],
+      "spawn": { "radius": [0, 0.1], "z": [-2, 3] },
+      "velocity": { "speed": [0.3, 2], "up": [4, 28], "inherit": 0.9 },
+      "gravity": 110,
+      "size": [0.5, 1],
+      "tint": "#a07a4c",
+      "collision": { "bounce": 0.2, "friction": 0.5 },
+      "depthBias": 0.6
+    }
+  ]
+}

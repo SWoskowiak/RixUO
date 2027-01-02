@@ -2,9 +2,10 @@
 import { onBeforeUnmount, onMounted } from 'vue';
 import BiomeList from './components/BiomeList.vue';
 import BiomeSettings from './components/BiomeSettings.vue';
+import WaterList from './components/WaterList.vue';
 import MapView from './components/MapView.vue';
 import TimeBar from './components/TimeBar.vue';
-import { canRedo, canUndo, connect, redo, refresh, resolveConflict, save, setAutosave, startClock, store, ui, undo, type Tool } from './store';
+import { canRedo, canUndo, connect, redo, refresh, resolveConflict, save, setAutosave, square, startClock, store, ui, undo, waterSizes, type Tool } from './store';
 
 const TOOLS: { id: Tool; name: string; key: string; title: string }[] = [
   { id: 'paint', name: 'Brush', key: 'b', title: 'Paint squares (B)' },
@@ -76,11 +77,15 @@ onBeforeUnmount(() => {
         <label class="row nowrap" :class="{ off: ui.tool !== 'paint' }" title="Brush size in squares ([ and ])">
           Size <input v-model.number="ui.size" type="range" min="1" max="8" step="1" class="short" /> {{ ui.size }}
         </label>
+        <div v-if="ui.view === 'water'" class="group" title="Tiles along one side of a square to paint">
+          <button v-for="s in waterSizes" :key="s" :class="{ on: square === s }" :title="`Paint water in squares of ${s} × ${s} tiles`" @click="ui.waterSquare = s">{{ s }}×{{ s }}</button>
+        </div>
         <button :disabled="!canUndo" title="Ctrl+Z" @click="undo">Undo</button>
         <button :disabled="!canRedo" title="Ctrl+Y" @click="redo">Redo</button>
         <div class="group">
           <button :class="{ on: ui.view === 'biomes' }" @click="ui.view = 'biomes'">Biomes</button>
           <button :class="{ on: ui.view === 'weather' }" title="The weather at the time chosen below" @click="ui.view = 'weather'">Weather</button>
+          <button :class="{ on: ui.view === 'water' }" title="What the water in each square is like" @click="ui.view = 'water'">Water</button>
         </div>
         <label class="row nowrap">Tint <input v-model.number="ui.opacity" type="range" min="0" max="1" step="0.05" class="short" /></label>
         <label class="row nowrap"><input v-model="ui.names" type="checkbox" /> names</label>
@@ -100,9 +105,10 @@ onBeforeUnmount(() => {
 
     <template v-if="store.doc">
       <div class="split">
-        <BiomeList />
+        <WaterList v-if="ui.view === 'water'" />
+        <BiomeList v-else />
         <MapView />
-        <BiomeSettings />
+        <BiomeSettings v-if="ui.view !== 'water'" />
       </div>
       <TimeBar />
     </template>

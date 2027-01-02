@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using ClassicUO.Assets;
 using ClassicUO.Configuration;
 using ClassicUO.Game.Biomes;
 using ClassicUO.Game.Data;
@@ -9,6 +10,7 @@ using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.Lighting;
 using ClassicUO.Game.Materials;
 using ClassicUO.Game.Particles;
+using ClassicUO.Game.Water;
 using ClassicUO.Renderer;
 using ClassicUO.Renderer.Lighting;
 using ClassicUO.Renderer.Particles;
@@ -31,12 +33,24 @@ namespace ClassicUO.Game.Scenes
         private readonly List<LightVolume.Source> _lightSpread = new List<LightVolume.Source>();
 
         // This frame's, from the settings and what the device can do.
+        private WaterView _water;
+        private bool _waterMoves;
         private bool _shapeLights, _drawSky, _spreadLight, _compose;
         private float _relief;
 
         // What the rain has wet: whether that is drawn this frame, and whether the light map holds its gleam.
         private readonly Color[] _wetTable = new Color[WorldLightRenderer.MATERIALS * WorldLightRenderer.AREAS];
         private bool _drawWet, _gleam;
+
+        // What is mirrored in the water on stone, null for nothing.
+        private MirrorLight? _mirror;
+
+        // Whether wet stone mirrored anything in the last frame, and so will in this one: then buildings are drawn a way over the top of
+        // the view, too (DrawOverTop). That one begins with water as good as none, so nobody sees it without.
+        private bool _mirrored;
+
+        // So far over the top of the view what is mirrored in it stands, in the art's pixels. Further than that it has faded out.
+        private const int OVER_TOP = 256;
 
         // The snow and wet that lie, in each area of the weather around, and the map of where those are.
         private readonly SettledWeather _settled = new SettledWeather();
@@ -50,29 +64,29 @@ namespace ClassicUO.Game.Scenes
         private float _sinceFires;
         private bool _drawSnow;
 
-        // How often fires are looked for, in seconds, and how far from the player, in tiles.
+        // Where they are being looked for, a few rows of tiles at a time, and the row that is next.
+        private Point _firesAround;
+        private int _fireRow = FIRE_ROWS, _firesOn = -1;
+
+        // The doorways kept clear of it, and where the odd doors, by serial, stood when they were last seen shut.
+        private readonly DoorMap _doors = new DoorMap();
+        private readonly HashSet<Doorway> _doorways = new HashSet<Doorway>();
+        private Dictionary<uint, Doorway> _shutAt = new Dictionary<uint, Doorway>(), _shutAtBefore = new Dictionary<uint, Doorway>();
+        private Texture2D _doorMap;
+
+        // How often fires and doors are looked for, in seconds, and how far from the player, in tiles.
         private const float FIRES_EVERY = 0.5f;
-        private const int FIRES_WITHIN = 28;
+        private const int FIRES_WITHIN = 28, FIRE_ROWS = FIRES_WITHIN * 2 + 1;
 
         // How far clouds have gathered (WeatherCover's steps), following the weather over a few seconds.
         // Rain apart: snow softens shadows as rain does, but leaves the light as bright as it was.
         private float _weatherCover, _rainCover;
         private uint _weatherCoverAt;
 
-        // The lost lands' corner of the first two maps holds every dungeon.
-        private const int DUNGEONS_X = 5120, DUNGEONS_Y = 2304;
-
         private void CreateWorldLight()
         {
-            try
-            {
-                _worldLight = new WorldLightRenderer(Client.Game.GraphicsDevice);
-            }
-            catch (Exception ex)
-            {
-                Log.Warn($"world lighting unavailable: {ex.Message}");
-            }
-
+            _worldLight = WorldRenderers.Light;
+            _water = new WaterView(_world);
             _sunShadows = new SunShadows(_world);
             _lightVolume = new LightVolume(_world.Tiles);
             _world.Tiles.Touched = _lightVolume.Touch;
@@ -81,14 +95,18 @@ namespace ClassicUO.Game.Scenes
         private void DisposeWorldLight()
         {
             _world.Tiles.Touched = null;
-            _worldLight?.Dispose();
             _worldLight = null;
+            _water?.Dispose();
+            _water = null;
             _volumeTexture?.Dispose();
             _volumeTexture = null;
             _linkTexture?.Dispose();
             _linkTexture = null;
             _shareMap?.Dispose();
             _shareMap = null;
+            _snowMaps.Dispose();
+            _doorMap?.Dispose();
+            _doorMap = null;
             _volume = null;
         }
 
@@ -108,6 +126,8 @@ namespace ClassicUO.Game.Scenes
             _drawSky = on && (s.Spread || s.SunShadows || s.Moonlight || s.WeatherLight);
 
             _drawWet = _gleam = _drawSnow = false;
+            _mirrored = _mirror != null;
+            _mirror = null;
 
             uint now = Time.Ticks;
             float passed = (now - _weatherCoverAt) / 1000f;
@@ -116,6 +136,8 @@ namespace ClassicUO.Game.Scenes
             _weatherCoverAt = now;
             renderTargets.WantHighRange = on && s.HighRange;
             _compose = on && (_drawSky || renderTargets.IsHighRange);
+            _waterMoves = on && _drawSky && ProfileManager.CurrentProfile.MovingWater;
+            _water.Update(Client.Game.GraphicsDevice, _waterMoves, ViewReach());
         }
 
         /// <summary>
@@ -145,7 +167,7 @@ namespace ClassicUO.Game.Scenes
         private static bool SnowSettles => ShapeLighting.Instance.Settings.World.SnowSettles && (ProfileManager.CurrentProfile?.SnowSettles ?? true);
 
         /// <summary>
-        /// Lets snow settle or melt and things get wet or dry, and looks for the fires it melts around. Where
+        /// Lets snow settle or melt and things get wet or dry, and looks for the fires it melts around and the doors it is cleared from. Where
         /// you arrive (you log in, recall, take a gate) or an area comes near, it is as the weather has left it so
         /// far, if that is the biomes': deep in snow it has snowed for a while, or still wet after rain.
         /// </summary>
@@ -154,31 +176,254 @@ namespace ClassicUO.Game.Scenes
             _settled.Update(_world.WeatherBlend, _world.MapIndex, _world.Player.X, _world.Player.Y, DateTime.UtcNow, SnowSettles, Time.Delta, MaterialLibrary.Instance.Rules);
             _sinceFires += Time.Delta;
 
-            if (!_settled.SnowLies || _sinceFires < FIRES_EVERY || _world.Map == null)
+            if (_settled.SnowLies)
             {
+                AddNewDoors();
+            }
+
+            if (!_settled.SnowLies || _world.Map == null)
+            {
+                _firesOn = -1;
+
                 return;
             }
 
-            _sinceFires = 0f;
-            _fires.Clear();
+            // Where you arrive, or when it has just begun to snow, all at once.
+            int px = _world.Player.X, py = _world.Player.Y;
+            bool anew = _firesOn != _world.MapIndex || Math.Max(Math.Abs(px - _firesAround.X), Math.Abs(py - _firesAround.Y)) > FIRES_WITHIN / 2;
+            int until = anew ? FIRE_ROWS : Math.Min(FIRE_ROWS, (int)(_sinceFires / FIRES_EVERY * FIRE_ROWS));
 
-            for (int x = _world.Player.X - FIRES_WITHIN; x <= _world.Player.X + FIRES_WITHIN; x++)
+            if (anew || _fireRow == FIRE_ROWS)
             {
-                for (int y = _world.Player.Y - FIRES_WITHIN; y <= _world.Player.Y + FIRES_WITHIN; y++)
+                if (!anew && _sinceFires < FIRES_EVERY)
+                {
+                    return;
+                }
+
+                (_firesAround, _firesOn, _fireRow, _sinceFires) = (new Point(px, py), _world.MapIndex, 0, 0f);
+                _fires.Clear();
+                _doorways.Clear();
+                (_shutAt, _shutAtBefore) = (_shutAtBefore, _shutAt);
+                _shutAt.Clear();
+                until = anew ? FIRE_ROWS : 1;
+            }
+
+            for (; _fireRow < until; _fireRow++)
+            {
+                int y = _firesAround.Y - FIRES_WITHIN + _fireRow;
+
+                for (int x = _firesAround.X - FIRES_WITHIN; x <= _firesAround.X + FIRES_WITHIN; x++)
                 {
                     for (GameObject o = _world.Map.GetTile(x, y, false); o != null; o = o.TNext)
                     {
-                        float warmth = o is Static or Multi or Item { OnGround: true } or GameEffect ? MaterialLibrary.Instance.Static(o.Graphic).Warmth : 0f;
-
-                        if (warmth > 0f && !o.IsDestroyed)
+                        if (o is Static or Multi or Item { OnGround: true } or GameEffect && !o.IsDestroyed)
                         {
-                            _fires.Add(SnowFires.WarmFrom(_world.Tiles, x, y, o.Z, warmth));
+                            ref readonly StaticMaterial kind = ref MaterialLibrary.Instance.Static(o.Graphic);
+                            Vector4 fire = kind.Warmth > 0f ? SnowFires.WarmFrom(_world.Tiles, x, y, o.Z, kind.Warmth, kind.WarmsAbove) : default;
+
+                            if (fire.W != 0f)
+                            {
+                                _fires.Add(fire);
+                            }
+                        }
+
+                        if (FindDoorway(o, x, y, out Doorway doorway))
+                        {
+                            _doorways.Add(doorway);
+                            _doors.Add(in doorway);
                         }
                     }
                 }
             }
 
+            if (_fireRow < FIRE_ROWS)
+            {
+                return;
+            }
+
             _settled.Fires.SetFires(_fires);
+
+            // Further away the server has not told of all there are.
+            _doors.Keep(_doorways, _firesAround.X, _firesAround.Y, _world.ClientViewRange - 2);
+        }
+
+        /// <summary>Clears the steps of doors in the very frame they come into view, not when next looked for: that would be seen.</summary>
+        private void AddNewDoors()
+        {
+            _doors.Enter(_world.MapIndex);
+
+            foreach (Item item in _world.Items.Values)
+            {
+                if (item.OnGround && !item.IsMulti && !item.IsDestroyed && DoorMap.TryFind(item.Graphic, item.X, item.Y, item.Z, out Doorway doorway))
+                {
+                    _doors.Add(in doorway);
+
+                    // Or the search under way, if it has been past there, would take it for gone.
+                    _doorways.Add(doorway);
+                }
+            }
+        }
+
+        private bool FindDoorway(GameObject o, int x, int y, out Doorway doorway)
+        {
+            doorway = default;
+
+            if (o.IsDestroyed || !(o is Static or Multi { IsPlaced: true } or Item { OnGround: true, IsMulti: false }))
+            {
+                return false;
+            }
+
+            if (DoorMap.TryFind(o.Graphic, x, y, o.Z, out doorway))
+            {
+                return true;
+            }
+
+            StaticTiles[] all = Client.Game.UO.FileManager.TileData.StaticData;
+
+            if (o.Graphic >= all.Length || !DoorMap.IsOtherDoor(o.Graphic, in all[o.Graphic]))
+            {
+                return false;
+            }
+
+            // How these swing is not known: they are shut while in line with the wall.
+            WallEdge edge = MaterialLibrary.Instance.Static(o.Graphic).Edge;
+            uint serial = (o as Item)?.Serial ?? 0;
+
+            if (edge is WallEdge.South or WallEdge.East && _world.Tiles.IsInLine(x, y, o.Z, all[o.Graphic].Height, edge))
+            {
+                doorway = new Doorway(x, y, o.Z, edge == WallEdge.South);
+            }
+            else if (serial == 0 || !_shutAtBefore.TryGetValue(serial, out doorway))
+            {
+                return false;
+            }
+
+            if (serial != 0)
+            {
+                _shutAt[serial] = doorway;
+            }
+
+            return true;
+        }
+
+        /// <summary>Tells the renderer which steps before doors are kept clear of snow.</summary>
+        private void PrepareDoors(ref SkyLight light)
+        {
+            bool changed = _doors.Update(_world.Player.X, _world.Player.Y);
+
+            if (_doors.IsEmpty)
+            {
+                return;
+            }
+
+            if (changed || _doorMap == null)
+            {
+                _doorMap ??= new Texture2D(Client.Game.GraphicsDevice, DoorMap.SIZE, DoorMap.SIZE * DoorMap.LAYERS, false, SurfaceFormat.Color);
+                _doorMap.SetData(_doors.Tiles);
+            }
+
+            light.Doors = _doorMap;
+            light.DoorOffset = _gridCentre + new Vector2(0.5f - _doors.Corner.X, 0.5f - _doors.Corner.Y);
+        }
+
+        // How thick mist lies over swamps by night.
+        private const float SWAMP_MIST = 0.9f;
+
+        /// <summary>What moves the water in view this frame, or null.</summary>
+        private WaterLight? PrepareWater()
+        {
+            float storm = Math.Clamp(_rainCover - (float)WeatherCover.Light, 0f, 1f);
+
+            return _writeWorldInfo
+                ? _water.Prepare(Client.Game.GraphicsDevice, _gridCentre, PixelOrigin(), 1f / Camera.Zoom, IsUnderground ? 0f : storm, IsUnderground ? 0f : SWAMP_MIST * (1f - Daylight()), _waterMoves && WorldAnchors.FountainsInView)
+                : null;
+        }
+
+        // Where the view's corner is on the endless map of art pixels (SkyLight.PixelOrigin).
+        private Vector2 PixelOrigin()
+        {
+            Matrix toArt = Matrix.Invert(Camera.ViewTransformMatrix);
+            Point offset = ComputeDrawOffset();
+
+            return new Vector2(toArt.M41 + offset.X, toArt.M42 + offset.Y);
+        }
+
+        private readonly CutFade _cutFade = new CutFade();
+        private uint _cutFadeAt;
+
+        /// <summary>
+        /// Before the world: when other floors and roofs are hidden than in the last frame, keeps the picture of that, still
+        /// there to fade out over the ones to come.
+        /// </summary>
+        private void PrepareCutFade(RenderTargets renderTargets)
+        {
+            bool can = ProfileManager.CurrentProfile.UseObjectsFading && WorldRenderers.CutFade != null
+                && _compose && _writeWorldInfo && _lightPass != LightPass.None;
+            uint now = Time.Ticks;
+
+            _cutFade.Begin
+            (
+                new CutFade.Cut(_maxZ, _maxGroundZ, _noDrawRoofs),
+                new CutFade.Place(PixelOrigin(), Matrix.Invert(Camera.ViewTransformMatrix).M11, _world.MapIndex),
+                new Vector2(renderTargets.WorldRenderTarget.Width, renderTargets.WorldRenderTarget.Height),
+                (now - _cutFadeAt) / 1000f,
+                can
+            );
+            _cutFadeAt = now;
+
+            if (_cutFade.Keeps && !renderTargets.KeepShown(Client.Game.GraphicsDevice, WorldRenderers.CutFade, _cutFade.KeepView, _cutFade.WasFading, _shownPeople))
+            {
+                _cutFade.Drop();
+            }
+        }
+
+        // Who is in the picture last shown, for the next to fade out of it without them (CutFadeRenderer.Keep).
+        private readonly Vector4[] _shownPeople = new Vector4[Renderer.Lighting.CutFadeRenderer.PEOPLE];
+
+        /// <summary>After a frame: notes where the player is in it, and some of the others near.</summary>
+        private void NotePeople()
+        {
+            Array.Clear(_shownPeople);
+
+            if (!_cutFade.AtOnce)
+            {
+                return;
+            }
+
+            _shownPeople[0] = Feet(_world.Player);
+            int count = 1;
+
+            foreach (Mobile mobile in _world.Mobiles.Values)
+            {
+                if (count == _shownPeople.Length)
+                {
+                    break;
+                }
+
+                if (mobile != _world.Player && mobile.Distance <= NEAR_PEOPLE)
+                {
+                    _shownPeople[count++] = Feet(mobile);
+                }
+            }
+        }
+
+        // Tiles away.
+        private const int NEAR_PEOPLE = 12;
+
+        private Vector4 Feet(Mobile mobile)
+        {
+            WorldAnchor at = WorldAnchors.For(mobile, 0f, 0f);
+
+            return new Vector4(at.X - _gridCentre.X, at.Y - _gridCentre.Y, at.Z, 1f);
+        }
+
+        // How many tiles away the corners of the view are.
+        internal int ViewReach()
+        {
+            Point a = Camera.ScreenToWorld(Point.Zero);
+            Point b = Camera.ScreenToWorld(new Point(Camera.Bounds.Width, Camera.Bounds.Height));
+
+            return (Math.Abs(b.X - a.X) + Math.Abs(b.Y - a.Y)) / 88;
         }
 
         // How far over the ground (in tiles down the screen) roofs and treetops in view may stand on tiles out of it,
@@ -190,9 +435,7 @@ namespace ClassicUO.Game.Scenes
         {
             WeatherBlend blend = _world.WeatherBlend;
             Point player = new Point(_world.Player.X, _world.Player.Y);
-            Point a = Camera.ScreenToWorld(Point.Zero);
-            Point b = Camera.ScreenToWorld(new Point(Camera.Bounds.Width, Camera.Bounds.Height));
-            int seen = blend.Within(player.X, player.Y, (Math.Abs(b.X - a.X) + Math.Abs(b.Y - a.Y)) / 88 + PAST_VIEW);
+            int seen = blend.Within(player.X, player.Y, ViewReach() + PAST_VIEW);
             light.Area = System.Numerics.BitOperations.TrailingZeroCount(seen);
 
             if (System.Numerics.BitOperations.IsPow2(seen))
@@ -216,7 +459,41 @@ namespace ClassicUO.Game.Scenes
             return seen;
         }
 
-        private bool IsUnderground => _world.MapIndex <= 1 && _world.Player.X >= DUNGEONS_X && _world.Player.Y < DUNGEONS_Y;
+        private readonly SnowMaps _snowMaps = new SnowMaps();
+
+        // How far the snow has rounded off the mountains, by how deep it lies where the player is. None where it is not drawn.
+        private void RoundPeaks()
+        {
+            Profile profile = ProfileManager.CurrentProfile;
+
+            SnowRounding.Amount = _writeWorldInfo && _drawSky && SnowSettles && !IsUnderground
+                ? SnowRounding.AmountFor(_settled.SnowHere(_world.WeatherBlend, profile.SnowLightBuildup / 100f, profile.SnowHeavyBuildup / 100f))
+                : 0f;
+        }
+
+        /// <summary>People get snow and rain on them where the world does, and as much by the same options.</summary>
+        private void WeatherPeople()
+        {
+            Profile profile = ProfileManager.CurrentProfile;
+            bool on = _writeWorldInfo && _drawSky && !IsUnderground;
+            bool snow = on && SnowSettles, wet = on && ShapeLighting.Instance.Settings.World.WetSurfaces && profile.WetSurfaces;
+
+            BodyWeather.Begin(snow || wet ? _world : null, _settled, snow ? profile.SnowLightBuildup / 100f : 0f, snow ? profile.SnowHeavyBuildup / 100f : 0f, wet);
+        }
+
+        /// <summary>Tells the renderer where roads are that people walk the snow thin on, and how the land and its mountains lie.</summary>
+        private void PrepareRoads(ref SkyLight light)
+        {
+            _snowMaps.Update(Client.Game.GraphicsDevice, _world);
+            light.Lands = _snowMaps.Lands;
+            light.Rocks = _snowMaps.Rocks;
+            light.Joints = _snowMaps.Joints;
+            light.RockClimb = MaterialLibrary.Instance.Rules.MountainClimb;
+            light.Roads = _snowMaps.Roads;
+            light.RoadOffset = _gridCentre + new Vector2(0.5f - _snowMaps.Corner.X, 0.5f - _snowMaps.Corner.Y);
+        }
+
+        private bool IsUnderground => BiomeWeather.IsUnderground(_world.MapIndex, _world.Player.X, _world.Player.Y);
 
         /// <summary>
         /// Draws the light of the sky, the sun and rooms into the bound light map, in place of one flat
@@ -254,48 +531,65 @@ namespace ClassicUO.Game.Scenes
 
             if (light.SunShare > 0.005f)
             {
-                UpdateSunShadows(renderTargets, toward);
+                using (PassTimes.Measure(FramePass.SunMap))
+                {
+                    UpdateSunShadows(renderTargets, toward);
+                }
+
                 light.SunMap = _worldLight.SunMap;
                 light.View = _sunShadows.View;
             }
 
             if (s.Spread)
             {
-                UpdateLightVolume(s);
+                using (PassTimes.Measure(FramePass.Spread))
+                {
+                    UpdateLightVolume(s);
+                }
+
                 light.IndoorSky = underground ? 1f : Math.Clamp(MathHelper.Lerp(s.IndoorNight, s.IndoorDay, daylight), 0f, 1f);
                 light.Bounce = Math.Max(0f, s.Bounce);
                 light.BounceIndoor = Math.Max(0f, s.BounceIndoor);
 
-                if (_volume != null)
-                {
-                    light.Volume = _volumeTexture;
-                    light.Links = _linkTexture;
-                    light.VolumeOffset = _gridCentre - new Vector2(_volume.OriginX, _volume.OriginY);
-                    light.VolumeSize = LightVolume.SIZE;
-                    light.VolumeLevels = LightVolume.LEVELS;
-                    light.VolumeBase = _volume.Base;
-                    light.LevelHeight = LightVolume.LEVEL_HEIGHT;
-                }
+                SetVolume(ref light);
             }
 
-            Matrix toArt = Matrix.Invert(Camera.ViewTransformMatrix);
-            Point offset = ComputeDrawOffset();
-            light.PixelOrigin = new Vector2(toArt.M41 + offset.X, toArt.M42 + offset.Y);
+            light.PixelOrigin = PixelOrigin();
+            light.Twinkle = Time.Ticks % 8000 / 8000f;
 
+            PassTimes.Scope times = PassTimes.Measure(FramePass.SnowMaps);
             int seen = PrepareShares(ref light);
             Vector4 depths = default;
             bool snowLies = SnowSettles && !underground && _settled.FillSnow(seen, profile.SnowLightBuildup / 100f, profile.SnowHeavyBuildup / 100f, out depths);
+            times.Dispose();
 
             if (snowLies && renderTargets.BeginSnow(Client.Game.GraphicsDevice, out Texture2D world))
             {
-                _settled.Fires.FillWarm(_warm, _gridCentre);
-                _drawSnow = _worldLight.DrawSnow(light, world, depths, _warm);
+                using (PassTimes.Measure(FramePass.SnowMaps))
+                {
+                    _settled.Fires.FillWarm(_warm, _gridCentre);
+                    PrepareRoads(ref light);
+                    PrepareDoors(ref light);
+                }
+
+                light.MaySwamp = _water.MaySwamp;
+
+                using (PassTimes.Measure(FramePass.Snow))
+                {
+                    _drawSnow = _worldLight.DrawSnow(light, world, depths, _warm);
+                }
+
                 Client.Game.GraphicsDevice.SetRenderTarget(renderTargets.LightRenderTarget);
             }
 
             if (s.WetSurfaces && profile.WetSurfaces && !underground && _settled.FillWet(seen, _wetTable, MaterialLibrary.Instance.Rules) && renderTargets.BeginWet(Client.Game.GraphicsDevice))
             {
-                _drawWet = _worldLight.DrawWet(light, _wetTable);
+                using (PassTimes.Measure(FramePass.Wet))
+                {
+                    _drawWet = _worldLight.DrawWet(light, _wetTable);
+                }
+
+                _mirror = _drawWet && _settled.FillPools(seen, out Vector4 pools) ? new MirrorLight { Sky = light, Pools = pools, Time = Time.Ticks % 1_000_000 / 1000f } : null;
 
                 // A light at part strength blended the old way is dimmed by its alpha, which the gleam needs.
                 _gleam = _drawWet && _shapeLights && s.TrueStrength;
@@ -303,7 +597,43 @@ namespace ClassicUO.Game.Scenes
                 Client.Game.GraphicsDevice.SetRenderTarget(renderTargets.LightRenderTarget);
             }
 
-            return _worldLight.DrawSky(light);
+            using (PassTimes.Measure(FramePass.Sky))
+            {
+                return _worldLight.DrawSky(light);
+            }
+        }
+
+        private void SetVolume(ref SkyLight light)
+        {
+            if (_volume == null)
+            {
+                return;
+            }
+
+            light.Volume = _volumeTexture;
+            light.Links = _linkTexture;
+            light.VolumeOffset = _gridCentre - new Vector2(_volume.OriginX, _volume.OriginY);
+            light.VolumeSize = LightVolume.SIZE;
+            light.VolumeLevels = LightVolume.LEVELS;
+            light.VolumeBase = _volume.Base;
+            light.LevelHeight = LightVolume.LEVEL_HEIGHT;
+        }
+
+        /// <summary>
+        /// With roofs, floors or the land cut away, and so rooms in view: how open to the sky each pixel is, for rain
+        /// and snow to fall only over what is. Null when nothing is cut, or that is not known.
+        /// </summary>
+        private SkyLight? OpenToSky(RenderTargets renderTargets)
+        {
+            if (!_spreadLight || !_writeWorldInfo || _volume == null || _maxZ >= 127 && _maxGroundZ >= 127 && !_noDrawRoofs)
+            {
+                return null;
+            }
+
+            var light = new SkyLight { WorldInfo = renderTargets.WorldInfoRenderTarget, WorldNormals = renderTargets.WorldNormalRenderTarget };
+            SetVolume(ref light);
+
+            return light;
         }
 
         private void UpdateSunShadows(RenderTargets renderTargets, Vector3 toward)
@@ -349,17 +679,26 @@ namespace ClassicUO.Game.Scenes
             }
 
             int px = _world.Player.X, py = _world.Player.Y, pz = _world.Player.Z;
-            float house = _world.Tiles.HouseFloorUnder(px, py, pz + 1);
-            int? floor = null;
+            bool house = false, land = false;
 
-            if (house > sbyte.MinValue)
+            for (GameObject o = _world.Map.GetTile(px, py, false); o != null; o = o.TNext)
             {
-                floor = (int)house;
+                switch (o)
+                {
+                    case Land l:
+                        land |= Math.Abs((l.IsStretched ? l.AverageZ : l.Z) - pz) <= 2;
+
+                        break;
+
+                    case Static or Multi when o.Z == pz:
+                        ref StaticTiles data = ref Client.Game.UO.FileManager.TileData.StaticData[o.Graphic];
+                        house |= data.IsSurface && !data.IsRoof && !data.IsBridge && data.Height <= TileGrid.FLOOR_HEIGHT;
+
+                        break;
+                }
             }
-            else if (_volume == null || Math.Abs(pz - (_volume.Base + LightVolume.LEVELS_BELOW * LightVolume.LEVEL_HEIGHT)) > 20)
-            {
-                floor = (int)MathF.Round(pz / 10f) * 10;
-            }
+
+            int? floor = LightVolume.LevelFor(pz, house, land, _volume?.Base + LightVolume.LEVELS_BELOW * LightVolume.LEVEL_HEIGHT);
 
             if (!_lightVolume.Update(px, py, floor, _lightSpread, settings.Carry, out LightVolume.Job result))
             {

@@ -9,6 +9,7 @@ using ClassicUO.Game.UI.Gumps.CharCreation;
 using ClassicUO.Game.UI.Gumps.Login;
 using ClassicUO.IO;
 using ClassicUO.Network;
+using ClassicUO.Renderer;
 using ClassicUO.Resources;
 using ClassicUO.Utility;
 using ClassicUO.Utility.Logging;
@@ -118,6 +119,13 @@ namespace ClassicUO.Game.Scenes
 
             Client.Game.UO.GameCursor.IsLoading = false;
             base.Unload();
+        }
+
+        public override bool Draw(UltimaBatcher2D batcher, RenderTargets renderTargets)
+        {
+            WorldPreload.Step(batcher);
+
+            return base.Draw(batcher, renderTargets);
         }
 
         public override void Update()

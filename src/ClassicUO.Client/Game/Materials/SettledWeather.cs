@@ -145,6 +145,36 @@ namespace ClassicUO.Game.Materials
             return lies;
         }
 
+        /// <summary>How deep the snow shows where the player is, 0..1, with some of each area's near a border.</summary>
+        public float SnowHere(WeatherBlend weather, float light, float heavy)
+        {
+            float depth = 0f;
+
+            for (int i = 0; i < _places.Length; i++)
+            {
+                depth += _places[i] is { } p && weather.Has(i) ? weather.Here(i) * p.Snow.Shown(light, heavy) : 0f;
+            }
+
+            return depth;
+        }
+
+        /// <summary>How much water stands on stone in each area (<see cref="SurfaceWetness.Pools"/>), and whether any does in those <paramref name="seen"/>.</summary>
+        public bool FillPools(int seen, out Vector4 pools)
+        {
+            Span<float> p = stackalloc float[WeatherBlend.MOST];
+            bool stands = false;
+
+            for (int i = 0; i < p.Length; i++)
+            {
+                p[i] = _places[i]?.Wet.Pools ?? 0f;
+                stands |= (seen >> i & 1) != 0 && p[i] > 0.01f;
+            }
+
+            pools = new Vector4(p[0], p[1], p[2], p[3]);
+
+            return stands;
+        }
+
         /// <summary>
         /// The renderer's table of materials (<see cref="SurfaceWetness.Fill"/>), a row for each area. False when
         /// nothing is wet in those <paramref name="seen"/>.

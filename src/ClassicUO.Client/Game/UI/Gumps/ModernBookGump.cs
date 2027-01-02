@@ -10,6 +10,7 @@ using ClassicUO.Renderer;
 using ClassicUO.Resources;
 using ClassicUO.Utility;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using SDL3;
 using System;
 using System.Text;
@@ -23,6 +24,7 @@ namespace ClassicUO.Game.UI.Gumps
         private GumpPic _forwardGumpPic, _backwardGumpPic;
         private StbTextBox _titleTextBox, _authorTextBox;
         private string _title, _author;
+        private readonly SentCopies _sentCover = new();
         private bool _headerDirty, _updating, _conflict;
         private uint _editedAt;
         private bool _oldPacket;
@@ -37,7 +39,7 @@ namespace ClassicUO.Game.UI.Gumps
             _oldPacket = oldPacket;
             _title = title;
             _author = author;
-            _pages = new BookPages(count, GlyphWidth);
+            _pages = new BookPages(count, GlyphWidth, () => Time.Ticks);
             _editor = new BookEditor(this);
             BuildGump(title, author);
         }
@@ -48,7 +50,9 @@ namespace ClassicUO.Game.UI.Gumps
         private int MaxPage => BookPageCount / 2 + 1;
         private int LeftPage => (ActivePage - 1) * 2 - 1;
         private bool Writable => IsEditable && !_conflict && !_pages.Conflict;
-        private static int GlyphWidth(char c) => IsNewBook
+        // Characters the font lacks take up what is drawn in their place.
+        private static int GlyphWidth(char c) => FontWidth(c) is var width and > 0 ? width : FontWidth(BookText.MISSING);
+        private static int FontWidth(char c) => IsNewBook
             ? Client.Game.UO.FileManager.Fonts.GetCharWidthUnicode(DefaultFont, c)
             : Client.Game.UO.FileManager.Fonts.GetCharWidthASCII(DefaultFont, c);
 
@@ -57,9 +61,17 @@ namespace ClassicUO.Game.UI.Gumps
 
         public void Receive(int page, string[] lines) => _pages.Receive(page, lines);
 
+        private void NotifyLeftOut(int left)
+        {
+            if (left > 0)
+            {
+                Notify(left == 1 ? "1 character was left out: books have no letter for it." : $"{left} characters were left out: books have no letters for them.");
+            }
+        }
+
         public void RefreshPages()
         {
-            _pages.Refresh();
+            _pages.Refresh(!IsEditable);
             if (_pages.Conflict && !_conflict)
             {
                 Freeze();
@@ -77,7 +89,9 @@ namespace ClassicUO.Game.UI.Gumps
         {
             IsEditable = editable;
             _pages.BeginRefresh();
-            if (count != BookPageCount || (_headerDirty && (title != _title || author != _author))
+            // What was typed here, on its way back from the server.
+            bool own = _sentCover.Has([title, author], Time.Ticks);
+            if (count != BookPageCount || (_headerDirty && !own && (title != _title || author != _author))
                 || (!editable && (_pages.Dirty || _headerDirty)))
             {
                 Freeze();
@@ -86,7 +100,7 @@ namespace ClassicUO.Game.UI.Gumps
 
             _oldPacket = oldPacket;
             _titleTextBox.IsEditable = _authorTextBox.IsEditable = Writable;
-            if (!_headerDirty)
+            if (!_headerDirty && !own)
             {
                 _updating = true;
                 if (title != _title)
@@ -290,6 +304,7 @@ namespace ClassicUO.Game.UI.Gumps
                     }
                     _title = title;
                     _author = author;
+                    _sentCover.Add([title, author], Time.Ticks);
                     _headerDirty = false;
                 }
             }
@@ -319,6 +334,12 @@ namespace ClassicUO.Game.UI.Gumps
                 {
                     return;
                 }
+                value = BookText.Clean(value, FontWidth, out int left).Replace('\n', ' ').Replace('\t', ' ');
+                if (value.Length == 0)
+                {
+                    _book.NotifyLeftOut(left);
+                    return;
+                }
                 int start = Math.Min(SelectionStart, SelectionEnd);
                 int end = Math.Max(SelectionStart, SelectionEnd);
                 if (start == end)
@@ -331,6 +352,7 @@ namespace ClassicUO.Game.UI.Gumps
                     return;
                 }
                 base.OnTextInput(value);
+                _book.NotifyLeftOut(left);
             }
         }
 
@@ -393,6 +415,8 @@ namespace ClassicUO.Game.UI.Gumps
         {
             private readonly ModernBookGump _book;
             private readonly RenderedText[] _visible = new RenderedText[2 * BookPages.MaxRows];
+            // Pixels a row needs for the font at its full size.
+            private const int LEAST_HEIGHT = 12;
             private bool _drag;
             private BookDocument Doc => _book._pages.Document;
             private int Lines => _book._pages.Lines;
@@ -476,19 +500,20 @@ namespace ClassicUO.Game.UI.Gumps
 
             protected override void CloseWithRightClick() => _book.CloseWithRightClick();
 
-            private void Edit(string value, int delete = 0)
+            private bool Edit(string value, int delete = 0)
             {
                 if (!_book.Writable || Doc == null || value == null)
                 {
-                    return;
+                    return false;
                 }
                 string before = Doc.Text;
                 if (!Doc.Replace(value, delete))
                 {
-                    _book.Notify("Edit cancelled. The text exceeds book capacity or contains unsupported characters.");
-                    return;
+                    _book.Notify("Edit cancelled. The text does not fit into this book.");
+                    return false;
                 }
                 Changed(before);
+                return true;
             }
 
             private void Changed(string before)
@@ -503,9 +528,14 @@ namespace ClassicUO.Game.UI.Gumps
 
             protected override void OnTextInput(string value)
             {
-                if (!string.IsNullOrEmpty(value))
+                if (string.IsNullOrEmpty(value) || !_book.Writable)
                 {
-                    Edit(value);
+                    return;
+                }
+                value = BookText.Clean(value, FontWidth, out int left);
+                if (value.Length == 0 || Edit(value))
+                {
+                    _book.NotifyLeftOut(left);
                 }
             }
 
@@ -686,19 +716,57 @@ namespace ClassicUO.Game.UI.Gumps
                     }
                     if (!string.IsNullOrEmpty(text))
                     {
+                        text = BookText.Shown(text, FontWidth);
                         var label = _visible[slot] ??= RenderedText.Create(text, 0x01B5, DefaultFont, IsNewBook);
                         if (label.Text != text)
                         {
                             label.Text = text;
                         }
-                        float scale = Math.Min(1f, Math.Min((float)height / Math.Max(1, label.Height),
-                            (float)BookDocument.Width / Math.Max(1, label.Width)));
-                        label.Draw(batcher, x, top, depth, scale: scale);
+                        DrawRow(batcher, label, x, top, height, depth);
                     }
                     if (HasKeyboardFocus && Doc?.CurrentRow == index && _book.Writable)
                     {
                         Fill(batcher, x + Doc.X(index, Doc.Cursor), top, 1, height, depth, false);
                     }
+                }
+            }
+
+            // At its full size if at all possible: the font's lines are a pixel or two wide and vanish when it shrinks.
+            private static void DrawRow(UltimaBatcher2D batcher, RenderedText label, int x, int y, int height, float depth)
+            {
+                string text = label.Text;
+                int width = BookText.Width(text, FontWidth), normal = FontWidth(' ');
+                int space = width <= BookDocument.Width ? normal : BookText.Space(text, FontWidth, BookDocument.Room);
+                if (space == 0 || height < LEAST_HEIGHT)
+                {
+                    batcher.SetSampler(SamplerState.LinearClamp);
+                    label.Draw(batcher, x, y, depth, scale: Math.Min(1f, Math.Min((float)height / LEAST_HEIGHT, (float)BookDocument.Room / width)));
+                    batcher.SetSampler(null);
+                    return;
+                }
+                if (space == normal)
+                {
+                    label.Draw(batcher, x, y, depth);
+                    return;
+                }
+                // Word by word, closer together.
+                for (int i = 0, from = 0; i < text.Length;)
+                {
+                    if (text[i] == ' ')
+                    {
+                        from += normal;
+                        x += space;
+                        i++;
+                        continue;
+                    }
+                    int wide = 0;
+                    for (; i < text.Length && text[i] != ' '; i++)
+                    {
+                        wide += FontWidth(text[i]);
+                    }
+                    label.Draw(batcher, x, y, from, 0, wide, label.Height, depth);
+                    from += wide;
+                    x += wide;
                 }
             }
 

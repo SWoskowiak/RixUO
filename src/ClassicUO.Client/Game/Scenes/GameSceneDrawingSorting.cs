@@ -17,6 +17,8 @@ namespace ClassicUO.Game.Scenes
 {
     internal partial class GameScene
     {
+        private const byte TRANSLUCENT_ALPHA = 178;
+
         private static GameObject[] _foliages = new GameObject[100];
         private static readonly TreeUnion[] _treeInfos =
         {
@@ -328,6 +330,27 @@ namespace ClassicUO.Game.Scenes
             }
         }
 
+        /// <summary>For what is hidden now, over someone indoors: whether it is still drawn, fading out (see <see cref="CutFade"/>).</summary>
+        private bool FadesOut(GameObject obj)
+        {
+            if (_cutFade.AtOnce)
+            {
+                obj.AlphaHue = 0;
+
+                return false;
+            }
+
+            return _alphaChanged ? CalculateAlpha(ref obj.AlphaHue, 0) : obj.AlphaHue != 0;
+        }
+
+        private void Restore(GameObject obj, byte alpha)
+        {
+            if (_cutFade.Restores && obj.AlphaHue == 0)
+            {
+                obj.AlphaHue = alpha;
+            }
+        }
+
         private bool ProcessAlpha(
             GameObject obj,
             ref readonly StaticTiles itemData,
@@ -336,41 +359,18 @@ namespace ClassicUO.Game.Scenes
         {
             allowSelection = true;
 
-            if (obj.Z >= _maxZ)
+            if (obj.Z >= _maxZ || _noDrawRoofs && itemData.IsRoof)
             {
-                bool changed;
-
-                if (_alphaChanged)
-                {
-                    changed = CalculateAlpha(ref obj.AlphaHue, 0);
-                }
-                else
-                {
-                    changed = obj.AlphaHue != 0;
-                }
-
-                if (!changed)
-                {
-                    return false;
-                }
+                return FadesOut(obj);
             }
-            else if (_noDrawRoofs && itemData.IsRoof)
-            {
-                if (_alphaChanged)
-                {
-                    if (!CalculateAlpha(ref obj.AlphaHue, 0))
-                    {
-                        return false;
-                    }
-                }
 
-                return obj.AlphaHue != 0;
-            }
-            else if (itemData.IsTranslucent)
+            Restore(obj, itemData.IsTranslucent ? TRANSLUCENT_ALPHA : byte.MaxValue);
+
+            if (itemData.IsTranslucent)
             {
                 if (_alphaChanged)
                 {
-                    CalculateAlpha(ref obj.AlphaHue, 178);
+                    CalculateAlpha(ref obj.AlphaHue, TRANSLUCENT_ALPHA);
                 }
             }
             else if (_alphaChanged && obj.AlphaHue != 0xFF && !itemData.IsFoliage)
@@ -548,12 +548,43 @@ namespace ClassicUO.Game.Scenes
             return found;
         }
 
+        /// <summary>Whether any of a thing's art, or of the shadow it casts, is in view: its tile may not be yet.</summary>
+        private bool IsArtSeen(GameObject obj, ushort graphic, ref readonly StaticTiles itemData)
+        {
+            Point at = obj.RealScreenPosition;
+
+            if (at.X >= _minPixel.X && at.X <= _maxPixel.X && at.Y >= _minPixel.Y && at.Y <= _maxPixel.Y)
+            {
+                return true;
+            }
+
+            bool casts = !obj.InChunkMesh && ProfileManager.CurrentProfile.StaticShadowsOn
+                && (itemData.IsFoliage || StaticFilters.IsTree(graphic, out _) || StaticFilters.IsRock(graphic));
+
+            if (casts || at.Y >= _minPixel.Y)
+            {
+                Rectangle art = Client.Game.UO.Arts.GetArt(graphic).UV;
+
+                if (ArtInView.Touches(at.X, at.Y, art.Width, art.Height, casts ? art.Height : 0, _minPixel, _maxPixel))
+                {
+                    return true;
+                }
+            }
+
+            // What is new fades in, but not in plain view: out of it, it is there at once.
+            if (obj.Z < _maxZ && !(_noDrawRoofs && itemData.IsRoof))
+            {
+                obj.AlphaHue = itemData.IsTranslucent ? TRANSLUCENT_ALPHA : byte.MaxValue;
+            }
+
+            return false;
+        }
+
         // Returns: 0 = break (handled), 1 = continue (skip), 2 = return retValue from AddTileToRenderList
         private int ProcessStaticLikeTail(
             GameObject obj,
             ref StaticTiles itemData,
             bool allowSelection,
-            int screenY,
             ref int maxObjectZ,
             int maxZ,
             out bool retValue,
@@ -575,7 +606,7 @@ namespace ClassicUO.Game.Scenes
                 return 2;
             }
 
-            if (screenY < _minPixel.Y || screenY > _maxPixel.Y)
+            if (!IsArtSeen(obj, obj.Graphic, ref itemData))
             {
                 return 1;
             }
@@ -773,9 +804,17 @@ namespace ClassicUO.Game.Scenes
 
                 int screenX = obj.RealScreenPosition.X;
 
-                if (screenX < _minPixel.X || screenX > _maxPixel.X)
+                if (screenX < _minPixel.X - ArtInView.SIDE || screenX > _maxPixel.X + ArtInView.SIDE)
                 {
                     break;
+                }
+
+                // Only art wider than its tile may still be seen.
+                bool aside = screenX < _minPixel.X || screenX > _maxPixel.X;
+
+                if (aside && obj is not (Static or Multi or Item { IsCorpse: false }))
+                {
+                    continue;
                 }
 
                 int screenY = obj.RealScreenPosition.Y;
@@ -790,8 +829,8 @@ namespace ClassicUO.Game.Scenes
                         // based on MinZ, so use adjustedY for the top-of-screen cull.
                         if (meshLand.IsStretched)
                         {
-                            int adjustedY = screenY + (meshLand.Z << 2) - (meshLand.MinZ << 2);
-                            if (adjustedY < _minPixel.Y || screenY > _maxPixel.Y)
+                            int adjustedY = screenY + (meshLand.Z << 2) - (meshLand.MinZ << 2), rounded = meshLand.RoundedBy;
+                            if (adjustedY + rounded < _minPixel.Y || screenY - rounded > _maxPixel.Y)
                                 continue;
                         }
                         else if (screenY < _minPixel.Y || screenY > _maxPixel.Y)
@@ -805,16 +844,15 @@ namespace ClassicUO.Game.Scenes
                         // Simplified alpha for land (no itemData needed)
                         if (obj.Z > _maxGroundZ)
                         {
-                            bool changed = _alphaChanged
-                                ? CalculateAlpha(ref obj.AlphaHue, 0)
-                                : obj.AlphaHue != 0;
-
-                            if (!changed)
+                            if (!FadesOut(obj))
                                 break;
                         }
-                        else if (_alphaChanged && obj.AlphaHue != 0xFF)
+                        else
                         {
-                            CalculateAlpha(ref obj.AlphaHue, 0xFF);
+                            Restore(obj, byte.MaxValue);
+
+                            if (_alphaChanged && obj.AlphaHue != 0xFF)
+                                CalculateAlpha(ref obj.AlphaHue, 0xFF);
                         }
 
                         if (obj.AlphaHue != 0)
@@ -826,43 +864,48 @@ namespace ClassicUO.Game.Scenes
                         continue;
                     }
 
-                    if (screenY < _minPixel.Y || screenY > _maxPixel.Y)
-                        continue;
-
                     // Static or Multi — meshed objects are never foliage/trees/internal/animated
                     ref StaticTiles meshItemData = ref (obj is Static meshStatic
                         ? ref meshStatic.ItemData
                         : ref Unsafe.As<Multi>(obj).ItemData);
 
+                    if (!IsArtSeen(obj, obj.Graphic, ref meshItemData))
+                    {
+                        // Over the top of the view it is mirrored on wet stone, see DrawOverTop.
+                        if (_mirrored && screenY < _minPixel.Y && screenY > _minPixel.Y - OVER_TOP - 44 && obj.AlphaHue == byte.MaxValue
+                            && obj.Z < _maxZ && !(_noDrawRoofs && meshItemData.IsRoof) && maxObjectZ <= maxZ)
+                        {
+                            mesh.Statics.SetVisible(obj.MeshSpriteIndex, obj.AlphaHue, false);
+                            ApplyMeshHue(obj, mesh.Statics);
+                        }
+
+                        continue;
+                    }
+
                     // Simplified ProcessAlpha for meshed statics: skip IsFoliage branch (never true)
                     bool meshAllowSelection = true;
                     bool meshFadingOut = false;
-                    if (obj.Z >= _maxZ)
+                    if (obj.Z >= _maxZ || _noDrawRoofs && meshItemData.IsRoof)
                     {
-                        bool changed = _alphaChanged
-                            ? CalculateAlpha(ref obj.AlphaHue, 0)
-                            : obj.AlphaHue != 0;
-
-                        if (!changed)
+                        if (!FadesOut(obj))
                             continue;
 
                         meshFadingOut = true;
                         meshAllowSelection = false;
                     }
-                    else if (_noDrawRoofs && meshItemData.IsRoof)
+                    else
                     {
-                        if (_alphaChanged && !CalculateAlpha(ref obj.AlphaHue, 0))
-                            continue;
-                        if (obj.AlphaHue == 0)
-                            continue;
+                        Restore(obj, meshItemData.IsTranslucent ? TRANSLUCENT_ALPHA : byte.MaxValue);
+                    }
 
-                        meshFadingOut = true;
-                        meshAllowSelection = false;
+                    if (meshFadingOut)
+                    {
+                        // Its alpha is on its way to none.
                     }
                     else if (meshItemData.IsTranslucent)
                     {
                         if (_alphaChanged)
-                            CalculateAlpha(ref obj.AlphaHue, 178);
+                            CalculateAlpha(ref obj.AlphaHue, TRANSLUCENT_ALPHA);
                     }
                     else if (_alphaChanged && obj.AlphaHue != 0xFF)
                     {
@@ -901,6 +944,13 @@ namespace ClassicUO.Game.Scenes
                         continue;
                     }
 
+                    // A plant someone walks through is drawn in pieces while it moves.
+                    if (obj.AlphaHue == byte.MaxValue && _world.Rustle.Moves(obj))
+                    {
+                        PushToRenderQueue(obj, false, meshAllowSelection);
+                        continue;
+                    }
+
                     mesh.Statics.SetVisible(obj.MeshSpriteIndex, obj.AlphaHue, meshCot);
                     ApplyMeshHue(obj, mesh.Statics);
 
@@ -921,13 +971,14 @@ namespace ClassicUO.Game.Scenes
                             return false;
                         }
 
-                        if (screenY > _maxPixel.Y)
+                        if (screenY - land.RoundedBy > _maxPixel.Y)
                         {
                             continue;
                         }
 
                         if (land.IsStretched)
                         {
+                            screenY += land.RoundedBy;
                             screenY += (land.Z << 2);
                             screenY -= (land.MinZ << 2);
                         }
@@ -983,7 +1034,7 @@ namespace ClassicUO.Game.Scenes
                                 continue;
                             }
 
-                            int cf = ProcessStaticLikeTail(obj, ref itemData, allowSelection, screenY, ref maxObjectZ, maxZ, out bool retVal, mesh);
+                            int cf = ProcessStaticLikeTail(obj, ref itemData, allowSelection, ref maxObjectZ, maxZ, out bool retVal, mesh);
                             if (cf == 1) continue;
                             if (cf == 2) return retVal;
                             break;
@@ -1022,7 +1073,7 @@ namespace ClassicUO.Game.Scenes
                                 }
                             }
 
-                            int cf = ProcessStaticLikeTail(obj, ref itemData, allowSelection, screenY, ref maxObjectZ, maxZ, out bool retVal, mesh);
+                            int cf = ProcessStaticLikeTail(obj, ref itemData, allowSelection, ref maxObjectZ, maxZ, out bool retVal, mesh);
                             if (cf == 1) continue;
                             if (cf == 2) return retVal;
                             break;
@@ -1083,7 +1134,8 @@ namespace ClassicUO.Game.Scenes
                             if (
                                 item.IsCorpse
                                 || (
-                                    !item.IsMulti
+                                    !item.IsRemembered
+                                    && !item.IsMulti
                                     && (!item.IsLocked || item.IsLocked && itemData.IsContainer)
                                 )
                             )
@@ -1129,7 +1181,9 @@ namespace ClassicUO.Game.Scenes
                                 return itemData.Height != 0 && maxObjectZ - maxZ < height;
                             }
 
-                            if (screenY < _minPixel.Y || screenY > _maxPixel.Y)
+                            if (item.IsCorpse
+                                ? screenY < _minPixel.Y || screenY > _maxPixel.Y
+                                : !IsArtSeen(item, item.IsMulti ? item.MultiGraphic : item.DisplayedGraphic, ref itemData))
                             {
                                 continue;
                             }
@@ -1260,7 +1314,10 @@ namespace ClassicUO.Game.Scenes
                 winGameScaledHeight = 0;
             }
 
-            int size = (int)(Math.Max(winGameWidth / 44f + 1, winGameHeight / 44f + 1) * zoom);
+            int size = Math.Max(
+                (int)(Math.Max(winGameWidth / 44f + 1, winGameHeight / 44f + 1) * zoom),
+                ArtInView.Tiles(winGameWidth * zoom, winGameHeight * zoom)
+            );
 
             if (Camera.Offset.X != 0 || Camera.Offset.Y != 0)
             {

@@ -223,6 +223,8 @@ namespace ClassicUO
                         break;
                 }
 
+                GraphicsCards.Prepare(Settings.GlobalSettings);
+
                 if (Settings.GlobalSettings.CheckForUpdates)
                 {
                     UpdateCheck.Start(CUOEnviroment.Version);

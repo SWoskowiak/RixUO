@@ -29,6 +29,10 @@ This client adds the following features:
 - New particle effects for spells, fires, forges, chimneys and moongates
     - NOTE: Most of these effects are a WIP! You can toggle them off by category if you find them annoying. 
 
+**Statics cache**
+- Houses, doors, wall torches and other fixed items stay visible on wide screens once you have seen them, beyond the range the server sends
+- Kept between sessions for each shard, and corrected when you get close. Turn it off or clear it under Options > RixUO Graphics
+
 **Nameplates**
 - Cleaner names and health bars
 - Quick button to shear sheep
@@ -39,9 +43,13 @@ This client adds the following features:
 - Multiple tile layering issues in ClassicUO fixed 
 - Better linux support with fixes around case-sensitive file name loading
 
-Most the above are _optional_ with the ability to toggle parts of them on and off or disable completely.
+Most the above are _optional_ with the ability to toggle parts of them on and off or disable completely, all under Options > RixUO Graphics.
 
 The login screen says when there is a newer build. To turn that off, set `"check_for_updates": false` in `settings.json`.
+
+On Windows with more than one graphics card, Options > Video has the one to use at the top. It changes at the next start; if RixUO does not start with the card chosen, it goes back to the usual one by itself.
+
+If the game stutters, type `-fps` in the chat: a window at the top right shows the last frames as a graph, and how long each pass and shader takes on the processor and the graphics card. Type it again to close it.
 
 The builds are not code-signed, so Windows may show a warning the first time.
 

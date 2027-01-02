@@ -1,12 +1,13 @@
 {
-  "description": "Lit candelabras on tables: lights the room in place of the classic light, with a slow, shallow flicker, and a soft shimmer across the three flames. The bindings lift the anchor to the flames.",
+  "description": "Lit candelabras on tables: replaces the classic light with one that dances at its rim like the torches', and a soft shimmer across the three flames. The bindings lift the anchor to the flames.",
   "duration": -1,
   "light": {
     "radius": 3.5,
     "color": "#ffc080",
     "intensity": 1,
-    "flicker": 0.05,
-    "flickerSpeed": 2.5,
+    "flicker": 0.04,
+    "flickerSpeed": 1,
+    "flame": { "softness": 1, "sway": 0.03, "rim": 0.1, "speed": 2 },
     "fadeIn": 0.3,
     "fadeOut": 0.3,
     "z": 0

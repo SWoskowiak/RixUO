@@ -1,0 +1,67 @@
+{
+  "description": "Chips of rock or ore in the colour of the creature, grit, dust, and a few sparks off the weapon.",
+  "duration": 0.3,
+  "emitters": [
+    {
+      "name": "chunks",
+      "texture": "chunk",
+      "frames": 4,
+      "frameMode": "random",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [9, 13],
+      "life": [1.5, 2.4],
+      "spawn": { "radius": [0, 0.15], "z": [-2, 3] },
+      "velocity": { "speed": [0.5, 2], "up": [6, 32], "inherit": 0.8 },
+      "gravity": 130,
+      "size": [0.8, 1.6],
+      "tint": "#8d7a66",
+      "color": [{ "t": 0, "c": "#ffffff" }, { "t": 1, "c": "#d0d0d0" }],
+      "alphaOverLife": [[0, 1], [0.8, 1], [1, 0]],
+      "collision": { "bounce": 0.3, "friction": 0.5 },
+      "depthBias": 0.6
+    },
+    {
+      "name": "grit",
+      "texture": "px2",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [14, 20],
+      "life": [0.5, 0.9],
+      "spawn": { "radius": [0, 0.15], "z": [-1, 2] },
+      "velocity": { "speed": [0.4, 2.2], "up": [4, 32], "inherit": 0.8 },
+      "gravity": 130,
+      "tint": "#a59078",
+      "collision": { "bounce": 0.2, "friction": 0.6 },
+      "depthBias": 0.6,
+      "size": [0.5, 1]
+    },
+    {
+      "name": "dust",
+      "texture": "soft16",
+      "blend": "alpha",
+      "fade": "dither",
+      "burst": [3, 5],
+      "life": [0.3, 0.55],
+      "spawn": { "radius": [0, 0.15] },
+      "velocity": { "speed": [0, 0.3], "inherit": 0.3 },
+      "size": [0.8, 1.3],
+      "sizeOverLife": [[0, 0.5], [1, 1.3]],
+      "tint": "#8d7a66",
+      "color": [{ "t": 0, "c": "#ffffffa0" }, { "t": 1, "c": "#ffffff00" }],
+      "depthBias": 0.6
+    },
+    {
+      "name": "sparks",
+      "texture": "px1",
+      "blend": "additive",
+      "fade": "dither",
+      "burst": [5, 8],
+      "life": [0.12, 0.28],
+      "velocity": { "speed": [1, 3], "up": [0, 26] },
+      "gravity": 60,
+      "color": [{ "t": 0, "c": "#fff6c8" }, { "t": 0.5, "c": "#ffa030" }, { "t": 1, "c": "#a0300000" }],
+      "depthBias": 0.6
+    }
+  ]
+}
